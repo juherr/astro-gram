@@ -67,6 +67,20 @@ describe('default ids of the native components', () => {
     expect(fragments.every((id) => ids(second).includes(id))).toBe(true);
   });
 
+  it('do not collide when an entry id matches another entry suffixed prefix', async () => {
+    const locals = {};
+    const [brookie, brookie2] = [await entry('brookie'), await entry('brookie-2')];
+
+    const html = [
+      await components(brookie, locals),
+      await components(brookie, locals),
+      await components(brookie2, locals),
+    ].join('\n');
+
+    expect(ids(html).length).toBeGreaterThan(0);
+    expect(duplicates(ids(html))).toEqual([]);
+  });
+
   it('keep an explicit idPrefix as given, even when it repeats', async () => {
     const locals = {};
     const recipe = await entry('kitchen-sink');

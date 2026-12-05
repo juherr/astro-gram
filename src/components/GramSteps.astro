@@ -22,8 +22,8 @@ export interface Props {
   /**
    * Prefix of the HTML ids, used as given: the site then keeps them unique.
    * Defaults to `astro-gram-` and the entry id (Gram's title slug outside
-   * the loader), with `-2`, `-3`… on later instances of this component for
-   * the same recipe on one page.
+   * the loader), with `-2`, `-3`… when that prefix is already taken on the
+   * page, in render order, so ids are unique per page render.
    */
   idPrefix?: string;
 }

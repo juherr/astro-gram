@@ -136,13 +136,43 @@ describe('componentIdPrefix', () => {
     expect(componentIdPrefix(recipe('brioche'), { component: 'steps', locals })).toBe('astro-gram-brioche');
   });
 
-  it('keeps an explicit idPrefix as given, never suffixed nor counted', () => {
+  it('keeps an explicit idPrefix as given, never suffixed', () => {
     const locals = {};
     const first = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
     const second = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
 
     expect([first, second]).toEqual(['mon/pain', 'mon/pain']);
     expect(componentIdPrefix(recipe('pain'), { component: 'steps', locals })).toBe('astro-gram-pain');
+  });
+
+  it('never hands out a suffixed prefix that another entry has as its default', () => {
+    const locals = {};
+    const prefixes = ['brookie', 'brookie', 'brookie-2'].map((id) => componentIdPrefix(recipe(id), { component: 'steps', locals }));
+
+    expect(new Set(prefixes).size).toBe(3);
+    expect(prefixes.slice(0, 2)).toEqual(['astro-gram-brookie', 'astro-gram-brookie-2']);
+  });
+
+  it('suffixes a later instance past a prefix another entry already took', () => {
+    const locals = {};
+    const prefixes = ['brookie-2', 'brookie', 'brookie'].map((id) => componentIdPrefix(recipe(id), { component: 'steps', locals }));
+
+    expect(new Set(prefixes).size).toBe(3);
+    expect(prefixes[0]).toBe('astro-gram-brookie-2');
+  });
+
+  it('keeps entries whose ids sanitise to the same prefix apart', () => {
+    const locals = {};
+    const prefixes = ['desserts/pain', 'desserts-pain'].map((id) => componentIdPrefix(recipe(id), { component: 'steps', locals }));
+
+    expect(prefixes).toEqual(['astro-gram-desserts-pain', 'astro-gram-desserts-pain-2']);
+  });
+
+  it('gives a default prefix that an explicit idPrefix already took a suffix', () => {
+    const locals = {};
+    componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'astro-gram-pain' });
+
+    expect(componentIdPrefix(recipe('pain'), { component: 'steps', locals })).toBe('astro-gram-pain-2');
   });
 
   it('does not write to the page locals', () => {
