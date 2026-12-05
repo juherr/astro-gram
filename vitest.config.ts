@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     projects: [
       { extends: true, test: { name: 'unit', include: ['test/unit/**/*.test.ts'] } },
+      // Renders `.astro` components with Astro's container API, through Astro's Vite config.
+      'test/components/vitest.config.ts',
       {
         extends: true,
         test: {

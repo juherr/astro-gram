@@ -32,6 +32,7 @@
   "scripts": {
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
+    "test:components": "vitest run --project components",
     "test:integration": "vitest run --project integration",
     "typecheck": "tsc --noEmit && npm run check --workspace examples/basic",
     "example:dev": "npm run dev --workspace examples/basic",
