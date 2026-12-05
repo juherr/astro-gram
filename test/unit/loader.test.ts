@@ -134,6 +134,37 @@ describe('gramLoader', () => {
     expect(entries.size).toBe(0);
   });
 
+  it('uses the `slug` frontmatter key as the entry id, like Astro’s glob loader', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    await gramLoader({ base: './test/fixtures/slug' }).load(context);
+
+    expect([...entries.keys()].sort()).toEqual(['brioche', 'mon-pain']);
+    expect(entries.get('mon-pain')?.filePath).toBe('test/fixtures/slug/pain.gram');
+  });
+
+  it('keeps entries stored under a slug on the next load', async () => {
+    const { context, entries, writes } = createContext(repoRoot);
+    const loader = gramLoader({ base: './test/fixtures/slug' });
+
+    await loader.load(context);
+    await loader.load(context);
+
+    expect(entries.has('mon-pain')).toBe(true);
+    expect(writes()).toBe(2);
+  });
+
+  it('fails when two recipes resolve to the same id, naming both files', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/duplicate-id' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/duplicate-id\/complet\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"pain".*test\/fixtures\/duplicate-id\/blanc\.gram/,
+    );
+    expect(entries.get('pain')?.filePath).toBe('test/fixtures/duplicate-id/blanc.gram');
+  });
+
   it('accepts a custom glob pattern', async () => {
     const { context, entries } = createContext(exampleRoot);
 
@@ -291,6 +322,64 @@ describe('gramLoader in dev', () => {
       level: 'error',
       message: expect.stringMatching(/^recipes\/commented\.gram:1:1 error ASTRO_GRAM_FRONTMATTER_IGNORED/),
     });
+  });
+
+  /** Rewrites a recipe of the temporary base directory with a `slug` frontmatter key. */
+  async function setSlug(file: string, slug: string, target = file) {
+    const source = await readFile(join(recipes, file), 'utf-8');
+    await writeFile(join(recipes, target), source.replace(/^---\n/, `---\nslug: ${slug}\n`));
+  }
+
+  it('moves an entry to its new id when its slug changes', async () => {
+    const { emit, entries } = await startDev();
+
+    await setSlug('crepes.gram', 'crepes-sucrees');
+    await emit('change', 'crepes.gram');
+
+    expect(entries.has('crepes')).toBe(false);
+    expect(entries.get('crepes-sucrees')?.filePath).toBe('recipes/crepes.gram');
+  });
+
+  it('deletes the entry of an unlinked recipe that has a slug', async () => {
+    await setSlug('crepes.gram', 'crepes-sucrees');
+    const { emit, entries } = await startDev();
+    expect(entries.has('crepes-sucrees')).toBe(true);
+
+    await rm(join(recipes, 'crepes.gram'));
+    await emit('unlink', 'crepes.gram');
+
+    expect(entries.has('crepes-sucrees')).toBe(false);
+    expect(entries.size).toBe(3);
+  });
+
+  it('keeps the slug id of a renamed recipe', async () => {
+    await setSlug('crepes.gram', 'crepes-sucrees');
+    const { emit, entries } = await startDev();
+
+    await rename(join(recipes, 'crepes.gram'), join(recipes, 'crepes-du-dimanche.gram'));
+    await emit('unlink', 'crepes.gram');
+    await emit('add', 'crepes-du-dimanche.gram');
+
+    expect(entries.get('crepes-sucrees')?.filePath).toBe('recipes/crepes-du-dimanche.gram');
+    expect(entries.has('crepes-du-dimanche')).toBe(false);
+  });
+
+  it('logs a duplicate id without failing, and loads the recipe once the other one is gone', async () => {
+    const { emit, entries, logs } = await startDev();
+
+    await setSlug('salade-minute.gram', 'crepes', 'galette.gram');
+    await emit('add', 'galette.gram');
+
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/galette\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"crepes".*recipes\/crepes\.gram/),
+    });
+    expect(entries.get('crepes')?.filePath).toBe('recipes/crepes.gram');
+
+    await rm(join(recipes, 'crepes.gram'));
+    await emit('unlink', 'crepes.gram');
+
+    expect(entries.get('crepes')?.filePath).toBe('recipes/galette.gram');
   });
 
   it('ignores files outside the base directory or that are not Gram files', async () => {

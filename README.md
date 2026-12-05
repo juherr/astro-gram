@@ -93,7 +93,11 @@ const { Content } = await render(recipe);
 | `failOnWarning` | `false` | Treat warnings and infos as errors, like `gram check --strict`: `astro build` fails, `astro dev` logs them and skips the recipe. |
 
 Entry ids are the file paths relative to `base`, without the extension (`desserts/brookie`).
-They do not change when a recipe's title changes.
+They do not change when a recipe's title changes. As with Astro's glob loader, a `slug`
+frontmatter key overrides the id (`slug: brookie-maison`); Gram's own `recipe.slug`, derived from
+the title, is not used. Two recipes resolving to the same id fail `astro build` with an
+`ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
+path order, and loads the other one once the conflict is gone.
 
 ### Components
 

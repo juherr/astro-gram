@@ -22,7 +22,7 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 | P1 | Test the published package shape | `npm pack` the library, install the tarball in a fresh Astro project, build it in CI. |
 | P2 | Support `.gram/config.yaml` path aliases | `@use "@alias/x.gram"`; read `paths:` like the CLI does. |
 | P2 | Images and assets referenced by recipes | Convention for an `image` frontmatter key, resolved through Astro's image pipeline (`image()` schema helper or `store.addModuleImport`). |
-| P2 | Optional id override from frontmatter | e.g. a `slug` key, with duplicate-id detection and a located diagnostic. |
+| P2 | Optional id override from frontmatter | **Done.** A `slug` frontmatter key sets the id, as in Astro's glob loader; two recipes with the same id fail the build with `ASTRO_GRAM_DUPLICATE_ID`, naming both files. |
 | P2 | Typed metadata helpers | Normalise `meta` (numbers for `portions`, arrays for `author`) without changing the stored model. |
 | P2 | Validate structured data in CI | Run the generated JSON-LD through a Schema.org validator in the integration test. |
 | P3 | Fail-on-warning option | **Done.** `failOnWarning: true` counts warnings and infos as errors, as `gram check --strict` does (everything but a lint hint). |

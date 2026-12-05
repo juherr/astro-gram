@@ -53,6 +53,10 @@ export function gramLoader(options: GramLoaderOptions): Loader {
 
       /** Per recipe file (relative to `baseDir`): every file its last compilation read or tried to read. */
       const dependencies = new Map<string, ReadonlySet<string>>();
+      /** Per recipe file: the id its entry is stored under, once it compiled. */
+      const ids = new Map<string, string>();
+      /** Recipe files refused because another file holds their id: retried on every dev reload. */
+      const duplicates = new Set<string>();
 
       const listRecipes = async (): Promise<Set<string>> =>
         new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false }));
@@ -60,21 +64,34 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
-          const result = await syncFile(context, options, { baseDir, file, id: toId(file), prefix });
+          const result = await syncFile(context, options, { baseDir, file, prefix, ids });
           dependencies.set(file, result.watched);
+          if (result.duplicate) duplicates.add(file);
+          else duplicates.delete(file);
           errors.push(...result.diagnostics.filter((d) => d.severity === 'error'));
         }
         return errors;
       };
 
-      /** Deletes the entries, and forgets the dependencies, of recipes whose file is gone. */
+      /**
+       * Deletes the entries of recipes whose file is gone, and the entries a recipe
+       * left behind under a previous id; forgets what was known about gone files.
+       * A recipe that never compiled keeps the entry stored for its file, if any.
+       */
       const removeStale = (recipes: ReadonlySet<string>) => {
-        const ids = new Set([...recipes].map(toId));
-        for (const id of context.store.keys()) {
-          if (!ids.has(id)) context.store.delete(id);
+        for (const known of [dependencies, ids]) {
+          for (const file of known.keys()) {
+            if (!recipes.has(file)) known.delete(file);
+          }
         }
-        for (const file of dependencies.keys()) {
-          if (!recipes.has(file)) dependencies.delete(file);
+        for (const file of duplicates) {
+          if (!recipes.has(file)) duplicates.delete(file);
+        }
+        const files = new Map([...recipes].map((file) => [`${prefix}${file}`, file]));
+        for (const id of context.store.keys()) {
+          const filePath = context.store.get(id)?.filePath;
+          const file = filePath === undefined ? undefined : files.get(filePath);
+          if (file === undefined || (ids.has(file) && ids.get(file) !== id)) context.store.delete(id);
         }
       };
 
@@ -104,7 +121,7 @@ export function gramLoader(options: GramLoaderOptions): Loader {
           try {
             const current = await listRecipes();
             const index = buildReverseDependencyIndex(dependencyEdges(dependencies));
-            const affected = new Set([...transitiveDependents(index, file)].filter((f) => current.has(f)));
+            const affected = new Set([...transitiveDependents(index, file), ...duplicates].filter((f) => current.has(f)));
             if (current.has(file)) affected.add(file);
             removeStale(current);
             const reloadErrors = await compileRecipes(affected);
@@ -125,14 +142,17 @@ export function gramLoader(options: GramLoaderOptions): Loader {
 interface FileToSync {
   baseDir: string;
   file: string;
-  id: string;
   prefix: string;
+  /** The id of every recipe file stored so far, updated when this one is stored. */
+  ids: Map<string, string>;
 }
 
 interface SyncedFile {
   diagnostics: GramDiagnostic[];
   /** Paths, relative to the base directory, whose change must recompile this file. */
   watched: ReadonlySet<string>;
+  /** Whether the recipe was refused because another file holds its id. */
+  duplicate: boolean;
 }
 
 /**
@@ -143,12 +163,30 @@ interface SyncedFile {
 async function syncFile(
   context: LoaderContext,
   options: GramLoaderOptions,
-  { baseDir, file, id, prefix }: FileToSync,
+  { baseDir, file, prefix, ids }: FileToSync,
 ): Promise<SyncedFile> {
   const compiled = await compileGramFile(resolve(baseDir, file), { root: baseDir });
   const { recipe, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
-  const result = { diagnostics, watched: new Set([file, ...dependencies.map((d) => d.path), ...missing]) };
+  const result = {
+    diagnostics,
+    watched: new Set([file, ...dependencies.map((d) => d.path), ...missing]),
+    duplicate: false,
+  };
+
+  const id = recipeId(recipe, file);
+  const owner = hasError(diagnostics)
+    ? undefined
+    : [...ids].find(([other, otherId]) => otherId === id && other !== file)?.[0];
+  if (owner !== undefined) {
+    result.duplicate = true;
+    diagnostics.push({
+      severity: 'error',
+      code: 'ASTRO_GRAM_DUPLICATE_ID',
+      message: `The entry id "${id}" is already used by ${prefix}${owner}; give one of them another \`slug\`.`,
+      file,
+    });
+  }
 
   for (const diagnostic of diagnostics) {
     const message = formatDiagnostic(diagnostic, prefix);
@@ -157,6 +195,11 @@ async function syncFile(
     else context.logger.info(message);
   }
   if (hasError(diagnostics)) return result;
+
+  // Like the glob loader, an entry whose id changed leaves its previous id.
+  const previous = ids.get(file);
+  if (previous !== undefined && previous !== id) context.store.delete(previous);
+  ids.set(file, id);
 
   const lang = recipeLanguage(recipe) ?? options.locale ?? 'en';
   const digest = context.generateDigest({
@@ -200,8 +243,14 @@ function asError(diagnostic: GramDiagnostic): GramDiagnostic {
   return diagnostic.severity === 'error' ? diagnostic : { ...diagnostic, severity: 'error' };
 }
 
-function toId(file: string): string {
-  return file.replace(/\.gram$/, '');
+/**
+ * The `slug` frontmatter key when set, as Astro's glob loader reads it
+ * (`generateIdDefault`), else the path relative to the base directory without
+ * the extension. `recipe.slug` is Gram's title slug, not an override.
+ */
+function recipeId(recipe: GramRecipeData, file: string): string {
+  const slug = (recipe.meta as Record<string, unknown> | undefined)?.slug;
+  return slug ? String(slug) : file.replace(/\.gram$/, '');
 }
 
 function countRecipes(errors: readonly GramDiagnostic[]): string {
