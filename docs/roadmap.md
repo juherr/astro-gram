@@ -32,7 +32,7 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 
 | Priority | Issue | Body |
 |---|---|---|
-| P1 | Native `GramIngredients`, `GramSteps`, `GramMetrics` components | Built on the compiled model, unstyled by default, documented CSS custom properties. |
+| P1 | Native `GramIngredients`, `GramSteps`, `GramMetrics` components | **Done.** Built on the compiled model: static markup with `astro-gram-` classes, Gram's formatters and UI strings, tooltip content as visible text. No styles yet (see Theme tokens). |
 | P2 | Accessibility audit of the default view | Headings, lists, contrast, tooltips (`data-tooltip` content is hover-only). |
 | P2 | Print stylesheet | Reuse `toPrintHTML` or the renderer's print CSS. |
 | P3 | Theme tokens | Map Gram's `tokens.css` variables to site themes. |
@@ -66,6 +66,8 @@ cooking mode, shopping lists. Each needs a separate design.
 | Report an ignored frontmatter block as a warning | Today a comment line silently drops all metadata; astro-gram emits `ASTRO_GRAM_FRONTMATTER_IGNORED` itself. |
 | Expose which durations are authored vs. estimated | Needed to publish Gram's own `prepTime` / `cookTime` / `totalTime` without inventing data; until then astro-gram publishes only authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
 | Clarify the license of renderer output and `gram.css` | Every site built with the renderer redistributes them. |
+| Keep `modifiers` in `aggregateSectionIngredients` | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
+| UI strings for `makes` and a cook time | `getDictionary().renderer` has `prepTime` and `totalTime` but no label for either, so `GramMetrics` cannot show them in the reader's language. |
 
 ## Not planned here
 

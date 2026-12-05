@@ -22,6 +22,8 @@ packages.
   file, directly or through other imports.
 - `<GramRecipe>`: the complete recipe as static HTML, no client-side JavaScript.
 - `<GramJsonLd>`: Schema.org `Recipe` structured data, built only from authored data.
+- `<GramMetrics>`, `<GramIngredients>`, `<GramSteps>`: native components that build their own
+  static markup from the compiled model (see [Native components](#native-components)).
 
 ## Requirements
 
@@ -167,6 +169,9 @@ Astro as a Vite alias. Without `gramSchema`, `data.image` stays the string as wr
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
 | `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
+| `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `idPrefix?` |
+| `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
+| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
@@ -204,6 +209,60 @@ leaves the stored model unchanged: `portions` as a number (only when the whole v
 listed in `issues` rather than guessed, as is a `prep_time` or `cook_time` written without the
 other (`unpaired`).
 
+#### Native components
+
+`GramRecipe` injects the renderer's HTML as is. `GramMetrics`, `GramIngredients` and `GramSteps`
+build their own static markup from the compiled model instead, so a site can lay the recipe out
+and style it itself:
+
+```astro
+---
+import { GramIngredients, GramMetrics, GramSteps } from 'astro-gram/components';
+const { recipe } = Astro.props; // a collection entry
+---
+<h1>{recipe.data.title}</h1>
+<GramMetrics recipe={recipe.data} idPrefix={recipe.id} />
+<GramIngredients recipe={recipe.data} idPrefix={recipe.id} />
+<GramSteps recipe={recipe.data} idPrefix={recipe.id} />
+```
+
+They ship no JavaScript and no styles. Every amount, duration and temperature is formatted by the
+official Gram helpers, and every UI string comes from Gram's own dictionary
+(`getDictionary(lang).renderer`), in `lang`, else the recipe's `language`, else English.
+
+- `GramMetrics` renders a `<dl class="astro-gram-metrics">` (id `<prefix>-metrics`) of
+  `<div class="astro-gram-metric astro-gram-metric-<name>">` groups, each a `<dt>` and a `<dd>`:
+  the portions, then the authored `prep_time` and `total_time`, each in a `<time datetime>`. A
+  `prep_time` without a `cook_time` is shown: pairing them is a rule of the structured data
+  only. With `durations="computed"`, it adds Gram's schedule times (the total when none is
+  authored, then active, preparation and idle time), labeled with Gram's `(est.)` and marked
+  `astro-gram-metric-estimate`. Gram has no UI string for `makes` nor for a cook time, so those
+  are not shown. With nothing to show, it renders nothing.
+- `GramIngredients` renders a `<section class="astro-gram-ingredients">` with a heading, then
+  one `<ul class="astro-gram-ingredient-list">` per section (`group="section"`, under the
+  section's title and the module it comes from), or the recipe-wide shopping list
+  (`group="recipe"`), aggregated by Gram in buying amounts.
+- `GramSteps` renders a `<section class="astro-gram-steps">` with a heading, one section per
+  recipe section, and `<ol class="astro-gram-steps-list">` lists numbered as the renderer
+  numbers them; standalone comments are paragraphs between the lists. Inline comments become
+  numbered notes after the steps, linked both ways.
+
+Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
+
+Accessibility choices:
+
+- What the renderer only shows in hover tooltips is visible text: an ingredient's preparation
+  and `(optional)`, the alternatives of an ingredient, a cookware count, a passive timer, a
+  timer's name and ratio, a temperature or checkpoint note, and what a composite ingredient is
+  taken from. Nothing depends on hover, colour or icons.
+- Heading levels follow `headingLevel` without gaps; each block, and each titled section, is a
+  `<section>` labeled by its heading.
+- Note references are `<sup><a>` footnotes with a return link; a reference to an intermediate
+  preparation links to the section that makes it.
+- Ids (`<prefix>-ingredients`, `<prefix>-steps-0`, `<prefix>-note-1`…) start with `idPrefix`,
+  which defaults to `astro-gram-` and Gram's slug of the title. Pass the entry `id` whenever a
+  recipe can appear twice on a page, or two recipes share a title.
+
 ## Example site
 
 ```bash
@@ -214,7 +273,10 @@ npm run example:build
 
 `examples/basic` holds four original recipes in French: a simple one (`crepes`), a modular one
 built from two `_preparations/` modules (`brookie`), one with temperatures, timers and rests
-(`quiche-petits-pois`), and one with almost no metadata (`salade-minute`).
+(`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has three
+pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`) and
+`/natif/<id>/` (`GramMetrics`, `GramIngredients` and `GramSteps`, with the entry id as
+`idPrefix`).
 
 Images: `crepes.jpg` is an original image generated for the example. `salade-minute` points at
 a remote photo, [Salad bowl, Kiedrich](https://commons.wikimedia.org/wiki/File:Salad_bowl,_Kiedrich.jpg)
@@ -231,7 +293,8 @@ from Wikimedia Commons, released under CC0.
                   Astro content store: data = compiled model,
                   rendered.html = @gram-lang/renderer toHTML, digest = all sources
             ──► components                   src/components/*.astro
-                  GramRecipe (official HTML), GramJsonLd (src/json-ld.ts)
+                  GramRecipe (official HTML), GramJsonLd (src/json-ld.ts),
+                  GramMetrics, GramIngredients, GramSteps (src/view.ts)
 ```
 
 Decisions:
@@ -264,8 +327,8 @@ Decisions:
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
   `astro-gram/styles.css` hides it.
 - No ingredient database, so no nutrition or mass analysis.
-- `astro check` does not type-check the library's own `.astro` components (the example build does
-  exercise them).
+- `GramMetrics` does not show `makes` nor `cook_time`: Gram's UI strings have no label for them
+  (see the roadmap's upstream proposals).
 
 See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream proposals.
 
@@ -274,7 +337,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream pro
 ```bash
 mise install         # Node 26, from mise.toml
 npm install
-npm run typecheck    # tsc + astro check on the example
+npm run typecheck    # tsc, then astro check on src/ components and on the example
 npm test             # unit tests + a full build of the example site
 ```
 
