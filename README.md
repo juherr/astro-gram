@@ -297,6 +297,9 @@ on any ancestor of a recipe.
   nothing changes until a site sets one. The other properties do not apply to this view, and
   Gram's other tokens (the step colours `--item-*-text`, the tinted surfaces
   `--color-bg-subtle`, `--color-bg-muted`, `--color-surface*`, the monospace font) have no counterpart.
+  The renderer appends its fixed tooltip (`.gram-tooltip-fixed`) to `<body>`, outside
+  `.gram-recipe`, so it reads the `:root` tokens of `gram.css` and the `--astro-gram-*`
+  properties do not reach it.
 
 | Property | Default | Meaning | Default view (Gram tokens) |
 |---|---|---|---|
@@ -310,8 +313,8 @@ on any ancestor of a recipe.
 | `--astro-gram-line-height` | `1.5` | Line height of the components. | — |
 | `--astro-gram-small-font-size` | `0.875em` | Size of the metric labels and the notes. | — |
 | `--astro-gram-strong-font-weight` | `600` | Weight of quantities, actions, step ingredients, timers, temperatures and metric values. | — |
-| `--astro-gram-gap` | `1.5rem` | Space after each component and before a section title. | — |
-| `--astro-gram-gap-small` | `0.5rem` | Space after a heading, between steps and between metrics. | — |
+| `--astro-gram-gap` | `1.5rem` | Space after each component, before a section, group or notes title, above the notes, and between metrics on a line. | — |
+| `--astro-gram-gap-small` | `0.5rem` | Space after each heading, between steps, after a step list, a standalone comment or an intermediate result line, between wrapped lines of metrics and inside their rules, and between the rule above the notes and their title. | — |
 | `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. | — |
 | `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. | — |
 | `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. | — |
