@@ -7,6 +7,7 @@ category: 'Dessert'
 portions: 4
 language: fr
 image: ./crepes.jpg
+image_alt: 'Illustration d’une crêpe dorée dans une assiette blanche, sur fond vert'
 ---
 ## Pâte
 

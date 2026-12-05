@@ -101,6 +101,15 @@ describe('recipeMetadata', () => {
     expect(list.issues).toEqual([{ key: 'image', value: ['a.jpg', 'b.jpg'], reason: 'list' }]);
   });
 
+  it('reads the authored image text alternative, leaving out a blank one', () => {
+    expect(recipeMetadata(withMeta({ image_alt: ' Une crêpe dorée ' })).imageAlt).toBe('Une crêpe dorée');
+    expect(recipeMetadata(withMeta({ image_alt: ' ' }))).not.toHaveProperty('imageAlt');
+  });
+
+  it('keeps `image_alt` in the compiled frontmatter', async () => {
+    expect(recipeMetadata(await load('crepes.gram')).imageAlt).toMatch(/crêpe/);
+  });
+
   it('ignores and reports zero and list durations', () => {
     const metadata = recipeMetadata(withMeta({ prep_time: '0 min', cook_time: ['20 min'] }));
 

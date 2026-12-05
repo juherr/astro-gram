@@ -110,8 +110,19 @@ as an unknown key), following Astro's convention for content collections: a path
 ---
 title: 'Crêpes du dimanche'
 image: ./crepes.jpg
+image_alt: 'Illustration d’une crêpe dorée dans une assiette blanche, sur fond vert'
 ---
 ```
+
+An `image_alt` key (an astro-gram convention too, snake_case like `prep_time`) holds the
+image's text alternative, which Astro's `<Image>` requires. `recipeMetadata()` reads it as
+`imageAlt`. Without it, the example site renders the photo with an empty `alt`: the photo sits
+next to the recipe title, and the
+[W3C WAI images decision tree](https://www.w3.org/WAI/tutorials/images/decision-tree/) says of
+an image that "shows content that is redundant to real text nearby": "Use an empty alt
+attribute." Repeating the title would make screen readers announce it twice. Write `image_alt`
+when the photo shows more than the title says; for "a simple graphic or photograph", the tree
+asks for "a brief description of the image in a way that conveys that meaning".
 
 The loader copies the value to `data.image` (`meta.image` keeps it as written). To resolve it
 through Astro's image pipeline, declare `gramSchema` as the collection schema: it applies Astro's
@@ -135,11 +146,12 @@ either and publishes the absolute URL of the optimized image:
 ```astro
 ---
 import { Image } from 'astro:assets';
+import { recipeMetadata } from 'astro-gram/meta';
 const { image } = recipe.data;
-const title = recipe.data.title ?? recipe.id;
+const alt = recipeMetadata(recipe.data).imageAlt ?? '';
 ---
 <GramJsonLd recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} image={image} />
-{typeof image === 'string' ? <img src={image} alt={title} /> : image && <Image src={image} alt={title} />}
+{typeof image === 'string' ? <img src={image} alt={alt} /> : image && <Image src={image} alt={alt} />}
 ```
 
 A path starting with `.` that points at no file fails `astro build` with an
@@ -187,9 +199,10 @@ place, so it is published only with `durations="computed"`, as `totalTime`, and 
 `astro-gram/meta` exports `recipeMetadata()`, a typed reading of a recipe's frontmatter that
 leaves the stored model unchanged: `portions` as a number (only when the whole value is one),
 `author`, `tags` and `source` as string arrays (a single value is never split on commas),
-`title`, `description`, `language`, `category`, `cuisine` and `makes` as strings, and the
-authored `durations` in minutes. Values it cannot read are listed in `issues` rather than
-guessed.
+`title`, `description`, `language`, `category`, `cuisine`, `makes`, `image` and `imageAlt`
+(`image_alt`) as strings, and the authored `durations` in minutes. Values it cannot read are
+listed in `issues` rather than guessed, as is a `prep_time` or `cook_time` written without the
+other (`unpaired`).
 
 ## Example site
 

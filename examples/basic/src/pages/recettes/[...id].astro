@@ -2,6 +2,7 @@
 import { Image } from 'astro:assets';
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { GramJsonLd, GramRecipe } from 'astro-gram/components';
+import { recipeMetadata } from 'astro-gram/meta';
 import Base from '../../layouts/Base.astro';
 
 export async function getStaticPaths() {
@@ -17,10 +18,14 @@ const { recipe } = Astro.props;
 const title = recipe.data.title ?? recipe.id;
 // `gramSchema` resolves a local file to `ImageMetadata`; a remote URL stays a string.
 const { image } = recipe.data;
+// The photo sits next to the recipe title: without an authored `image_alt`, it
+// adds nothing to the title and gets an empty text alternative (W3C WAI images
+// decision tree: "redundant to real text nearby").
+const alt = recipeMetadata(recipe.data).imageAlt ?? '';
 ---
 
 <Base title={title}>
   <GramJsonLd slot="head" recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} image={image} />
-  {typeof image === 'string' ? <img src={image} alt={title} /> : image && <Image src={image} alt={title} />}
+  {typeof image === 'string' ? <img src={image} alt={alt} /> : image && <Image src={image} alt={alt} />}
   <GramRecipe recipe={recipe.data} />
 </Base>

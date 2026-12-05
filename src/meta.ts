@@ -27,6 +27,12 @@ export interface RecipeMetadata {
   yield?: string[];
   /** The `image` key: one path or URL, as written (see `IMAGE_KEY`). A list is an issue. */
   image?: string;
+  /**
+   * The `image_alt` key (`IMAGE_ALT_KEY`): the text alternative of the image,
+   * as written. Left out, the image is taken as redundant with the recipe
+   * title next to it, and rendered with `alt=""`.
+   */
+  imageAlt?: string;
   /** Authored durations, in minutes, from the `*_time` keys of `DURATION_KEYS`. */
   durations: AuthoredDurations;
   /** Values that were read but not kept, with the reason. */
@@ -48,6 +54,13 @@ export type AuthoredDurations = { -readonly [K in keyof typeof DURATION_KEYS]?: 
  * (`image: ./crepes.jpg`) or a remote URL. Gram keeps it as an unknown key.
  */
 export const IMAGE_KEY = 'image';
+
+/**
+ * astro-gram application convention, not a Gram key: the frontmatter key an
+ * author writes the text alternative of the recipe photo in, snake_case like
+ * the duration keys (`image_alt: Une pile de crêpes`).
+ */
+export const IMAGE_ALT_KEY = 'image_alt';
 
 /**
  * `notANumber`: a `portions` value that is not a whole number. `list`: several
@@ -92,6 +105,7 @@ export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
   const image = meta[IMAGE_KEY];
   if (Array.isArray(image)) issues.push({ key: IMAGE_KEY, value: image, reason: 'list' });
   else set(metadata, 'image', text(image));
+  set(metadata, 'imageAlt', text(meta[IMAGE_ALT_KEY]));
 
   for (const [name, key] of Object.entries(DURATION_KEYS) as [keyof AuthoredDurations, string][]) {
     const value = meta[key];

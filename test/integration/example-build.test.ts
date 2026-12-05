@@ -84,9 +84,20 @@ describe('example site build', () => {
     const local = crepes.match(/<img\b[^>]*\bsrc="\/(_astro\/crepes\.[^"]+\.webp)"[^>]*>/);
     expect(local, 'optimized crepes image').not.toBeNull();
     expect(local?.[0]).toMatch(/width="1200"/);
-    expect(local?.[0]).toMatch(/alt="Crêpes du dimanche"/);
     expect(await listFiles(dist)).toContain(local?.[1]);
-    expect(salade).toMatch(/<img\b[^>]*\bsrc="https:\/\/example\.com\/images\/salade-minute\.jpg"/);
+    const remote = salade.match(
+      /<img\b[^>]*\bsrc="https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\/f\/f0\/Salad_bowl%2C_Kiedrich\.jpg\/1280px-Salad_bowl%2C_Kiedrich\.jpg"[^>]*>/,
+    );
+    expect(remote, 'remote salade-minute image').not.toBeNull();
+  });
+
+  it('gives the image its authored text alternative, or an empty one next to the title', async () => {
+    const crepes = await page('recettes/crepes/index.html');
+    const salade = await page('recettes/salade-minute/index.html');
+
+    expect(crepes).toMatch(/<img\b[^>]*\balt="Illustration d’une crêpe dorée dans une assiette blanche, sur fond vert"/);
+    // Astro writes an empty attribute as a bare `alt`, the same as `alt=""` in HTML.
+    expect(salade).toMatch(/<img\b[^>]*\salt(=""|(?=[\s/>]))/);
   });
 
   it('publishes the absolute URL of the optimized image in the structured data', async () => {
