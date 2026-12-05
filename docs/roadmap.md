@@ -10,7 +10,7 @@ markup.
 
 ## M0 — Research and functional POC (this branch)
 
-Done: see the README's *Status* section.
+Done: see the README's *Features (M0)* and *Limitations* sections.
 
 ## M1 — Production-ready content integration
 
