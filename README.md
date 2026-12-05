@@ -235,23 +235,25 @@ const { recipe } = Astro.props; // a collection entry
 They ship no JavaScript, and no styles unless the page imports
 [`astro-gram/components.css`](#styles-of-the-native-components). Every amount, duration and temperature is formatted by the
 official Gram helpers, and every UI string comes from Gram's own dictionary
-(`getDictionary(lang).renderer`), in `lang`, else the recipe's `language`, else the loader's
+(`getDictionary(lang).renderer`) but the two metric labels it lacks (see `GramMetrics`), in `lang`, else the recipe's `language`, else the loader's
 `locale` (`data.astroGram.lang`), else English: the same language as `render(entry)`.
 
 - `GramMetrics` renders a `<dl class="astro-gram-metrics">` (id `<prefix>-metrics`) of
   `<div class="astro-gram-metric astro-gram-metric-<name>">` groups, each a `<dt>` and a `<dd>`:
-  the portions, then the authored `prep_time` and `total_time`, each in a `<time datetime>`. A
-  `prep_time` without a `cook_time` is shown: pairing them is a rule of the structured data
-  only. With `durations="computed"`, it adds Gram's schedule times (the total when none is
-  authored, then active, preparation and idle time), labeled with Gram's `(est.)` and marked
-  `astro-gram-metric-estimate`. Gram has no UI string for `makes` nor for a cook time, so those
-  rows show only once the site labels them: `labels` maps a metric (`portions`, `makes`,
-  `prepTime`, `cookTime`, `totalTime`, `activeTime`, `idleTime`; the `MetricName` type of
-  `astro-gram/components`) to its label, over Gram's string, and an estimate keeps the `(est.)`
-  suffix. With nothing to show, it renders nothing.
+  the portions and `makes`, then the authored `prep_time`, `cook_time` and `total_time`, each
+  in a `<time datetime>`. A `prep_time` without a `cook_time` is shown: pairing them is a rule
+  of the structured data only. With `durations="computed"`, it adds Gram's schedule times (the
+  total when none is authored, then active, preparation and idle time), labeled with Gram's
+  `(est.)` and marked `astro-gram-metric-estimate`. Gram has no UI string for `makes` nor for
+  a cook time, so astro-gram labels them itself, in English (`Makes`, `Cook time`) or French
+  (`Quantité`, `Temps de cuisson`), and in English for any other language, as Gram's
+  dictionary does. `labels` maps a metric (`portions`, `makes`, `prepTime`, `cookTime`,
+  `totalTime`, `activeTime`, `idleTime`; the `MetricName` type of `astro-gram/components`) to
+  its label, over Gram's or astro-gram's string, and an estimate keeps the `(est.)` suffix.
+  With nothing to show, it renders nothing.
 
   ```astro
-  <GramMetrics recipe={recipe.data} lang="fr" labels={{ cookTime: 'Cuisson', makes: 'Quantité' }} />
+  <GramMetrics recipe={recipe.data} lang="de" labels={{ cookTime: 'Backzeit', makes: 'Ergibt' }} />
   ```
 - `GramIngredients` renders a `<section class="astro-gram-ingredients">` with a heading, then
   one `<ul class="astro-gram-ingredient-list">` per section (`group="section"`, under the
@@ -571,8 +573,9 @@ Decisions:
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
   `astro-gram/styles.css` hides it.
 - No ingredient database, so no nutrition or mass analysis.
-- `GramMetrics` shows `makes` and `cook_time` only with a label from the site (`labels`): Gram's
-  UI strings have none for them (see the roadmap's upstream proposals).
+- Gram's UI strings have no label for `makes` nor for a cook time, so `GramMetrics` uses
+  astro-gram's own, in English and French only; a site in another language labels them with
+  `labels` (see the roadmap's upstream proposals).
 
 See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream proposals.
 

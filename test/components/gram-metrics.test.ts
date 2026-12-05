@@ -53,20 +53,34 @@ describe('GramMetrics', () => {
     expect(html).toMatch(/<div class="astro-gram-metric astro-gram-metric-total-time astro-gram-metric-estimate">/);
   });
 
-  it('leaves out the values Gram has no label for', async () => {
-    const html = await render(GramMetrics, { recipe: await withMeta({ makes: '12 cookies', cook_time: '10 min', prep_time: '5 min' }) });
+  it("labels the values Gram has no string for with astro-gram's own, in English or French", async () => {
+    const recipe = await withMeta({ makes: '12 cookies', cook_time: '10 min', prep_time: '5 min' });
 
-    expect(pairs(html)).toEqual([['Prep time', '5 min']]);
+    expect(pairs(await render(GramMetrics, { recipe }))).toEqual([
+      ['Makes', '12 cookies'],
+      ['Prep time', formatDuration(5, 'en')],
+      ['Cook time', formatDuration(10, 'en')],
+    ]);
+    expect(pairs(await render(GramMetrics, { recipe, lang: 'fr' }))).toEqual([
+      ['Quantité', '12 cookies'],
+      [getDictionary('fr').renderer.prepTime, formatDuration(5, 'fr')],
+      ['Temps de cuisson', formatDuration(10, 'fr')],
+    ]);
+    expect(pairs(await render(GramMetrics, { recipe, lang: 'de-AT' }))).toEqual([
+      ['Makes', '12 cookies'],
+      ['Prep time', formatDuration(5, 'de-AT')],
+      ['Cook time', formatDuration(10, 'de-AT')],
+    ]);
   });
 
-  it('shows the values Gram has no label for once the site supplies one', async () => {
+  it("prefers the site's labels for the values Gram has no string for", async () => {
     const recipe = await withMeta({ makes: '12 cookies', cook_time: '10 min', prep_time: '5 min' });
     // Typed with the public `MetricName`, as a site writing its labels would.
-    const labels: Partial<Record<MetricName, string>> = { cookTime: 'Cuisson', makes: 'Quantité' };
+    const labels: Partial<Record<MetricName, string>> = { cookTime: 'Cuisson', makes: 'Pour' };
     const html = await render(GramMetrics, { recipe, lang: 'fr', labels });
 
     expect(pairs(html)).toEqual([
-      ['Quantité', '12 cookies'],
+      ['Pour', '12 cookies'],
       [getDictionary('fr').renderer.prepTime, formatDuration(5, 'fr')],
       ['Cuisson', formatDuration(10, 'fr')],
     ]);
