@@ -48,3 +48,16 @@ jobs:
       - run: node --version
       - run: npm ci
       - run: npm test
+
+  # Builds the packed tarball in a consumer site pinned to the lowest versions
+  # package.json declares: the `astro` peer range and the `@gram-lang/*`
+  # dependency ranges (see test/integration/packaged-build.test.ts).
+  dependencies-floor:
+    runs-on: ubuntu-latest
+    env:
+      ASTRO_GRAM_FLOOR: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: npm ci
+      - run: npx vitest run test/integration/packaged-build.test.ts
