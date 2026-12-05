@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.astro/
+coverage/
+*.log
+.DS_Store
+# Local tooling state
+.codegraph/
+.serena/
+.remember/
+.context/
