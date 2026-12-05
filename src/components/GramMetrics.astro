@@ -21,7 +21,8 @@ export interface Props {
   /**
    * `authored` (default): only what the author wrote (`portions`, `prep_time`,
    * `total_time`). `computed`: also Gram's schedule times (total when the
-   * author wrote none, active, preparation, idle), labeled as estimates. The
+   * author wrote none, active, preparation when the author wrote no prep
+   * time, idle), labeled as estimates. The
    * same choice as `GramJsonLd`'s `durations`.
    */
   durations?: RecipeJsonLdOptions['durations'];
