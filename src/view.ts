@@ -12,8 +12,17 @@ import {
   type Usage,
 } from '@gram-lang/kitchen';
 import type { ComposedSection } from '@gram-lang/modules';
-import { formatTemperature, formatTimerDuration, formatUsageQuantity, getQty, joinStepTokens } from '@gram-lang/renderer';
+import {
+  formatDecimalToFraction,
+  formatDuration,
+  formatTemperature,
+  formatTimerDuration,
+  formatUsageQuantity,
+  getQty,
+  joinStepTokens,
+} from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
+import type { RecipeJsonLdOptions } from './json-ld.ts';
 import { recipeMetadata } from './meta.ts';
 
 export interface IngredientView {
@@ -135,6 +144,61 @@ function safely<T>(compute: () => T, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+export type MetricName = 'portions' | 'makes' | 'prepTime' | 'cookTime' | 'totalTime' | 'activeTime' | 'idleTime';
+
+export interface MetricView {
+  name: MetricName;
+  /** Formatted by Gram (`formatDecimalToFraction`, `formatDuration`), or the frontmatter text. */
+  value: string;
+  /** An HTML duration (`PT1H30M`), for a time. */
+  duration?: string;
+  /** A time of Gram's schedule, which counts its own default durations, not one the author wrote. */
+  estimate: boolean;
+}
+
+export interface MetricsOptions {
+  lang: string;
+  /** The same choice as `GramJsonLd`'s: `authored` (default) or `computed`. */
+  durations?: RecipeJsonLdOptions['durations'];
+}
+
+/**
+ * The portions, the yield and the times of a recipe. Authored values are read
+ * by `recipeMetadata()`, all of them: a `prep_time` without a `cook_time` is
+ * shown, since pairing them is a rule of the structured data only. With
+ * `durations: 'computed'`, the times of Gram's schedule are added as
+ * estimates; the total is the authored one when there is one, as in the
+ * structured data. Values Gram has no label for are the caller's to drop.
+ */
+export function metricsView(recipe: GramRecipeData, options: MetricsOptions): MetricView[] {
+  const { lang } = options;
+  const meta = recipeMetadata(recipe);
+  const metrics: MetricView[] = [];
+  if (meta.portions !== undefined) {
+    metrics.push({ name: 'portions', value: formatDecimalToFraction(meta.portions, undefined, { lang }), estimate: false });
+  }
+  if (meta.makes !== undefined) metrics.push({ name: 'makes', value: meta.makes, estimate: false });
+  const time = (name: MetricName, minutes: unknown, estimate: boolean): void => {
+    if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) return;
+    const metric: MetricView = { name, value: formatDuration(minutes, lang), estimate };
+    const duration = htmlDuration(minutes);
+    if (duration) metric.duration = duration;
+    metrics.push(metric);
+  };
+  const { prepTime, cookTime, totalTime } = meta.durations;
+  time('prepTime', prepTime, false);
+  time('cookTime', cookTime, false);
+  const schedule = options.durations === 'computed' ? asItem(recipe.schedule) : undefined;
+  if (totalTime !== undefined) time('totalTime', totalTime, false);
+  else if (schedule) time('totalTime', schedule.totalTime, true);
+  if (schedule) {
+    time('activeTime', schedule.activeTime, true);
+    time('prepTime', schedule.preparationTime, true);
+    time('idleTime', schedule.idleTime, true);
+  }
+  return metrics;
 }
 
 /** One piece of a step, in reading order; `space` says whether a space follows it. */

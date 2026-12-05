@@ -1,0 +1,67 @@
+import { join } from 'node:path';
+import { getDictionary } from '@gram-lang/i18n';
+import { formatDuration } from '@gram-lang/renderer';
+import { describe, expect, it } from 'vitest';
+import { GramMetrics } from '../../src/components/index.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { fixturesDir } from '../helpers.ts';
+import { render } from './render.ts';
+
+const root = join(fixturesDir, 'components');
+
+async function withMeta(meta: Record<string, string>): Promise<GramRecipeData> {
+  const recipe = structuredClone((await compileGramFile(join(root, 'kitchen-sink.gram'), { root })).recipe);
+  recipe.meta = { ...meta } as GramRecipeData['meta'];
+  return recipe;
+}
+
+/** Each `<dt>` with its `<dd>`, tags stripped. */
+function pairs(html: string): [string, string][] {
+  return [...html.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/g)].map((m) => [
+    (m[1] ?? '').replace(/<[^>]+>/g, '').trim(),
+    (m[2] ?? '').replace(/<[^>]+>/g, '').trim(),
+  ]);
+}
+
+describe('GramMetrics', () => {
+  it('lists the portions and the authored durations as a description list, with no script', async () => {
+    const recipe = await withMeta({ portions: '4', prep_time: '20 min', total_time: '1 h' });
+    const html = await render(GramMetrics, { recipe, idPrefix: 'ks' });
+
+    expect(html).toMatch(/^<dl id="ks-metrics" class="astro-gram-metrics">/);
+    expect(pairs(html)).toEqual([
+      ['Portions', '4'],
+      ['Prep time', '20 min'],
+      ['Total time', '1 h'],
+    ]);
+    expect(html).toContain('<dd class="astro-gram-metric-value"><time datetime="PT20M">20 min</time></dd>');
+    expect(html).not.toContain('<script');
+  });
+
+  it('labels Gram schedule times as estimates on opt-in, in the reader language', async () => {
+    const recipe = await withMeta({});
+    const fr = getDictionary('fr').renderer;
+    const { totalTime, activeTime, preparationTime, idleTime } = recipe.schedule;
+    const html = await render(GramMetrics, { recipe, lang: 'fr', durations: 'computed' });
+
+    expect(pairs(html)).toEqual([
+      [`${fr.totalTime} ${fr.est}`, formatDuration(totalTime, 'fr')],
+      [`${fr.activeTime} ${fr.est}`, formatDuration(activeTime, 'fr')],
+      [`${fr.prepTime} ${fr.est}`, formatDuration(preparationTime, 'fr')],
+      [`${fr.idleTime} ${fr.est}`, formatDuration(idleTime, 'fr')],
+    ]);
+    expect(html).toMatch(/<div class="astro-gram-metric astro-gram-metric-total-time astro-gram-metric-estimate">/);
+  });
+
+  it('leaves out the values Gram has no label for', async () => {
+    const html = await render(GramMetrics, { recipe: await withMeta({ makes: '12 cookies', cook_time: '10 min', prep_time: '5 min' }) });
+
+    expect(pairs(html)).toEqual([['Prep time', '5 min']]);
+  });
+
+  it('renders nothing when there is nothing to show', async () => {
+    const html = await render(GramMetrics, { recipe: await withMeta({ portions: 'a few' }) });
+
+    expect(html.trim()).toBe('');
+  });
+});
