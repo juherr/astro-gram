@@ -1,0 +1,17 @@
+---
+/**
+ * Schema.org `Recipe` structured data. Missing data is left out, never
+ * invented; publication data Gram does not hold comes from the props.
+ */
+import type { GramRecipeData } from '../compile.ts';
+import { recipeToJsonLd, serializeJsonLd, type RecipeJsonLdOptions } from '../json-ld.ts';
+
+export interface Props extends RecipeJsonLdOptions {
+  recipe: GramRecipeData;
+}
+
+const { recipe, ...options } = Astro.props;
+const json = serializeJsonLd(recipeToJsonLd(recipe, options));
+---
+
+<script is:inline type="application/ld+json" set:html={json} />

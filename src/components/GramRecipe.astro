@@ -1,0 +1,25 @@
+---
+/**
+ * The complete recipe, rendered by the official Gram renderer at build time.
+ * Static HTML only: no client-side JavaScript is shipped.
+ */
+import '../styles.css';
+import { toHTML, type RendererOptions } from '@gram-lang/renderer';
+import type { GramRecipeData } from '../compile.ts';
+
+export interface Props {
+  /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
+  recipe: GramRecipeData;
+  /** UI language. Defaults to the recipe's `language` frontmatter key, then `en`. */
+  lang?: string;
+  /** Options of `@gram-lang/renderer` (classes, icons, comments, ...). */
+  options?: Omit<RendererOptions, 'lang'>;
+}
+
+const { recipe, lang, options } = Astro.props;
+const meta = (recipe.meta ?? {}) as Record<string, unknown>;
+const recipeLang = typeof meta.language === 'string' ? meta.language : undefined;
+const html = toHTML(recipe, { ...options, lang: lang ?? recipeLang ?? 'en' });
+---
+
+<Fragment set:html={html} />

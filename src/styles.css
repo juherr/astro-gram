@@ -1,0 +1,15 @@
+/*
+ * The official Gram stylesheet, plus the overrides astro-gram needs for
+ * static pages. Import it on pages that show `render(entry)` output;
+ * <GramRecipe> imports it already.
+ */
+@import '@gram-lang/renderer/gram.css';
+
+/*
+ * The renderer emits a "copy the shopping list" button that only works with
+ * the renderer's client script, which astro-gram does not ship: hide it rather
+ * than show a dead control.
+ */
+.gram-recipe .copy-shopping-btn {
+  display: none;
+}
