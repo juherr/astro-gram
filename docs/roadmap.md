@@ -33,7 +33,7 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 | Priority | Issue | Body |
 |---|---|---|
 | P1 | Native `GramIngredients`, `GramSteps`, `GramMetrics` components | **Done.** Built on the compiled model: static markup with `astro-gram-` classes, Gram's formatters and UI strings, tooltip content as visible text. No styles yet (see Theme tokens). |
-| P2 | Accessibility audit of the default view | Headings, lists, contrast, tooltips (`data-tooltip` content is hover-only). |
+| P2 | Accessibility audit of the default view | **Done.** axe-core and html-validate run on each native component and on every built page of the example, with the renderer's four known findings allow-listed on its pages; contrast reviewed by hand (muted text and three step colours fall short of AA). See the README's *Accessibility* section; the renderer's issues are upstream proposals below. |
 | P2 | Print stylesheet | Reuse `toPrintHTML` or the renderer's print CSS. |
 | P3 | Theme tokens | Map Gram's `tokens.css` variables to site themes. |
 
@@ -67,6 +67,11 @@ cooking mode, shopping lists. Each needs a separate design.
 | Expose which durations are authored vs. estimated | Needed to publish Gram's own `prepTime` / `cookTime` / `totalTime` without inventing data; until then astro-gram publishes only authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
 | Clarify the license of renderer output and `gram.css` | Every site built with the renderer redistributes them. |
 | Keep `modifiers` in `aggregateSectionIngredients` | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
+| Renderer option for the base heading level | The recipe view writes an `h1` title, then `h5` shopping list group titles (`.mep-group-title`) and `h3` sections: levels skip (axe `heading-order`, html-validate `heading-level`), and a site whose page already has an `h1` cannot place the recipe in its outline. A base level option, with levels following it without gaps, would fix both. |
+| Valid markup for the timing pill | Each `<span class="timing-pill">` holds a `<div class="timing-tooltip">`, flow content inside phrasing content (html-validate `element-permitted-content`); a `<span>` tooltip would do. |
+| Expose `data-tooltip` content to keyboard and assistive technology | Tooltip content (an ingredient's preparation, alternatives, a timer's name…) is shown on hover only. Print it as text, or tie it to a focusable trigger with `aria-describedby`. |
+| Move the shopping list copy button out of `<summary>` | A button inside `<summary>` is nested interactive content (axe `nested-interactive`). astro-gram hides the button, which only hides the issue; restoring it (M3) needs it fixed. |
+| Unique footnote ids by default | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
 | UI strings for `makes` and a cook time | `getDictionary().renderer` has `prepTime` and `totalTime` but no label for either, so `GramMetrics` shows them only with a label the site supplies (`labels`). |
 
 ## Not planned here

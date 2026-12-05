@@ -261,19 +261,97 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
 
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
 
-Accessibility choices:
+### Accessibility
+
+For an accessible recipe page, use the native components. `GramRecipe` and `render(entry)` show
+the renderer's markup as is, with the known findings listed below.
+
+#### What is checked automatically
+
+`test/a11y.ts` runs [axe-core](https://github.com/dequelabs/axe-core) on a jsdom document, then
+[html-validate](https://html-validate.org) (`recommended` and `document` presets) on the same
+HTML:
+
+- each native component, on three test fixtures in English and French, alone and with the three
+  composed on one page (`test/components/a11y.test.ts`);
+- every page of the built example site (`test/integration/example-build.test.ts`), with the
+  renderer's known findings allowed on the `GramRecipe` and `render(entry)` pages only. An
+  allowed finding the renderer stops producing fails the test, so the list stays current.
+
+jsdom computes no layout and no painted colours, so two axe rules are disabled: `color-contrast`
+(reviewed by hand, see [Contrast](#contrast)) and `target-size`. html-validate's `require-sri`
+applies only to cross-origin resources: a built page links its own same-origin stylesheet.
+
+#### Choices of the native components
 
 - What the renderer only shows in hover tooltips is visible text: an ingredient's preparation
   and `(optional)`, the alternatives of an ingredient, a cookware count, a passive timer, a
   timer's name and ratio, a temperature or checkpoint note, and what a composite ingredient is
   taken from. Nothing depends on hover, colour or icons.
-- Heading levels follow `headingLevel` without gaps; each block, and each titled section, is a
-  `<section>` labeled by its heading.
+- Heading levels follow `headingLevel` without gaps, so the page sets where the recipe sits in
+  its outline.
+- Blocks and titled sections are plain `<section>`s, deliberately not landmarks: they carry no
+  accessible name, because a name built from UI strings and section titles cannot stay unique
+  on a page that shows both components or several recipes. The headings carry the structure;
+  the page owns its landmarks.
 - Note references are `<sup><a>` footnotes with a return link; a reference to an intermediate
   preparation links to the section that makes it.
 - Ids (`<prefix>-ingredients`, `<prefix>-steps-0`, `<prefix>-note-1`…) start with `idPrefix`,
   which defaults to `astro-gram-` and Gram's slug of the title. Pass the entry `id` whenever a
   recipe can appear twice on a page, or two recipes share a title.
+
+They ship no styles, so they have no contrast of their own to check yet.
+
+#### Known findings of the default view
+
+The renderer's markup, shown by `GramRecipe` and `render(entry)`, produces four findings on the
+example pages. They come from `@gram-lang/renderer`, not from astro-gram (see the roadmap's
+upstream proposals):
+
+| Rule | Cause |
+|---|---|
+| `heading-order` (axe), `heading-level` (html-validate) | The renderer's headings skip levels: an `h1` recipe title, then `h5` shopping list group titles (`.mep-group-title`) and `h3` sections. It has no option to start at another level. |
+| `element-permitted-content` (html-validate) | Each timing pill is a `<span class="timing-pill">` holding a `<div class="timing-tooltip">`: flow content inside phrasing content. |
+| `nested-interactive` (axe) | The shopping list's "copy" button sits inside its `<summary>`. `astro-gram/styles.css` hides that button (it needs the renderer's script, which astro-gram does not ship), so it is out of the accessibility tree on a real page; axe on jsdom applies no CSS and still sees it. |
+
+Not reported by the tools, but known:
+
+- Tooltip content (`data-tooltip`) is shown on hover only: keyboard and assistive technology
+  users do not get it. The native components print it as text.
+- The footnote ids are `note-1`, `note-2`… on every recipe: two recipes rendered on one page
+  collide unless the renderer's `renderId` option (loader `renderer` option or `GramRecipe`'s
+  `options`) gives each its own prefix.
+- The renderer's "edit portions" button needs no astro-gram rule: `gram.css` already hides it
+  unless the host wraps the view in a `.can-edit-portions` class.
+
+#### Contrast
+
+Reviewed by hand on `gram.css` (`@gram-lang/renderer`), light mode, WCAG 2.x ratios computed
+from the design tokens (OKLCH grays converted to sRGB). The threshold for normal text (AA) is
+4.5:1, 3:1 for large text.
+
+| Text | Background | Ratio | AA normal text |
+|---|---|---|---|
+| `--color-text-strong` (`gray-900`) | `--color-bg` (white) | 19.67:1 | pass |
+| `--color-text` (`gray-700`) | `--color-bg` | 11.31:1 | pass |
+| `--color-text` | `--color-bg-muted` (`gray-100`) | 9.20:1 | pass |
+| `--color-text-muted` (`gray-500`) | `--color-bg` | 4.28:1 | **fail** |
+| `--color-text-muted` | `--color-surface` (`gray-25`) | 4.10:1 | **fail** |
+| `--color-text-muted` | `--color-bg-muted` | 3.49:1 | **fail** |
+| `--item-ingredient-text` (`#7c3aed`) | `--color-bg` | 5.70:1 | pass |
+| `--item-cookware-text` (`#2563eb`) | `--color-bg` | 5.17:1 | pass |
+| `--item-temp-text` (`#dc2626`) | `--color-bg` | 4.83:1 | pass |
+| `--item-ref-text`, `--item-decl-text` (`#059669`) | `--color-bg` | 3.77:1 | **fail** |
+| `--item-checkpoint-text` (`#0891b2`) | `--color-bg` | 3.68:1 | **fail** |
+| `--item-timer-text` (`#d97706`) | `--color-bg` | 3.19:1 | **fail** |
+
+Body text passes. The muted text (the description and byline, the portions and times under the
+title, preparation notes, footnote marks, section badges) falls short of 4.5:1 on every
+background it uses. At rest a step's text is in `--color-text`; the
+`--item-*-text` colours appear on hover (and on the highlights of the renderer's script, which
+astro-gram does not ship), and the reference, checkpoint and timer colours fall short there.
+Dark mode is not reviewed: `gram.css` turns it on only when the host asks (a `.dark` class or
+`data-theme="dark"`) and derives its surfaces from the host's own background.
 
 ## Example site
 
