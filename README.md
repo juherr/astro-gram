@@ -262,6 +262,14 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
 
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
 
+When an official Gram helper throws on a compiled recipe (which an incompatible Gram release
+would cause), the build fails, as the loader fails on an invalid recipe: the error is a
+`GramRenderError` of `astro-gram/components` (code `ASTRO_GRAM_RENDER_ERROR`), whose message names
+the recipe (its title; the compiled model has no file path) and the Gram function, with the
+original error as its `cause`. In `astro dev`, the component logs a warning naming the same and
+shows a fallback (an empty amount, the timer's source text) instead of stopping the server. A
+token kind the components do not know is shown as plain text.
+
 #### Styles of the native components
 
 The native components are unstyled by default. `astro-gram/components.css` is an optional

@@ -4,3 +4,12 @@ declare module '*.astro' {
   const component: (props: Record<string, unknown>) => unknown;
   export default component;
 }
+
+// The part of Vite's `import.meta.env` the sources read, declared as
+// `vite/client` declares it so the two merge. Outside Vite it is undefined.
+interface ImportMetaEnv {
+  DEV: boolean;
+}
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

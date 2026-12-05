@@ -49,3 +49,24 @@ export class GramLoadError extends Error {
     this.diagnostics = diagnostics;
   }
 }
+
+/**
+ * Thrown when an official Gram function fails on a compiled recipe a
+ * component reads, which an incompatible Gram release would cause. The
+ * original error is its `cause`.
+ */
+export class GramRenderError extends Error {
+  readonly code = 'ASTRO_GRAM_RENDER_ERROR';
+  /** The recipe's title, else its Gram slug: the compiled model carries no source path. */
+  readonly recipe: string;
+  /** The official Gram function that threw. */
+  readonly gramFunction: string;
+
+  constructor(recipe: string, gramFunction: string, cause: unknown) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`ASTRO_GRAM_RENDER_ERROR: ${gramFunction} failed on recipe "${recipe}": ${reason}`, { cause });
+    this.name = 'GramRenderError';
+    this.recipe = recipe;
+    this.gramFunction = gramFunction;
+  }
+}

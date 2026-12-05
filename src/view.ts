@@ -1,7 +1,9 @@
 /**
  * What the native components show, read from the compiled model with the
  * official Gram helpers only: Gram aggregates and formats, this module picks
- * the fields. Shapes it does not know fall back to plain text; it never throws.
+ * the fields. Token kinds it does not know fall back to plain text. When a
+ * Gram function itself throws, the build fails with a `GramRenderError`;
+ * `astro dev` logs a warning and shows a fallback instead.
  */
 import { getDictionary } from '@gram-lang/i18n';
 import {
@@ -23,6 +25,7 @@ import {
   joinStepTokens,
 } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
+import { GramRenderError } from './diagnostics.ts';
 import type { RecipeJsonLdOptions } from './json-ld.ts';
 import { recipeMetadata } from './meta.ts';
 
@@ -95,7 +98,7 @@ export function ingredientGroups(recipe: GramRecipeData, options: IngredientGrou
   }
   return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
     const usages = list(section.ingredients) as Usage[];
-    const items = safely(() => aggregateSectionIngredients(usages), [] as AggregatedIngredient[]).map((agg) => ({
+    const items = safely(recipe, 'aggregateSectionIngredients', () => aggregateSectionIngredients(usages), [] as AggregatedIngredient[]).map((agg) => ({
       ...ingredientView(recipe, sectionItem(agg), options.lang, strings.or, false),
       optional: isOptionalInSection(agg, usages),
     }));
@@ -125,7 +128,7 @@ function ingredientView(recipe: GramRecipeData, raw: unknown, lang: string, or: 
   const view: IngredientView = {
     kind: item.type === 'reference' ? 'reference' : 'ingredient',
     name: ingredientName(recipe, item),
-    quantity: safely(() => formatUsageQuantity(item, { lang, buying }), ''),
+    quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang, buying }), ''),
     optional: Array.isArray(item.modifiers) && item.modifiers.includes('optional'),
   };
   if (typeof item.preparation === 'string' && item.preparation) view.preparation = item.preparation;
@@ -153,12 +156,27 @@ function list<T>(value: readonly T[] | undefined | null): T[] {
   return Array.isArray(value) ? value.filter((item) => item !== null && item !== undefined) : [];
 }
 
-function safely<T>(compute: () => T, fallback: T): T {
+/**
+ * `compute`, a call to the official Gram function `gramFunction`. When it
+ * throws, the build fails with a `GramRenderError` naming the recipe, as the
+ * loader fails on an invalid recipe; in dev, a warning is logged and
+ * `fallback` is shown instead.
+ */
+function safely<T>(recipe: GramRecipeData, gramFunction: string, compute: () => T, fallback: T): T {
   try {
     return compute();
-  } catch {
+  } catch (cause) {
+    const error = new GramRenderError(recipe.title || recipe.slug || 'untitled', gramFunction, cause);
+    if (!isDev()) throw error;
+    console.warn(`[astro-gram] ${error.message} (dev: showing a fallback; the build fails)`);
     return fallback;
   }
+}
+
+/** Whether Vite runs in dev (`astro dev`); anywhere else counts as a build. */
+function isDev(): boolean {
+  // Written out in full: Vite replaces `import.meta.env` by its own value, and only this spelling.
+  return import.meta.env?.DEV === true;
 }
 
 export type MetricName = 'portions' | 'makes' | 'prepTime' | 'cookTime' | 'totalTime' | 'activeTime' | 'idleTime';
@@ -289,7 +307,7 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
     if (origin) result.origin = origin;
     if (section.intermediate_preparation) {
       const id = section.intermediate_preparation;
-      result.output = safely(() => intermediateLabel(recipe.registry?.ingredients ?? {}, id), id);
+      result.output = safely(recipe, 'intermediateLabel', () => intermediateLabel(recipe.registry?.ingredients ?? {}, id), id);
     }
     return result;
   });
@@ -309,7 +327,7 @@ function stepView(recipe: GramRecipeData, step: Item, number: number, context: S
   const tokens = trimBeforeComments(content.filter((token) => asItem(token).type !== 'declaration'));
   const parts = tokens.map((token, i) => ({
     ...partView(recipe, token, context),
-    space: hasSpaceAfter(token, tokens[i + 1]),
+    space: hasSpaceAfter(recipe, token, tokens[i + 1]),
   }));
   const view: StepView = { number, parts, results };
   if (typeof step.action === 'string' && step.action) view.action = step.action;
@@ -325,7 +343,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       const view: PartOf<'ingredient'> = {
         kind: 'ingredient',
         name: text(item.alias) || ingredientName(recipe, item),
-        quantity: safely(() => formatUsageQuantity(item, { lang }), ''),
+        quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang }), ''),
         optional: Array.isArray(item.modifiers) && item.modifiers.includes('optional'),
       };
       if (typeof item.preparation === 'string' && item.preparation) view.preparation = item.preparation;
@@ -340,7 +358,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
         name: text(item.alias) || recipe.registry?.cookware?.[id]?.name || id,
       };
       // The renderer shows a count other than one only in a tooltip (`×2`).
-      const qty = safely(() => getQty(item, { lang }), undefined);
+      const qty = safely(recipe, 'getQty', () => getQty(item, { lang }), undefined);
       if (qty && qty.value !== null && String(qty.value) !== '1') view.quantity = `×${qty.text ?? qty.value}`;
       return view;
     }
@@ -353,7 +371,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       const view: PartOf<'reference'> = {
         kind: 'reference',
         name: recipe.registry?.ingredients?.[id]?.name ?? (text(item.name) || id),
-        quantity: safely(() => formatUsageQuantity(item, { lang }), ''),
+        quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang }), ''),
       };
       const target = id ? context.outputs.indexOf(id) : -1;
       if (target >= 0) view.target = target;
@@ -362,7 +380,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
     case 'timer': {
       const view: PartOf<'timer'> = {
         kind: 'timer',
-        text: safely(() => formatTimerDuration(item, lang), text(item.raw)),
+        text: safely(recipe, 'formatTimerDuration', () => formatTimerDuration(item, lang), text(item.raw)),
         passive: item.isPassive === true,
       };
       const quantity = asItem(item.quantity);
@@ -372,12 +390,12 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       }
       if (text(item.name)) view.name = text(item.name);
       // The renderer's `relativeRow`: a ratio is shown once it resolved to a duration.
-      const ratio = item.ratio && item.minutes !== undefined ? safely(() => formatRelative(item.ratio, lang), undefined) : undefined;
+      const ratio = item.ratio && item.minutes !== undefined ? safely(recipe, 'formatRelative', () => formatRelative(item.ratio, lang), undefined) : undefined;
       if (ratio) view.ratio = ratio;
       return view;
     }
     case 'temperature':
-      return withNote({ kind: 'temperature', text: safely(() => formatTemperature(item, lang), text(item.text)) }, item.note);
+      return withNote({ kind: 'temperature', text: safely(recipe, 'formatTemperature', () => formatTemperature(item, lang), text(item.text)) }, item.note);
     case 'checkpoint':
       return withNote({ kind: 'checkpoint', state: text(item.state) }, item.note);
     case 'comment':
@@ -403,7 +421,7 @@ function compositeParent(recipe: GramRecipeData, composite: unknown, lang: strin
   const { parent, quantity, unit, parts } = asItem(composite);
   if (typeof parent !== 'string' || !parent) return undefined;
   const name = recipe.registry?.ingredients?.[parent]?.name || parent;
-  const amount = safely(() => formatUsageQuantity({ qty: quantity, unit, parts }, { lang, buying: false }), '');
+  const amount = safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity({ qty: quantity, unit, parts }, { lang, buying: false }), '');
   return amount ? `${amount} ${name}` : name;
 }
 
@@ -417,10 +435,10 @@ function declarationName(recipe: GramRecipeData, item: Item): string {
  * the pair alone, it returns that space or nothing. Elements are spaceable,
  * text and inline comments are not, as in the renderer's HTML view.
  */
-function hasSpaceAfter(token: unknown, next: unknown): boolean {
+function hasSpaceAfter(recipe: GramRecipeData, token: unknown, next: unknown): boolean {
   if (next === undefined) return false;
   const spaceable = (t: unknown) => t === token && typeof t !== 'string' && asItem(t).type !== 'comment';
-  return safely(() => joinStepTokens([token, next] as StepToken[], () => '', spaceable) !== '', false);
+  return safely(recipe, 'joinStepTokens', () => joinStepTokens([token, next] as StepToken[], () => '', spaceable) !== '', false);
 }
 
 /** The renderer's (unexported) `trimBeforeComments`: no space is left before an inline comment's marker. */
