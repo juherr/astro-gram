@@ -226,6 +226,33 @@ describe('GramSteps', () => {
     expect(targets.filter((t) => !ids.includes(t))).toEqual([]);
   });
 
+  it('escapes the recipe text it prints', async () => {
+    const recipe = structuredClone(await compile('kitchen-sink.gram'));
+    const [section] = recipe.sections;
+    if (section) section.title = '<img src=x onerror=alert(2)>';
+    const step = section?.steps.find((block) => block.type === 'step');
+    if (step?.type === 'step') step.content = ['<script>alert(1)</script> ', ...step.content];
+    const html = await render(GramSteps, { recipe });
+
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).toContain('&lt;img src=x onerror=alert(2)&gt;');
+  });
+
+  it('keeps section and notes headings one level below, up to h6', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const at5 = await render(GramSteps, { recipe, headingLevel: 5 });
+    const at6 = await render(GramSteps, { recipe, headingLevel: 6 });
+
+    expect(at5).toMatch(/<h5 [^>]*class="astro-gram-steps-title">/);
+    expect(at5).toMatch(/<h6 [^>]*class="astro-gram-steps-section-title">Dough<\/h6>/);
+    expect(at5).toMatch(/<h6 [^>]*class="astro-gram-steps-notes-title">/);
+    expect(at6).toMatch(/<h6 [^>]*class="astro-gram-steps-title">/);
+    expect(at6).toMatch(/<h6 [^>]*class="astro-gram-steps-section-title">Dough<\/h6>/);
+    expect(at6).toMatch(/<h6 [^>]*class="astro-gram-steps-notes-title">/);
+  });
+
   it('renders with an invalid language tag, from the recipe or the prop', async () => {
     const recipe = structuredClone(await compile('kitchen-sink.gram'));
     recipe.meta = { ...recipe.meta, language: 'fr_FR' } as GramRecipeData['meta'];

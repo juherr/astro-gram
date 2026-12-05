@@ -83,6 +83,16 @@ describe('GramMetrics', () => {
     expect(pairs(html)).toContainEqual([`Mise en place ${est}`, formatDuration(recipe.schedule.preparationTime, 'en')]);
   });
 
+  it('escapes the frontmatter value and the label it prints', async () => {
+    const recipe = await withMeta({ makes: '<script>alert(1)</script>' });
+    const html = await render(GramMetrics, { recipe, labels: { makes: '<img src=x onerror=alert(2)>' } });
+
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).toContain('&lt;img src=x onerror=alert(2)&gt;');
+  });
+
   it('renders nothing when there is nothing to show', async () => {
     const html = await render(GramMetrics, { recipe: await withMeta({ portions: 'a few' }) });
 
