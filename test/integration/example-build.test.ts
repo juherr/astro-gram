@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import Validator from '@adobe/structured-data-validator';
 import { build } from 'astro';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { a11yFindings } from '../a11y.ts';
 import { exampleRoot, repoRoot } from '../helpers.ts';
 
 const dist = join(exampleRoot, 'dist');
@@ -18,6 +19,29 @@ const jsonLdOf = (html: string) =>
   JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
 /** Recipes whose frontmatter has an `image`: a local file for crepes, a remote URL for salade-minute. */
 const illustrated = ['crepes', 'salade-minute'];
+
+/** Pages that show `@gram-lang/renderer` output: `<GramRecipe>` and `render(entry)`. */
+const rendererPages = /^(recettes|rendu)\//;
+/**
+ * The findings of `a11yFindings()` that come from `@gram-lang/renderer`'s own
+ * markup, by rule id, with their upstream cause. Allowed on `rendererPages`
+ * only: the native components, the layout and the index must have none.
+ */
+const rendererFindings: Record<string, string> = {
+  // The renderer's headings skip levels: its `h1` recipe title, then the
+  // shopping list group titles as `h5` (`.mep-group-title`), then `h3`
+  // sections.
+  'heading-order': 'renderer: h1 title followed by h5 .mep-group-title (axe)',
+  'heading-level': 'renderer: h1 title followed by h5 .mep-group-title (html-validate)',
+  // Each timing pill is a `<span class="timing-pill">` holding its hover
+  // tooltip as a `<div class="timing-tooltip">`: flow content in phrasing.
+  'element-permitted-content': 'renderer: <div class="timing-tooltip"> inside <span class="timing-pill">',
+  // The shopping list's "copy" button sits inside its `<summary>`.
+  // astro-gram's stylesheet hides it, which axe on jsdom (no CSS) cannot see.
+  'nested-interactive': 'renderer: copy-shopping-btn inside <summary>',
+};
+/** The rule id of an axe (`rule: …`) or html-validate (`line:column rule: …`) finding. */
+const ruleOf = (finding: string) => finding.match(/^(?:\d+:\d+ )?([\w-]+):/)?.[1] ?? finding;
 
 describe('example site build', () => {
   beforeAll(async () => {
@@ -175,6 +199,25 @@ describe('example site build', () => {
         expect(button, id).toMatch(/aria-label="[^"]+"/);
       }
     }
+  });
+
+  it('passes axe-core and html-validate on every page, renderer markup aside', async () => {
+    const pages = (await listFiles(dist)).filter((f) => f.endsWith('.html'));
+    const unexpected: string[] = [];
+    const seen = new Set<string>();
+
+    for (const file of pages) {
+      const showsRenderer = rendererPages.test(file);
+      for (const finding of await a11yFindings(await page(file))) {
+        const rule = ruleOf(finding);
+        if (showsRenderer && rule in rendererFindings) seen.add(rule);
+        else unexpected.push(`${file}: ${finding}`);
+      }
+    }
+
+    expect(unexpected).toEqual([]);
+    // An entry the renderer no longer triggers goes, so the list does not rot.
+    expect(Object.keys(rendererFindings).filter((rule) => !seen.has(rule))).toEqual([]);
   });
 
   it('does not leak build-machine paths', async () => {
