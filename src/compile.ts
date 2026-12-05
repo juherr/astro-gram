@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { compile, type Warning } from '@gram-lang/kitchen';
 import {
   composeRecipe,
@@ -11,6 +11,7 @@ import {
 } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
 import { locate, type GramDiagnostic } from './diagnostics.ts';
+import { comparePaths, toPosixRelative } from './paths.ts';
 
 /**
  * The compiled recipe as stored in a content collection: the official
@@ -42,6 +43,8 @@ export interface CompiledGramFile {
   recipe: GramRecipeData;
   /** Every diagnostic of the entry file and of its imports, errors first. */
   diagnostics: GramDiagnostic[];
+  /** The entry file's own source, unless it could not be read. */
+  source: string | undefined;
   /** The entry file and every module it imports, sorted by path. */
   dependencies: GramSourceFile[];
   /**
@@ -63,7 +66,7 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const entry = resolve(filePath);
   const sources = new Map<string, string>();
   const requested = new Set<string>();
-  const toRelative = (uri: string): string => (isAbsolute(uri) ? relative(root, uri).split(sep).join('/') : uri);
+  const toRelative = (uri: string): string => (isAbsolute(uri) ? toPosixRelative(root, uri) : uri);
 
   const host: ModuleHost = {
     resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
@@ -101,13 +104,13 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
 
   const dependencies = [...sources]
     .map(([uri, source]) => ({ path: toRelative(uri), source }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    .sort((a, b) => comparePaths(a.path, b.path));
   const missing = [...requested]
     .filter((uri) => !sources.has(uri))
     .map(toRelative)
-    .sort();
+    .sort(comparePaths);
 
-  return { recipe, diagnostics, dependencies, missing };
+  return { recipe, diagnostics, source: entrySource, dependencies, missing };
 }
 
 export function hasError(diagnostics: readonly GramDiagnostic[]): boolean {

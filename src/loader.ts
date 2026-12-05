@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReverseDependencyIndex, transitiveDependents, type DependencyEdge } from '@gram-lang/modules';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
@@ -9,8 +9,9 @@ import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
-import { formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
+import { errorDiagnostic, formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
+import { toPosixRelative } from './paths.ts';
 
 export type { GramRecipeData } from './compile.ts';
 export type { GramDiagnostic } from './diagnostics.ts';
@@ -75,7 +76,7 @@ export function gramLoader(options: GramLoaderOptions): Loader {
     load: async (context) => {
       const root = fileURLToPath(context.config.root);
       const baseDir = resolve(root, options.base);
-      const baseLabel = toPosix(relative(root, baseDir));
+      const baseLabel = toPosixRelative(root, baseDir);
       const prefix = baseLabel === '' ? '' : `${baseLabel}/`;
 
       /** Per recipe file (relative to `baseDir`): every file its last compilation read or tried to read. */
@@ -151,11 +152,11 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       // changed; the queue serialises the reloads.
       let queue = Promise.resolve();
       const onChange = (path: string) => {
-        const file = toPosix(relative(baseDir, path));
+        const file = toPosixRelative(baseDir, path);
         const isConfig = file === GRAM_CONFIG_FILE;
         const isDependency = [...dependencies.values()].some((files) => files.has(file));
         if (!isConfig && !isDependency && (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file))) return;
-        const label = toPosix(relative(root, path));
+        const label = toPosixRelative(root, path);
         queue = queue.then(async () => {
           try {
             const configErrors = isConfig ? await readConfig() : [];
@@ -210,11 +211,11 @@ async function syncFile(
 ): Promise<SyncedFile> {
   const entry = resolve(baseDir, file);
   const compiled = await compileGramFile(entry, { root: baseDir, paths: config.paths });
-  const { recipe, dependencies, missing } = compiled;
+  const { recipe, source, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
   // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = recipeImage(recipe, entry, file, dependencies.find((d) => d.path === file)?.source);
+  const image = recipeImage(recipe, entry, file, source);
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const result = {
     diagnostics,
@@ -222,7 +223,7 @@ async function syncFile(
       file,
       ...dependencies.map((d) => d.path),
       ...missing,
-      ...(image.file ? [toPosix(relative(baseDir, image.file))] : []),
+      ...(image.file ? [toPosixRelative(baseDir, image.file)] : []),
     ]),
     duplicate: false,
   };
@@ -233,12 +234,13 @@ async function syncFile(
     : [...ids].find(([other, otherId]) => otherId === id && other !== file)?.[0];
   if (owner !== undefined) {
     result.duplicate = true;
-    diagnostics.push({
-      severity: 'error',
-      code: 'ASTRO_GRAM_DUPLICATE_ID',
-      message: `The entry id "${id}" is already used by ${prefix}${owner}; give one of them another \`slug\`.`,
-      file,
-    });
+    diagnostics.push(
+      errorDiagnostic(
+        'ASTRO_GRAM_DUPLICATE_ID',
+        `The entry id "${id}" is already used by ${prefix}${owner}; give one of them another \`slug\`.`,
+        { file },
+      ),
+    );
   }
 
   logDiagnostics(context, diagnostics, prefix);
@@ -324,8 +326,4 @@ function countFiles(errors: readonly GramDiagnostic[]): string {
 function recipeLanguage(recipe: GramRecipeData): string | undefined {
   const language = (recipe.meta as Record<string, unknown> | undefined)?.language;
   return typeof language === 'string' && language.trim() !== '' ? language.trim() : undefined;
-}
-
-function toPosix(path: string): string {
-  return path.split(sep).join('/');
 }

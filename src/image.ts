@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
-import type { GramDiagnostic } from './diagnostics.ts';
+import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
 
 /**
  * astro-gram application convention, not a Gram key: the frontmatter key an
@@ -36,12 +36,11 @@ export function recipeImage(recipe: GramRecipeData, entry: string, file: string,
   const located = line === undefined ? { file } : { file, line, column: 1 };
   if (typeof value !== 'string') {
     return {
-      diagnostic: {
-        severity: 'error',
-        code: 'ASTRO_GRAM_IMAGE_INVALID',
-        message: 'The `image` frontmatter key takes one path or URL, not a list.',
-        ...located,
-      },
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_INVALID',
+        'The `image` frontmatter key takes one path or URL, not a list.',
+        located,
+      ),
     };
   }
   const src = value.trim();
@@ -52,12 +51,11 @@ export function recipeImage(recipe: GramRecipeData, entry: string, file: string,
     if (existsSync(path)) return { src, file: path };
     return {
       file: path,
-      diagnostic: {
-        severity: 'error',
-        code: 'ASTRO_GRAM_IMAGE_NOT_FOUND',
-        message: `The image ${src} does not exist; the path is relative to the recipe file.`,
-        ...located,
-      },
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_NOT_FOUND',
+        `The image ${src} does not exist; the path is relative to the recipe file.`,
+        located,
+      ),
     };
   }
   return existsSync(path) ? { src: `./${src}`, file: path } : { src };

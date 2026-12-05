@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'astro/zod';
 import { parse, YAMLParseError } from 'yaml';
-import type { GramDiagnostic } from './diagnostics.ts';
+import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
 
 /** Path of the Gram project configuration, relative to the project root. */
 export const GRAM_CONFIG_FILE = '.gram/config.yaml';
@@ -61,5 +61,5 @@ export async function readGramConfig(projectRoot: string): Promise<GramProjectCo
 }
 
 function invalid(message: string, position?: { line: number; column: number }): GramDiagnostic {
-  return { severity: 'error', code: 'ASTRO_GRAM_CONFIG_INVALID', message, file: GRAM_CONFIG_FILE, ...position };
+  return errorDiagnostic('ASTRO_GRAM_CONFIG_INVALID', message, { file: GRAM_CONFIG_FILE, ...position });
 }

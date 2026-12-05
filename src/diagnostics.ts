@@ -14,6 +14,14 @@ export interface GramDiagnostic {
   column?: number;
 }
 
+/** Where a diagnostic points: a file, and a position in it when known. */
+export type DiagnosticLocation = Pick<GramDiagnostic, 'file' | 'line' | 'column'>;
+
+/** An error diagnostic raised by this package (an `ASTRO_GRAM_*` code). */
+export function errorDiagnostic(code: string, message: string, location: DiagnosticLocation): GramDiagnostic {
+  return { severity: 'error', code, message, ...location };
+}
+
 /** Converts a character offset into a 1-based line and column. */
 export function locate(source: string, offset: number): { line: number; column: number } {
   const before = source.slice(0, Math.max(0, Math.min(offset, source.length)));
