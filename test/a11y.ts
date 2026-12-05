@@ -21,6 +21,11 @@ const layoutRules = ['color-contrast', 'target-size'] as const;
 const htmlValidate = new HtmlValidate({
   root: true,
   extends: ['html-validate:recommended', 'html-validate:document'],
+  rules: {
+    // SRI guards resources served by a third party (a CDN). A built page links
+    // its own `/_astro/` stylesheet, same-origin, which SRI adds nothing to.
+    'require-sri': ['error', { target: 'crossorigin' }],
+  },
 });
 
 /** A minimal valid page around `fragment`: a language, a title, one `h1` and a `main` landmark. */
