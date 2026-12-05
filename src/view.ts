@@ -84,6 +84,26 @@ export function rendererStrings(lang: string) {
   return getDictionary(lang).renderer;
 }
 
+/**
+ * astro-gram's labels for the metrics `@gram-lang/i18n` has no string for,
+ * in the languages it has a dictionary for. Remove an entry once Gram ships
+ * its own (see the roadmap's upstream proposals).
+ */
+const fallbackMetricLabels = {
+  en: { cookTime: 'Cook time', makes: 'Makes' },
+  fr: { cookTime: 'Temps de cuisson', makes: 'Quantité' },
+} as const satisfies Record<string, Partial<Record<MetricName, string>>>;
+
+/**
+ * The labels of the metrics Gram has no UI string for (`cookTime`, `makes`),
+ * in `lang`: picked as `getDictionary` picks Gram's, by the first subtag,
+ * lower-cased, falling back to English.
+ */
+export function metricLabels(lang: string): { cookTime: string; makes: string } {
+  const code = (lang.split('-')[0] || 'en').toLowerCase();
+  return Object.hasOwn(fallbackMetricLabels, code) ? fallbackMetricLabels[code as keyof typeof fallbackMetricLabels] : fallbackMetricLabels.en;
+}
+
 /** How a composed section names its origin, as the renderer does: the module title, else its binding. */
 export function moduleLabel(module: Pick<NonNullable<ComposedSection['module']>, 'binding' | 'title'> | undefined): string | undefined {
   return module ? (module.title ?? module.binding) : undefined;
@@ -207,7 +227,8 @@ export interface MetricsOptions {
  * shown, since pairing them is a rule of the structured data only. With
  * `durations: 'computed'`, the times of Gram's schedule are added as
  * estimates; the total is the authored one when there is one, as in the
- * structured data. Values Gram has no label for are the caller's to drop.
+ * structured data. Labels are the caller's: Gram's UI strings, and
+ * `metricLabels()` for the metrics Gram has none for.
  */
 export function metricsView(recipe: GramRecipeData, options: MetricsOptions): MetricView[] {
   const { lang } = options;

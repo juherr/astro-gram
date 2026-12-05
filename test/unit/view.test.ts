@@ -3,7 +3,16 @@ import { formatDuration } from '@gram-lang/renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { GramRenderError } from '../../src/diagnostics.ts';
-import { domId, ingredientGroups, localeLowerCase, metricsView, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
+import {
+  domId,
+  ingredientGroups,
+  localeLowerCase,
+  metricLabels,
+  metricsView,
+  moduleLabel,
+  resolveLang,
+  stepSections,
+} from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
 
 /** When set, the official `formatUsageQuantity` throws this error, as an incompatible Gram release could. */
@@ -48,6 +57,19 @@ describe('resolveLang', () => {
   it('treats an empty prop as absent', () => {
     expect(resolveLang(recipe('fr'), '')).toBe('fr');
     expect(resolveLang(recipe(), '')).toBe('en');
+  });
+});
+
+describe('metricLabels', () => {
+  it('labels the metrics Gram has no string for, in English or French', () => {
+    expect(metricLabels('en')).toEqual({ cookTime: 'Cook time', makes: 'Makes' });
+    expect(metricLabels('fr')).toEqual({ cookTime: 'Temps de cuisson', makes: 'Quantité' });
+  });
+
+  it('reads the first subtag and falls back to English, as Gram picks its dictionary', () => {
+    expect(metricLabels('FR-ca')).toEqual(metricLabels('fr'));
+    expect(metricLabels('de')).toEqual(metricLabels('en'));
+    expect(metricLabels('')).toEqual(metricLabels('en'));
   });
 });
 
