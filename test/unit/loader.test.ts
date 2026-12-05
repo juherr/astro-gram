@@ -416,6 +416,23 @@ describe('gramLoader in dev', () => {
     expect(entries.get('brookie')?.filePath).toBe('recipes/brookie.gram');
   });
 
+  it('reads a `.gram/config.yaml` added before any recipe, for the recipes added after it', async () => {
+    await rm(recipes, { recursive: true });
+    await mkdir(recipes);
+    await cp(join(recipesDir, '_preparations'), join(recipes, '_preparations'), { recursive: true });
+    const { emit, entries } = await startDev();
+    expect(entries.size).toBe(0);
+
+    await mkdir(join(recipes, '.gram'));
+    await writeFile(join(recipes, '.gram/config.yaml'), 'paths:\n  prep: ./_preparations\n');
+    await emit('add', '.gram/config.yaml');
+    const source = await readFile(join(recipesDir, 'brookie.gram'), 'utf-8');
+    await writeFile(join(recipes, 'brookie.gram'), source.replaceAll('"./_preparations/', '"@prep/'));
+    await emit('add', 'brookie.gram');
+
+    expect(entries.get('brookie')?.filePath).toBe('recipes/brookie.gram');
+  });
+
   it('logs an invalid `.gram/config.yaml` at startup without failing', async () => {
     await mkdir(join(recipes, '.gram'));
     await writeFile(join(recipes, '.gram/config.yaml'), 'paths: [unclosed\n');
