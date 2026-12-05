@@ -31,6 +31,30 @@ packages.
 - Node.js ≥ 22.23.4 (Astro 7.4's requirement; the repository uses Node 26, pinned in `mise.toml`).
 - Astro ^7.4.
 
+## Compatibility
+
+| Dependency | Supported range | Tested in CI |
+|---|---|---|
+| Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on Node 22.23 (`engines-floor` job) |
+| Astro | peer dependency `^7.4.0` | the lockfile's version and, in the packaged-build test, the latest 7.x; exactly 7.4.0 (`dependencies-floor` job) |
+| Gram (`@gram-lang/*`) | dependencies `^1.6.2` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.6.2 (`dependencies-floor` job) |
+
+The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` with
+`ASTRO_GRAM_FLOOR=1`: the `npm pack` tarball is installed in a consumer site pinned to the lowest
+versions `package.json` declares (npm `overrides` pin the `@gram-lang/*` packages astro-gram pulls
+in), the test asserts that no other version was installed, then builds the site.
+
+Update policy:
+
+- Dependabot opens weekly update pull requests, for npm (the workspace included) and GitHub
+  Actions; `@gram-lang/*`, Astro (`astro`, `@astrojs/*`) and the remaining development tooling
+  each come as one grouped pull request.
+- `@gram-lang/*` stay `^` ranges, so a site picks up Gram's fixes without a new astro-gram
+  release. The floors move only when astro-gram starts relying on a newer release.
+- The loader's digest includes the compiler's version (the compiled model's
+  `generator`, `@gram-lang/kitchen@<version>`) and the renderer's version: after a
+  Gram upgrade, the next build recompiles and re-renders every recipe, even unchanged ones.
+
 ## Usage
 
 ```bash
