@@ -169,7 +169,7 @@ Astro as a Vite alias. Without `gramSchema`, `data.image` stays the string as wr
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
 | `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
-| `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `idPrefix?` |
+| `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
 
@@ -237,7 +237,13 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   only. With `durations="computed"`, it adds Gram's schedule times (the total when none is
   authored, then active, preparation and idle time), labeled with Gram's `(est.)` and marked
   `astro-gram-metric-estimate`. Gram has no UI string for `makes` nor for a cook time, so those
-  are not shown. With nothing to show, it renders nothing.
+  rows show only once the site labels them: `labels` maps a metric (`portions`, `makes`,
+  `prepTime`, `cookTime`, `totalTime`, `activeTime`, `idleTime`) to its label, over Gram's
+  string, and an estimate keeps the `(est.)` suffix. With nothing to show, it renders nothing.
+
+  ```astro
+  <GramMetrics recipe={recipe.data} lang="fr" labels={{ cookTime: 'Cuisson', makes: 'Quantité' }} />
+  ```
 - `GramIngredients` renders a `<section class="astro-gram-ingredients">` with a heading, then
   one `<ul class="astro-gram-ingredient-list">` per section (`group="section"`, under the
   section's title and the module it comes from), or the recipe-wide shopping list
@@ -327,8 +333,8 @@ Decisions:
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
   `astro-gram/styles.css` hides it.
 - No ingredient database, so no nutrition or mass analysis.
-- `GramMetrics` does not show `makes` nor `cook_time`: Gram's UI strings have no label for them
-  (see the roadmap's upstream proposals).
+- `GramMetrics` shows `makes` and `cook_time` only with a label from the site (`labels`): Gram's
+  UI strings have none for them (see the roadmap's upstream proposals).
 
 See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream proposals.
 

@@ -59,6 +59,28 @@ describe('GramMetrics', () => {
     expect(pairs(html)).toEqual([['Prep time', '5 min']]);
   });
 
+  it('shows the values Gram has no label for once the site supplies one', async () => {
+    const recipe = await withMeta({ makes: '12 cookies', cook_time: '10 min', prep_time: '5 min' });
+    const html = await render(GramMetrics, { recipe, lang: 'fr', labels: { cookTime: 'Cuisson', makes: 'Quantité' } });
+
+    expect(pairs(html)).toEqual([
+      ['Quantité', '12 cookies'],
+      [getDictionary('fr').renderer.prepTime, formatDuration(5, 'fr')],
+      ['Cuisson', formatDuration(10, 'fr')],
+    ]);
+    expect(html).toContain(`<dd class="astro-gram-metric-value"><time datetime="PT10M">${formatDuration(10, 'fr')}</time></dd>`);
+  });
+
+  it('lets the site override a Gram label, and still marks an estimate', async () => {
+    const recipe = await withMeta({ prep_time: '5 min' });
+    const html = await render(GramMetrics, { recipe, durations: 'computed', labels: { prepTime: 'Mise en place', totalTime: 'In all' } });
+    const { est } = getDictionary('en').renderer;
+
+    expect(pairs(html)).toContainEqual(['Mise en place', formatDuration(5, 'en')]);
+    expect(pairs(html)).toContainEqual([`In all ${est}`, formatDuration(recipe.schedule.totalTime, 'en')]);
+    expect(pairs(html)).toContainEqual([`Mise en place ${est}`, formatDuration(recipe.schedule.preparationTime, 'en')]);
+  });
+
   it('renders nothing when there is nothing to show', async () => {
     const html = await render(GramMetrics, { recipe: await withMeta({ portions: 'a few' }) });
 
