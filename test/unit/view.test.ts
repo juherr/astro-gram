@@ -1,7 +1,8 @@
 import { join } from 'node:path';
+import { formatDuration } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
-import { domId, ingredientGroups, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
+import { domId, ingredientGroups, metricsView, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
 
 const root = join(fixturesDir, 'components');
@@ -220,3 +221,64 @@ function synthetic(content: unknown[]): GramRecipeData {
     sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content }, { type: 'future-block' }, null] }],
   } as unknown as GramRecipeData;
 }
+
+describe('metricsView', () => {
+  async function withMeta(meta: Record<string, string>): Promise<GramRecipeData> {
+    const recipe = structuredClone(await compile('kitchen-sink.gram'));
+    recipe.meta = { ...meta } as GramRecipeData['meta'];
+    return recipe;
+  }
+
+  it('reads the portions, makes and authored durations of the frontmatter, in the reader language', async () => {
+    const recipe = await withMeta({ portions: '1.5', makes: '12 cookies', prep_time: '20 min', cook_time: '1h30', total_time: '2 h' });
+
+    expect(metricsView(recipe, { lang: 'fr' })).toEqual([
+      { name: 'portions', value: '1,5', estimate: false },
+      { name: 'makes', value: '12 cookies', estimate: false },
+      { name: 'prepTime', value: '20 min', duration: 'PT20M', estimate: false },
+      { name: 'cookTime', value: '1 h 30 min', duration: 'PT1H30M', estimate: false },
+      { name: 'totalTime', value: '2 h', duration: 'PT2H', estimate: false },
+    ]);
+  });
+
+  it('shows an unpaired prep time, which only the structured data leaves out', async () => {
+    const recipe = await withMeta({ prep_time: '20 min' });
+
+    expect(metricsView(recipe, { lang: 'en' })).toEqual([{ name: 'prepTime', value: '20 min', duration: 'PT20M', estimate: false }]);
+  });
+
+  it('leaves out what recipeMetadata cannot read, and shows nothing of Gram by default', async () => {
+    const recipe = await withMeta({ portions: 'a few', total_time: 'long' });
+
+    expect(metricsView(recipe, { lang: 'en' })).toEqual([]);
+    expect(metricsView(await withMeta({}), { lang: 'en', durations: 'authored' })).toEqual([]);
+  });
+
+  it('adds the times of Gram schedule as estimates on opt-in, the authored total first', async () => {
+    const recipe = await withMeta({});
+    const { totalTime, activeTime, preparationTime } = recipe.schedule;
+    const estimate = (name: string, minutes: number) => expect.objectContaining({ name, value: formatDuration(minutes, 'en'), estimate: true });
+
+    expect(recipe.schedule.idleTime).toBeGreaterThan(0);
+    expect(metricsView(recipe, { lang: 'en', durations: 'computed' })).toEqual([
+      estimate('totalTime', totalTime),
+      estimate('activeTime', activeTime),
+      estimate('prepTime', preparationTime),
+      estimate('idleTime', recipe.schedule.idleTime),
+    ]);
+    const authored = metricsView(await withMeta({ total_time: '3 h' }), { lang: 'en', durations: 'computed' });
+    expect(authored.filter((metric) => metric.name === 'totalTime')).toEqual([
+      { name: 'totalTime', value: '3 h', duration: 'PT3H', estimate: false },
+    ]);
+  });
+
+  it('never reads the deprecated metrics, and skips empty or missing schedule times', async () => {
+    const recipe = await withMeta({});
+    recipe.schedule = { ...recipe.schedule, activeTime: 0, idleTime: Number.NaN };
+    recipe.metrics = { ...recipe.metrics, activeTime: 99, idleTime: 99 };
+
+    expect(metricsView(recipe, { lang: 'en', durations: 'computed' }).map((metric) => metric.name)).toEqual(['totalTime', 'prepTime']);
+    delete (recipe as Partial<GramRecipeData>).schedule;
+    expect(metricsView(recipe, { lang: 'en', durations: 'computed' })).toEqual([]);
+  });
+});
