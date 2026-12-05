@@ -1,7 +1,7 @@
 import type { StepToken } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
-import { recipeMetadata } from './meta.ts';
+import { DURATION_KEYS, recipeMetadata, type MetadataIssue, type MetadataIssueReason } from './meta.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -18,9 +18,22 @@ export interface RecipeJsonLdOptions {
   datePublished?: string;
   /** ISO 8601 date. */
   dateModified?: string;
+  /**
+   * `authored` (default): only the durations the author wrote (`prep_time`,
+   * `cook_time`, `total_time`). `computed`: also `totalTime` from Gram's
+   * schedule when the author wrote none; it includes Gram's estimates
+   * (default step and mise en place durations). Prep and cook times are never computed.
+   */
+  durations?: 'authored' | 'computed';
 }
 
 export type RecipeJsonLd = Record<string, unknown>;
+
+/** An authored duration left out of the structured data, and why. */
+export interface DurationIssue extends Omit<MetadataIssue, 'reason'> {
+  /** `unpaired`: `prep_time` or `cook_time` without the other, as Google requires both together. */
+  reason: MetadataIssueReason | 'unpaired';
+}
 
 interface StepLike {
   type?: string;
@@ -32,9 +45,9 @@ interface StepLike {
  * Maps a compiled Gram recipe to a Schema.org `Recipe` object.
  *
  * Only data written by the author is published: frontmatter keys, ingredients
- * and steps. Durations are left out on purpose, because Gram's computed
- * times include estimates (default step and mise en place durations) that the
- * author never wrote.
+ * and steps. Durations come from the author's `prep_time`, `cook_time` and
+ * `total_time` keys; Gram's computed total, which includes estimates the
+ * author never wrote, is published only with `durations: 'computed'`.
  */
 export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOptions = {}): RecipeJsonLd {
   const meta = recipeMetadata(recipe);
@@ -58,6 +71,13 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   assign(jsonLd, 'recipeCuisine', meta.cuisine);
   assign(jsonLd, 'isBasedOn', meta.source);
   assign(jsonLd, 'recipeYield', meta.yield);
+  const { prepTime, cookTime, totalTime } = meta.durations;
+  if (prepTime !== undefined && cookTime !== undefined) {
+    assign(jsonLd, 'prepTime', isoDuration(prepTime));
+    assign(jsonLd, 'cookTime', isoDuration(cookTime));
+  }
+  const computed = options.durations === 'computed' ? recipe.schedule?.totalTime : undefined;
+  assign(jsonLd, 'totalTime', isoDuration(totalTime ?? computed));
   assign(jsonLd, 'recipeIngredient', ingredients(recipe, lang));
   assign(jsonLd, 'recipeInstructions', instructions(recipe));
   return jsonLd;
@@ -66,6 +86,33 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
 /** Properties Google requires for a recipe rich result that the structured data lacks. */
 export function richResultGaps(jsonLd: RecipeJsonLd): string[] {
   return ['name', 'image'].filter((key) => jsonLd[key] === undefined);
+}
+
+/**
+ * The authored durations `recipeToJsonLd` leaves out: values Gram's duration
+ * parser cannot read exactly, and a `prep_time` or `cook_time` without the
+ * other. Pure, like `richResultGaps`: the site decides how to report them.
+ */
+export function durationIssues(recipe: GramRecipeData): DurationIssue[] {
+  const meta = recipeMetadata(recipe);
+  const keys: readonly string[] = Object.values(DURATION_KEYS);
+  const issues: DurationIssue[] = meta.issues.filter((issue) => keys.includes(issue.key));
+  const { prepTime, cookTime } = meta.durations;
+  if ((prepTime === undefined) !== (cookTime === undefined)) {
+    const key = prepTime === undefined ? DURATION_KEYS.cookTime : DURATION_KEYS.prepTime;
+    issues.push({ key, value: String(recipe.meta?.[key] ?? ''), reason: 'unpaired' });
+  }
+  return issues;
+}
+
+/** Minutes as an ISO 8601 duration (`PT1H30M`), to the second, days written as hours. */
+function isoDuration(minutes: number | undefined): string | undefined {
+  const seconds = minutes === undefined ? 0 : Math.round(minutes * 60);
+  if (seconds <= 0) return undefined;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return `PT${h ? `${h}H` : ''}${m ? `${m}M` : ''}${s ? `${s}S` : ''}`;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile } from '../../src/compile.ts';
-import { recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
+import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
 import { fixturesDir, recipesDir } from '../helpers.ts';
 
 const load = async (dir: string, file: string) => (await compileGramFile(join(dir, file), { root: dir })).recipe;
@@ -72,11 +72,81 @@ describe('recipeToJsonLd', () => {
   });
 
   it('does not publish Gram estimated durations by default', async () => {
-    const jsonLd = recipeToJsonLd(await load(recipesDir, 'quiche-petits-pois.gram'));
+    const recipe = await load(recipesDir, 'crepes.gram');
+    expect(recipe.schedule.totalTime).toBeGreaterThan(0);
+
+    const jsonLd = recipeToJsonLd(recipe);
 
     expect(jsonLd).not.toHaveProperty('prepTime');
     expect(jsonLd).not.toHaveProperty('cookTime');
     expect(jsonLd).not.toHaveProperty('totalTime');
+  });
+});
+
+describe('recipeToJsonLd durations', () => {
+  const withMeta = async (meta: Record<string, string>) => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    return { ...recipe, meta: { ...recipe.meta, ...meta } };
+  };
+
+  it('publishes authored durations as ISO 8601', async () => {
+    const jsonLd = recipeToJsonLd(await withMeta({ prep_time: '20 min', cook_time: '1h30', total_time: '2 h' }));
+
+    expect(jsonLd).toMatchObject({ prepTime: 'PT20M', cookTime: 'PT1H30M', totalTime: 'PT2H' });
+  });
+
+  it('writes seconds, and days as hours', async () => {
+    const jsonLd = recipeToJsonLd(await withMeta({ total_time: '2 j 1 h 5 min 30 s' }));
+    const seconds = recipeToJsonLd(await withMeta({ total_time: "5'30\"" }));
+
+    expect(jsonLd.totalTime).toBe('PT49H5M30S');
+    expect(seconds.totalTime).toBe('PT5M30S');
+  });
+
+  it('publishes prepTime and cookTime only together', async () => {
+    const prepOnly = recipeToJsonLd(await withMeta({ prep_time: '20 min', total_time: '1 h' }));
+    const cookOnly = recipeToJsonLd(await withMeta({ cook_time: '20 min' }));
+
+    expect(prepOnly).not.toHaveProperty('prepTime');
+    expect(prepOnly.totalTime).toBe('PT1H');
+    expect(cookOnly).not.toHaveProperty('cookTime');
+  });
+
+  it('publishes the computed total only on request, never prep or cook', async () => {
+    const recipe = await load(recipesDir, 'brookie.gram');
+    const jsonLd = recipeToJsonLd(recipe, { durations: 'computed' });
+
+    expect(recipe.schedule.totalTime).toBe(115);
+    expect(jsonLd.totalTime).toBe('PT1H55M');
+    expect(jsonLd).not.toHaveProperty('prepTime');
+    expect(jsonLd).not.toHaveProperty('cookTime');
+  });
+
+  it('prefers the authored total over the computed one', async () => {
+    const jsonLd = recipeToJsonLd(await withMeta({ total_time: '45 min' }), { durations: 'computed' });
+
+    expect(jsonLd.totalTime).toBe('PT45M');
+  });
+
+  it('falls back on the computed total when the authored one is unreadable', async () => {
+    const recipe = await withMeta({ total_time: 'about an hour' });
+
+    expect(recipeToJsonLd(recipe).totalTime).toBeUndefined();
+    expect(recipeToJsonLd(recipe, { durations: 'computed' }).totalTime).toBe(`PT${recipe.schedule.totalTime}M`);
+  });
+});
+
+describe('durationIssues', () => {
+  it('lists the authored durations left out of the structured data', async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+
+    expect(durationIssues(recipe)).toEqual([]);
+    expect(
+      durationIssues({ ...recipe, meta: { prep_time: '20 min', total_time: '1h75', portions: 'x' } }),
+    ).toEqual([
+      { key: 'total_time', value: '1h75', reason: 'overflow60' },
+      { key: 'prep_time', value: '20 min', reason: 'unpaired' },
+    ]);
   });
 });
 

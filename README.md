@@ -104,17 +104,42 @@ path order, and loads the other one once the conflict is gone.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?`, `datePublished?`, `dateModified?` |
+| `GramJsonLd` | `recipe`, `url?`, `image?`, `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
 
-`astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()` and
+`astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
-in practice `image`, which Gram does not hold).
+in practice `image`, which Gram does not hold) and `durationIssues()` (the authored durations
+left out, and why).
+
+#### Durations
+
+Structured data publishes the durations the author wrote, under three astro-gram frontmatter
+keys (an application convention, not Gram keys), in Gram's duration syntax:
+
+```gram
+---
+prep_time: 20 min
+cook_time: 1h30
+total_time: 2 h
+---
+```
+
+They become `prepTime`, `cookTime` and `totalTime` (`PT20M`, `PT1H30M`, `PT2H`). `prep_time` and
+`cook_time` are published only together, as Google asks. Write the keys with an underscore:
+Gram drops the whole frontmatter when a key holds a space, so Cooklang's `prep time:` would cost
+the recipe all its metadata. A value Gram's parser cannot read exactly (a range, `30` without a
+unit, `PT1H`) is left out and listed by `durationIssues(recipe)`, never guessed.
+
+Gram's own total (`recipe.schedule.totalTime`) includes estimates for untimed steps and mise en
+place, so it is published only with `durations="computed"`, as `totalTime`, and only when no
+`total_time` is authored. See `docs/research.md` §3.
 
 `astro-gram/meta` exports `recipeMetadata()`, a typed reading of a recipe's frontmatter that
 leaves the stored model unchanged: `portions` as a number (only when the whole value is one),
 `author`, `tags` and `source` as string arrays (a single value is never split on commas),
-`title`, `description`, `language`, `category`, `cuisine` and `makes` as strings. Values it
-cannot read are listed in `issues` rather than guessed.
+`title`, `description`, `language`, `category`, `cuisine` and `makes` as strings, and the
+authored `durations` in minutes. Values it cannot read are listed in `issues` rather than
+guessed.
 
 ## Example site
 
@@ -149,8 +174,9 @@ Decisions:
 - **Build-time only.** Nothing runs in the browser; recipes are readable without JavaScript.
 - **Source files are never written.** Absolute build paths are stripped from the stored model
   so they cannot reach the generated pages.
-- **Structured data never invents.** Missing fields stay missing; durations are left out because
-  Gram's computed times include estimates (see `docs/research.md` §3).
+- **Structured data never invents.** Missing fields stay missing; only authored durations are
+  published by default, because Gram's computed times include estimates (see
+  `docs/research.md` §3).
 - **Sources shipped as TypeScript and `.astro`**, like Starlight: Astro and Vite compile them, so
   there is no build step. The loader therefore only runs inside Astro (or Vite).
 

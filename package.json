@@ -42,6 +42,7 @@
     "astro": "^7.4.0"
   },
   "dependencies": {
+    "@gram-lang/i18n": "^1.6.2",
     "@gram-lang/kitchen": "^1.6.2",
     "@gram-lang/modules": "^1.6.2",
     "@gram-lang/parser": "^1.6.2",

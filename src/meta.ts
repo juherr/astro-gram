@@ -1,3 +1,4 @@
+import { parseDuration, type DurationFailure } from '@gram-lang/i18n';
 import type { GramRecipeData } from './compile.ts';
 
 export type { GramRecipeData } from './compile.ts';
@@ -24,11 +25,27 @@ export interface RecipeMetadata {
   makes?: string;
   /** What the recipe yields, as written: `portions`, then `makes`. */
   yield?: string[];
+  /** Authored durations, in minutes, from the `*_time` keys of `DURATION_KEYS`. */
+  durations: AuthoredDurations;
   /** Values that were read but not kept, with the reason. */
   issues: MetadataIssue[];
 }
 
-export type MetadataIssueReason = 'notANumber';
+/**
+ * astro-gram application convention, not Gram keys: the frontmatter keys an
+ * author writes durations in (`prep_time: 20 min`). Cooklang's `prep time`
+ * cannot be used: Gram drops a whole frontmatter whose keys hold a space.
+ */
+export const DURATION_KEYS = { prepTime: 'prep_time', cookTime: 'cook_time', totalTime: 'total_time' } as const;
+
+export type AuthoredDurations = { -readonly [K in keyof typeof DURATION_KEYS]?: number };
+
+/**
+ * `notANumber`: a `portions` value that is not a whole number. For a
+ * duration, a `parseDuration` failure of `@gram-lang/i18n`, or `range` (a
+ * range has no single value), `zero`, `list` (several values).
+ */
+export type MetadataIssueReason = 'notANumber' | 'range' | 'zero' | 'list' | DurationFailure;
 
 export interface MetadataIssue {
   key: string;
@@ -42,7 +59,7 @@ type Meta = Record<string, string | string[] | undefined>;
 export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
   const meta = (recipe.meta ?? {}) as Meta;
   const issues: MetadataIssue[] = [];
-  const metadata: RecipeMetadata = { issues };
+  const metadata: RecipeMetadata = { durations: {}, issues };
 
   set(metadata, 'title', text(meta.title));
   set(metadata, 'description', text(meta.description));
@@ -60,7 +77,25 @@ export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
   }
   set(metadata, 'makes', text(meta.makes));
   set(metadata, 'yield', list([portions, metadata.makes]));
+
+  for (const [name, key] of Object.entries(DURATION_KEYS) as [keyof AuthoredDurations, string][]) {
+    const value = meta[key];
+    if (value === undefined) continue;
+    const minutes = durationMinutes(value);
+    if (typeof minutes === 'number') metadata.durations[name] = minutes;
+    else issues.push({ key, value, reason: minutes.reason });
+  }
   return metadata;
+}
+
+/** Reads one duration with Gram's own parser; anything it cannot read exactly is refused, never guessed. */
+function durationMinutes(value: string | string[]): number | { reason: MetadataIssueReason } {
+  if (Array.isArray(value)) return { reason: 'list' };
+  const parsed = parseDuration(value);
+  if (!parsed.ok) return { reason: parsed.reason };
+  if (parsed.range) return { reason: 'range' };
+  if (Math.round(parsed.minutes * 60) <= 0) return { reason: 'zero' };
+  return parsed.minutes;
 }
 
 function set<K extends keyof RecipeMetadata>(target: RecipeMetadata, key: K, value: RecipeMetadata[K] | undefined): void {

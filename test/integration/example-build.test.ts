@@ -63,6 +63,15 @@ describe('example site build', () => {
     expect(jsonLd).toMatchObject({ '@type': 'Recipe', name: 'Brookie', url: 'https://example.com/recettes/brookie/' });
   });
 
+  it('publishes the authored durations, and no computed one', async () => {
+    const html = await page('recettes/quiche-petits-pois/index.html');
+    const match = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s);
+    const jsonLd = JSON.parse(match?.[1] ?? '{}');
+
+    expect(jsonLd).toMatchObject({ prepTime: 'PT20M', cookTime: 'PT35M' });
+    expect(jsonLd).not.toHaveProperty('totalTime');
+  });
+
   it('ships no client-side JavaScript', async () => {
     const files = await listFiles(dist);
     expect(files.filter((f) => /\.m?js$/.test(f))).toEqual([]);

@@ -101,8 +101,25 @@ From <https://developers.google.com/search/docs/appearance/structured-data/recip
 
 Gram has no `prepTime`/`cookTime` split, and its computed totals include **estimated** durations
 (a default duration per untimed step, a mise en place estimate per ingredient). Publishing them
-would present estimates as authored data, so astro-gram leaves all durations out for now (see
-the roadmap).
+would present estimates as authored data. astro-gram's policy:
+
+- **Default: authored durations only.** A recipe without them publishes no duration at all.
+- **Authored durations** are an astro-gram application convention, not Gram keys:
+  `prep_time`, `cook_time` and `total_time` in the frontmatter, mapped to `prepTime`, `cookTime`
+  and `totalTime` as ISO 8601 durations (`PT1H30M`). Cooklang's canonical `prep time` cannot be
+  used: Gram drops the whole frontmatter when a key holds a space (probe on Gram 1.6.2:
+  `cook time: 1h30` gives `meta = {}` and `ASTRO_GRAM_FRONTMATTER_IGNORED`, while
+  `prep_time: 20 min` is kept as written).
+- Values are read with Gram's own duration parser, `parseDuration` from `@gram-lang/i18n`
+  (`20 min`, `1h30`, `1 heure 30`, `5'30"`), the one timers use. What it refuses is left out and
+  listed by `durationIssues()`, never guessed; so are ranges (`45 min - 1 h`, whose single value
+  would be the middle), zero and several values.
+- `prepTime` and `cookTime` are published only together, as Google asks; one without the other
+  publishes neither and is listed as `unpaired`. `totalTime` may stand alone.
+- **Opt-in computed total:** `durations: 'computed'` (option of `recipeToJsonLd`, prop of
+  `GramJsonLd`) publishes `totalTime` from `recipe.schedule.totalTime`, the "Temps total" of the
+  official recipe view, when no readable `total_time` is authored. Prep and cook times are never
+  computed.
 
 ## 4. Licensing assessment
 

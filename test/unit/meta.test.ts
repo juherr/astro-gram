@@ -58,4 +58,38 @@ describe('recipeMetadata', () => {
     expect(range.yield).toEqual(['2-3']);
     expect(range.issues).toEqual([{ key: 'portions', value: '2-3', reason: 'notANumber' }]);
   });
+
+  it('reads authored durations in minutes with Gram duration syntax', () => {
+    const metadata = recipeMetadata(withMeta({ prep_time: '20 min', cook_time: '1 heure 30', total_time: "5'30\"" }));
+
+    expect(metadata.durations).toEqual({ prepTime: 20, cookTime: 90, totalTime: 5.5 });
+    expect(metadata.issues).toEqual([]);
+  });
+
+  it('has no durations when none is written', async () => {
+    expect(recipeMetadata(await load('brookie.gram')).durations).toEqual({});
+  });
+
+  it('ignores and reports durations it cannot read exactly', () => {
+    const metadata = recipeMetadata(
+      withMeta({ prep_time: '30', cook_time: '45 min - 1 h', total_time: 'PT1H' }),
+    );
+
+    expect(metadata.durations).toEqual({});
+    expect(metadata.issues).toEqual([
+      { key: 'prep_time', value: '30', reason: 'missingUnit' },
+      { key: 'cook_time', value: '45 min - 1 h', reason: 'range' },
+      { key: 'total_time', value: 'PT1H', reason: 'iso8601' },
+    ]);
+  });
+
+  it('ignores and reports zero and list durations', () => {
+    const metadata = recipeMetadata(withMeta({ prep_time: '0 min', cook_time: ['20 min'] }));
+
+    expect(metadata.durations).toEqual({});
+    expect(metadata.issues).toEqual([
+      { key: 'prep_time', value: '0 min', reason: 'zero' },
+      { key: 'cook_time', value: ['20 min'], reason: 'list' },
+    ]);
+  });
 });
