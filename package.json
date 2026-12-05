@@ -34,7 +34,7 @@
     "test:unit": "vitest run --project unit",
     "test:components": "vitest run --project components",
     "test:integration": "vitest run --project integration",
-    "typecheck": "tsc --noEmit && npm run check --workspace examples/basic",
+    "typecheck": "tsc --noEmit && astro check && npm run check --workspace examples/basic",
     "example:dev": "npm run dev --workspace examples/basic",
     "example:build": "npm run build --workspace examples/basic",
     "verify": "npm run typecheck && npm test"
