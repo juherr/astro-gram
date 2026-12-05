@@ -32,9 +32,9 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 
 | Priority | Issue | Body |
 |---|---|---|
-| P1 | Native `GramIngredients`, `GramSteps`, `GramMetrics` components | **Done.** Built on the compiled model: static markup with `astro-gram-` classes, Gram's formatters and UI strings, tooltip content as visible text. No styles yet (see Theme tokens). |
+| P1 | Native `GramIngredients`, `GramSteps`, `GramMetrics` components | **Done.** Built on the compiled model: static markup with `astro-gram-` classes, Gram's formatters and UI strings, tooltip content as visible text. Unstyled unless the site imports the optional `astro-gram/components.css`, themed through `--astro-gram-*` custom properties. |
 | P2 | Accessibility audit of the default view | **Done.** axe-core and html-validate run on each native component and on every built page of the example, with the renderer's four known findings allow-listed on its pages; contrast reviewed by hand (muted text and three step colours fall short of AA). See the README's *Accessibility* section; the renderer's issues are upstream proposals below. |
-| P2 | Print stylesheet | Reuse `toPrintHTML` or the renderer's print CSS. |
+| P2 | Print stylesheet | **Done.** `toPrintHTML` returns a standalone document (web fonts, global resets) and `gram.css` has no print rules, so astro-gram has its own: `@media print` in `astro-gram/styles.css` for the default view (controls, chevron and hover tooltips hidden, steps kept whole, section titles kept with their steps) and in `astro-gram/components.css` for the native components (black on white, no backgrounds, steps, ingredient lines and notes kept whole, headings kept with what follows). Limitations: a closed shopping list prints open only with `::details-content` (Chrome 131, Safari 18.4, Firefox 143), and Firefox ignores `break-after: avoid-page`. See the README's *Print* section. |
 | P3 | Theme tokens | Map Gram's `tokens.css` variables to site themes. |
 
 ## M3 — Progressive interactivity
@@ -72,6 +72,7 @@ cooking mode, shopping lists. Each needs a separate design.
 | Expose `data-tooltip` content to keyboard and assistive technology | Tooltip content (an ingredient's preparation, alternatives, a timer's name…) is shown on hover only. Print it as text, or tie it to a focusable trigger with `aria-describedby`. |
 | Move the shopping list copy button out of `<summary>` | A button inside `<summary>` is nested interactive content (axe `nested-interactive`). astro-gram hides the button, which only hides the issue; restoring it (M3) needs it fixed. |
 | Unique footnote ids by default | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
+| Darken the muted and three step colours of `gram.css` to reach WCAG AA | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
 | UI strings for `makes` and a cook time | `getDictionary().renderer` has `prepTime` and `totalTime` but no label for either, so `GramMetrics` shows them only with a label the site supplies (`labels`). |
 
 ## Not planned here
