@@ -13,3 +13,41 @@
 .gram-recipe .copy-shopping-btn {
   display: none;
 }
+
+/*
+ * Print. gram.css has no print rules, and the renderer's `toPrintHTML` is a
+ * standalone document (fonts, global resets), not a stylesheet a page can
+ * use: these are astro-gram's own, scoped to the view's root.
+ */
+@media print {
+  /* Controls do nothing on paper; hover tooltips never open there. */
+  .gram-recipe .edit-portions-btn,
+  .gram-recipe .scale-control,
+  .gram-recipe .scale-btn,
+  .gram-recipe .timing-tooltip,
+  .gram-recipe details > summary::after,
+  .gram-recipe [data-tooltip]::before,
+  .gram-recipe [data-tooltip]::after {
+    display: none;
+  }
+
+  /*
+   * The shopping list prints even when the reader closed it. Browsers hide a
+   * closed <details> with `content-visibility: hidden` on ::details-content
+   * (Chrome 131, Safari 18.4, Firefox 143); older ones ignore the rule and
+   * print it closed.
+   */
+  .gram-recipe details::details-content {
+    content-visibility: visible;
+  }
+
+  /* A step is never cut in two; a section title stays with its steps. */
+  .gram-recipe .steps > li {
+    break-inside: avoid;
+  }
+
+  .gram-recipe .section-header,
+  .gram-recipe .mep-group-title {
+    break-after: avoid-page;
+  }
+}
