@@ -151,6 +151,18 @@ describe('gramLoader', () => {
     expect(entries.size).toBe(0);
   });
 
+  it('fails on a circular import with its location and root-relative paths', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/cycle' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      'test/fixtures/cycle/b.gram:4:1 error MODULE_CYCLE: Circular module import detected: a.gram → b.gram → a.gram.',
+    );
+    await expect(loading).rejects.not.toThrow(repoRoot);
+    expect(entries.size).toBe(0);
+  });
+
   it('logs warnings with their location without failing', async () => {
     const { context, entries, logs } = createContext(repoRoot);
 

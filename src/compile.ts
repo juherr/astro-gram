@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, resolve, sep } from 'node:path';
 import { compile, type Warning } from '@gram-lang/kitchen';
 import {
   composeRecipe,
@@ -98,9 +98,10 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const composed = composeRecipe(graph, { db: {} });
   const recipe = finalizeComposed(compile(composed.ast), composed);
 
-  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).map((warning) =>
-    toDiagnostic(warning, entry, sources, toRelative),
-  );
+  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).map((warning) => ({
+    ...toDiagnostic(warning, entry, sources, toRelative),
+    message: relativizeMessage(warning.message, root),
+  }));
 
   const entrySource = sources.get(entry);
   if (entrySource?.startsWith('---') && Object.keys(recipe.meta ?? {}).length === 0 && !hasError(diagnostics)) {
@@ -159,6 +160,21 @@ function toDiagnostic(
     file: toRelative(uri),
     ...position,
   };
+}
+
+/**
+ * Rewrites the base directory's absolute path, as Gram writes it into some
+ * messages (a module cycle's chain, an import resolving outside the root),
+ * to root-relative POSIX paths, the root itself becoming `.`.
+ */
+function relativizeMessage(message: string, root: string): string {
+  // A path under the root, or the root itself when no path character follows it (`/base` in `/base-2` is not it).
+  const pattern = new RegExp(`${escapeRegExp(root)}(?:${escapeRegExp(sep)}([^\\s"'()]+)|(?![^\\s"'().,;:]))`, 'g');
+  return message.replace(pattern, (_, tail: string | undefined) => (tail === undefined ? '.' : tail.split(sep).join('/')));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**

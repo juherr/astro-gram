@@ -91,4 +91,23 @@ describe('compileGramFile', () => {
       expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file: 'commented.gram', line: 1 }),
     ]);
   });
+
+  it('reports a circular import, located at the `@use`, without absolute paths', async () => {
+    const root = join(fixturesDir, 'cycle');
+
+    const result = await compileGramFile(join(root, 'a.gram'), { root });
+
+    const cycle = result.diagnostics.find((d) => d.code === 'MODULE_CYCLE');
+    expect(cycle).toMatchObject({ severity: 'error', file: 'b.gram', line: 4, column: 1 });
+    expect(cycle?.message).toBe('Circular module import detected: a.gram → b.gram → a.gram.');
+  });
+
+  it('keeps absolute paths out of an outside-root alias message', async () => {
+    const root = join(fixturesDir, 'aliases');
+
+    const result = await compileGramFile(join(root, 'tarte.gram'), { root, paths: { bases: '../..' } });
+
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', file: 'tarte.gram' }));
+    expect(result.diagnostics.map((d) => d.message).join('\n')).not.toContain(root);
+  });
 });
