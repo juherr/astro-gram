@@ -102,9 +102,39 @@ const { Content } = await render(Astro.props.recipe);
 </html>
 `,
   );
+  await write(
+    join(projectDir, 'src/pages/natif/[...id].astro'),
+    `---
+import 'astro-gram/components.css';
+import { getCollection } from 'astro:content';
+import { GramIngredients, GramSteps } from 'astro-gram/components';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+---
+
+<html lang="fr">
+  <body>
+    <GramIngredients recipe={recipe.data} idPrefix={recipe.id} />
+    <GramSteps recipe={recipe.data} idPrefix={recipe.id} />
+  </body>
+</html>
+`,
+  );
 }
 
 const page = (path: string) => readFile(join(projectDir, 'dist', path), 'utf-8');
+/** The styles of a built page: the stylesheets it links and those Astro inlined, concatenated. */
+const stylesOf = async (path: string) => {
+  const html = await page(path);
+  const hrefs = [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+\.css)">/g)].map(([, href]) => href!);
+  const inline = [...html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gs)].map(([, css]) => css!);
+  return [...(await Promise.all(hrefs.map(page))), ...inline].join('\n');
+};
 
 describe('packaged library', () => {
   beforeAll(async () => {
@@ -126,7 +156,7 @@ describe('packaged library', () => {
   it('ships the sources and the README, without tests or examples', () => {
     const files = packed.files.map((f) => f.path);
 
-    expect(files).toEqual(expect.arrayContaining(['README.md', 'package.json', 'src/loader.ts', 'src/styles.css']));
+    expect(files).toEqual(expect.arrayContaining(['README.md', 'package.json', 'src/loader.ts', 'src/styles.css', 'src/components.css']));
     expect(files).toContain('src/components/GramRecipe.astro');
     expect(files.filter((f) => !f.startsWith('src/') && !['README.md', 'package.json', 'LICENSE'].includes(f))).toEqual(
       [],
@@ -147,5 +177,13 @@ describe('packaged library', () => {
 
     expect(html).toContain('Crêpes du dimanche');
     expect(html).toMatch(/<link rel="stylesheet" href="\/_astro\/[^"]+\.css">/);
+  });
+
+  it('styles the native components with the packaged astro-gram/components.css', async () => {
+    const styles = await stylesOf('natif/crepes/index.html');
+
+    expect(styles).toContain('@layer astro-gram');
+    expect(styles).toContain('.astro-gram-steps-list');
+    expect(styles).toContain('@media print');
   });
 });

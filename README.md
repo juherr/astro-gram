@@ -231,7 +231,8 @@ const { recipe } = Astro.props; // a collection entry
 <GramSteps recipe={recipe.data} idPrefix={recipe.id} />
 ```
 
-They ship no JavaScript and no styles. Every amount, duration and temperature is formatted by the
+They ship no JavaScript, and no styles unless the page imports
+[`astro-gram/components.css`](#styles-of-the-native-components). Every amount, duration and temperature is formatted by the
 official Gram helpers, and every UI string comes from Gram's own dictionary
 (`getDictionary(lang).renderer`), in `lang`, else the recipe's `language`, else English.
 
@@ -260,6 +261,61 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   numbered notes after the steps, linked both ways.
 
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
+
+#### Styles of the native components
+
+The native components are unstyled by default. `astro-gram/components.css` is an optional
+stylesheet with minimal, readable defaults for them:
+
+```astro
+---
+import 'astro-gram/components.css';
+---
+```
+
+- **Easy to override.** Every rule sits in the `astro-gram` cascade layer and every selector in
+  `:where()`, so its specificity is 0: any unlayered rule of the site wins, whatever its
+  specificity (a site that declares its own layers can list `astro-gram` first). No selector
+  reaches outside the components' roots (`.astro-gram-metrics`, `.astro-gram-ingredients`,
+  `.astro-gram-steps`), nothing is imported and no web font is loaded.
+- **Themed through custom properties.** Every colour, font, spacing and border value reads one
+  of the properties below; set them on the page, or on any ancestor of the components. The text
+  colour, background and font have no default: the components inherit the site's.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `--astro-gram-text-color` | none | Text colour of the components (inherits the site's). |
+| `--astro-gram-background` | none | Background of the components (transparent). |
+| `--astro-gram-font-family` | none | Font of the components (inherits the site's). |
+| `--astro-gram-muted-color` | `#595959` | Secondary text: preparations, optional marks, origins, timer names and ratios, notes, metric labels (7.0:1 on white). |
+| `--astro-gram-accent-color` | `#1d4ed8` | Links: references to a preparation, note marks and their way back (6.7:1 on white). |
+| `--astro-gram-border-color` | `#d0d7de` | Decorative rules around the metrics and above the notes. |
+| `--astro-gram-border-width` | `1px` | Width of those rules. |
+| `--astro-gram-line-height` | `1.5` | Line height of the components. |
+| `--astro-gram-small-font-size` | `0.875em` | Size of the metric labels and the notes. |
+| `--astro-gram-strong-font-weight` | `600` | Weight of quantities, actions, step ingredients, timers, temperatures and metric values. |
+| `--astro-gram-gap` | `1.5rem` | Space after each component and before a section title. |
+| `--astro-gram-gap-small` | `0.5rem` | Space after a heading, between steps and between metrics. |
+| `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. |
+| `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. |
+| `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. |
+
+The colour defaults are designed for a light page: the muted and accent colours reach WCAG AA
+(4.5:1) on white, which `test/unit/components-css.test.ts` checks from the stylesheet itself. A
+dark theme sets the colour properties; the stylesheet ships no dark scheme of its own, since
+only the site knows when it is dark:
+
+```css
+@media (prefers-color-scheme: dark) {
+  :root {
+    --astro-gram-text-color: #e6edf3;
+    --astro-gram-background: #0d1117;
+    --astro-gram-muted-color: #9da7b3;
+    --astro-gram-accent-color: #79b8ff;
+    --astro-gram-border-color: #3d444d;
+  }
+}
+```
 
 ### Accessibility
 
@@ -300,7 +356,8 @@ applies only to cross-origin resources: a built page links its own same-origin s
   which defaults to `astro-gram-` and Gram's slug of the title. Pass the entry `id` whenever a
   recipe can appear twice on a page, or two recipes share a title.
 
-They ship no styles, so they have no contrast of their own to check yet.
+Unstyled, they take the site's colours. The defaults of `astro-gram/components.css` reach AA on
+a light page (see [Styles of the native components](#styles-of-the-native-components)).
 
 #### Known findings of the default view
 
@@ -366,7 +423,7 @@ built from two `_preparations/` modules (`brookie`), one with temperatures, time
 (`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has three
 pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`) and
 `/natif/<id>/` (`GramMetrics`, `GramIngredients` and `GramSteps`, with the entry id as
-`idPrefix`).
+`idPrefix`, styled by `astro-gram/components.css`).
 
 Images: `crepes.jpg` is an original image generated for the example. `salade-minute` points at
 a remote photo, [Salad bowl, Kiedrich](https://commons.wikimedia.org/wiki/File:Salad_bowl,_Kiedrich.jpg)
