@@ -1,6 +1,7 @@
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
+import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
@@ -113,6 +114,9 @@ async function syncFile(
   const lang = recipeLanguage(recipe) ?? options.locale ?? 'en';
   const digest = context.generateDigest({
     version: LOADER_VERSION,
+    // A Gram upgrade must recompile and re-render recipes whose sources did not change.
+    compiler: recipe.generator,
+    renderer_version: rendererPackage.version,
     lang,
     renderer: JSON.stringify(options.renderer ?? {}),
     dependencies: JSON.stringify(dependencies),

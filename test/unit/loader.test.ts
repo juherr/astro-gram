@@ -4,7 +4,7 @@ import type { LoaderContext } from 'astro/loaders';
 import { describe, expect, it } from 'vitest';
 import { gramLoader } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
-import { exampleRoot, repoRoot } from '../helpers.ts';
+import { exampleRoot, fixturesDir, repoRoot } from '../helpers.ts';
 
 interface StoredEntry {
   id: string;
@@ -18,12 +18,16 @@ function createContext(root: string) {
   const entries = new Map<string, StoredEntry>();
   const logs: { level: string; message: string }[] = [];
   let writes = 0;
+  const digestInputs: unknown[] = [];
   const log = (level: string) => (message: string) => logs.push({ level, message });
   const context = {
     collection: 'recipes',
     config: { root: pathToFileURL(root) },
     logger: { info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') },
-    generateDigest: (data: unknown) => createHash('sha1').update(typeof data === 'string' ? data : JSON.stringify(data)).digest('hex'),
+    generateDigest: (data: unknown) => {
+      digestInputs.push(data);
+      return createHash('sha1').update(typeof data === 'string' ? data : JSON.stringify(data)).digest('hex');
+    },
     parseData: async ({ data }: { data: unknown }) => data,
     store: {
       get: (id: string) => entries.get(id),
@@ -37,7 +41,7 @@ function createContext(root: string) {
       has: (id: string) => entries.has(id),
     },
   };
-  return { context: context as unknown as LoaderContext, entries, logs, writes: () => writes };
+  return { context: context as unknown as LoaderContext, entries, logs, digestInputs, writes: () => writes };
 }
 
 describe('gramLoader', () => {
@@ -121,5 +125,32 @@ describe('gramLoader', () => {
     await gramLoader({ base: './src/content/recipes', pattern: '_preparations/*.gram' }).load(context);
 
     expect([...entries.keys()].sort()).toEqual(['_preparations/brownie', '_preparations/cookie']);
+  });
+});
+
+describe('gramLoader digests', () => {
+  it('depend on the Gram compiler and renderer versions', async () => {
+    const { context, digestInputs } = createContext(exampleRoot);
+
+    await gramLoader({ base: './src/content/recipes', pattern: 'crepes.gram' }).load(context);
+
+    expect(digestInputs).toEqual([
+      expect.objectContaining({
+        compiler: expect.stringMatching(/^@gram-lang\/kitchen@\d+\.\d+\.\d+/),
+        renderer_version: expect.stringMatching(/^\d+\.\d+\.\d+/),
+      }),
+    ]);
+  });
+});
+
+describe('gramLoader rendered HTML', () => {
+  it('escapes markup written in recipe metadata', async () => {
+    const { context, entries } = createContext(fixturesDir);
+
+    await gramLoader({ base: './xss' }).load(context);
+
+    const html = entries.get('injection')?.rendered?.html ?? '';
+    expect(html).toContain('Évasion &lt;/script&gt;');
+    expect(html).not.toMatch(/<script|<img/i);
   });
 });
