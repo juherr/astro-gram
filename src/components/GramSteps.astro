@@ -15,7 +15,7 @@ import StepPart from './StepPart.astro';
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
   recipe: GramRecipeData;
-  /** UI language. Defaults to the recipe's `language` frontmatter key, then `en`. */
+  /** UI language. Defaults to the recipe's `language` frontmatter key, then the loader's `locale`, then `en`. */
   lang?: string;
   /** Level of the block heading (default 2); section and notes headings sit one level below. */
   headingLevel?: 1 | 2 | 3 | 4 | 5;

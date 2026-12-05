@@ -16,9 +16,20 @@ import { comparePaths, toPosixRelative } from './paths.ts';
 /**
  * The compiled recipe as stored in a content collection: the official
  * `@gram-lang/kitchen` model, unchanged except that file URIs are made
- * relative to the loader's base directory.
+ * relative to the loader's base directory. The loader adds `astroGram`, a
+ * reserved field next to the model.
  */
-export type GramRecipeData = ComposedCompilationResult;
+export type GramRecipeData = ComposedCompilationResult & { astroGram?: AstroGramData };
+
+/** What the loader stores next to the compiled model, under `data.astroGram`. */
+export interface AstroGramData {
+  /**
+   * The loader's default language (its `locale` option, else `en`), for a
+   * recipe without a `language` key. It is not the recipe's language: JSON-LD
+   * never publishes it.
+   */
+  lang: string;
+}
 
 export interface CompileGramFileOptions {
   /**
