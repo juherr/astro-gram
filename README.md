@@ -589,6 +589,16 @@ npm run typecheck    # tsc, then astro check on src/ components and on the examp
 npm test             # unit tests + a full build of the example site
 ```
 
+Browser tests (Playwright, Chromium only for now) live in `test/e2e/` and run against the built
+example site, served by `astro preview` on port 4322. They are not part of `npm test`; CI runs
+them in a job of their own.
+
+```bash
+npx playwright install chromium   # once, and after each @playwright/test upgrade
+npm run test:e2e                  # builds the example, then runs Playwright
+npx playwright test --ui          # iterate on a test (after one example build)
+```
+
 ## Licensing
 
 Every `@gram-lang/*` package is GPL-3.0-or-later. astro-gram imports them, and sites built with

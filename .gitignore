@@ -3,6 +3,9 @@ dist/
 .astro/
 coverage/
 *.log
+# Playwright output
+test-results/
+playwright-report/
 .DS_Store
 # Local tooling state
 .codegraph/
