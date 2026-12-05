@@ -139,6 +139,13 @@ Not legal advice; a decision for the maintainer.
 - Options: adopt GPL-3.0-or-later; or ask upstream for a permissive license or an exception for
   the renderer's output and stylesheet (similar to the GCC Runtime Library Exception); or write
   astro-gram's own components and CSS and depend only on the compiler packages (still GPL).
+- The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) take the third path for
+  the markup: they write their own HTML, so a page built only with them carries none of the
+  renderer's markup templates, icons or `gram.css`. Their text is program output (amounts,
+  durations and labels formatted by the GPL helpers and dictionaries at build time). astro-gram
+  still imports the GPL packages at build time to compile and format, so the combined-work
+  analysis above is unchanged; only what is copied into built sites shrinks, as long as
+  `GramRecipe` and `gram.css` are not used.
 - Until decided: no `LICENSE` file, `"private": true` in `package.json`, nothing published.
 
 ## 5. Recommendations
