@@ -1,6 +1,7 @@
 import type { StepToken } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
+import { recipeMetadata } from './meta.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -21,8 +22,6 @@ export interface RecipeJsonLdOptions {
 
 export type RecipeJsonLd = Record<string, unknown>;
 
-type Meta = Record<string, string | string[] | undefined>;
-
 interface StepLike {
   type?: string;
   action?: string;
@@ -38,27 +37,27 @@ interface StepLike {
  * author never wrote.
  */
 export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOptions = {}): RecipeJsonLd {
-  const meta = (recipe.meta ?? {}) as Meta;
-  const lang = text(meta.language);
+  const meta = recipeMetadata(recipe);
+  const lang = meta.language;
   const jsonLd: RecipeJsonLd = { '@context': 'https://schema.org', '@type': 'Recipe' };
 
-  assign(jsonLd, 'name', recipe.title ?? text(meta.title));
-  assign(jsonLd, 'description', text(meta.description));
+  assign(jsonLd, 'name', recipe.title ?? meta.title);
+  assign(jsonLd, 'description', meta.description);
   assign(jsonLd, 'image', list(options.image));
   assign(jsonLd, 'url', options.url);
   assign(jsonLd, 'inLanguage', lang);
   assign(
     jsonLd,
     'author',
-    list(meta.author)?.map((name) => ({ '@type': 'Person', name })),
+    meta.author?.map((name) => ({ '@type': 'Person', name })),
   );
   assign(jsonLd, 'datePublished', options.datePublished);
   assign(jsonLd, 'dateModified', options.dateModified);
-  assign(jsonLd, 'keywords', list(meta.tags)?.join(', '));
-  assign(jsonLd, 'recipeCategory', text(meta.category));
-  assign(jsonLd, 'recipeCuisine', text(meta.cuisine));
-  assign(jsonLd, 'isBasedOn', list(meta.source));
-  assign(jsonLd, 'recipeYield', list([text(meta.portions), text(meta.makes)].filter(isString)));
+  assign(jsonLd, 'keywords', meta.tags?.join(', '));
+  assign(jsonLd, 'recipeCategory', meta.category);
+  assign(jsonLd, 'recipeCuisine', meta.cuisine);
+  assign(jsonLd, 'isBasedOn', meta.source);
+  assign(jsonLd, 'recipeYield', meta.yield);
   assign(jsonLd, 'recipeIngredient', ingredients(recipe, lang));
   assign(jsonLd, 'recipeInstructions', instructions(recipe));
   return jsonLd;
@@ -140,19 +139,9 @@ function assign(target: RecipeJsonLd, key: string, value: unknown): void {
   if (value !== undefined && value !== '') target[key] = value;
 }
 
-function text(value: string | string[] | undefined): string | undefined {
-  const raw = Array.isArray(value) ? value[0] : value;
-  const trimmed = raw?.trim();
-  return trimmed ? trimmed : undefined;
-}
-
 function list<T>(value: T | readonly T[] | undefined): T[] | undefined {
   if (value === undefined) return undefined;
   const items = (Array.isArray(value) ? [...value] : [value]) as T[];
   const kept = items.filter((item) => item !== undefined && item !== '');
   return kept.length > 0 ? kept : undefined;
-}
-
-function isString(value: string | undefined): value is string {
-  return value !== undefined;
 }

@@ -56,6 +56,13 @@ describe('recipeToJsonLd', () => {
     ]);
   });
 
+  it('publishes portions and makes as written in recipeYield', async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    const jsonLd = recipeToJsonLd({ ...recipe, meta: { ...recipe.meta, portions: '2-3', makes: ' 1 saladier ' } });
+
+    expect(jsonLd.recipeYield).toEqual(['2-3', '1 saladier']);
+  });
+
   it('never invents missing data', async () => {
     const jsonLd = recipeToJsonLd(await load(recipesDir, 'salade-minute.gram'));
 

@@ -16,6 +16,7 @@
     "./loader": "./src/loader.ts",
     "./components": "./src/components/index.ts",
     "./json-ld": "./src/json-ld.ts",
+    "./meta": "./src/meta.ts",
     "./styles.css": "./src/styles.css",
     "./package.json": "./package.json"
   },

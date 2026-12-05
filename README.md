@@ -110,6 +110,12 @@ path order, and loads the other one once the conflict is gone.
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
 in practice `image`, which Gram does not hold).
 
+`astro-gram/meta` exports `recipeMetadata()`, a typed reading of a recipe's frontmatter that
+leaves the stored model unchanged: `portions` as a number (only when the whole value is one),
+`author`, `tags` and `source` as string arrays (a single value is never split on commas),
+`title`, `description`, `language`, `category`, `cuisine` and `makes` as strings. Values it
+cannot read are listed in `issues` rather than guessed.
+
 ## Example site
 
 ```bash
