@@ -279,43 +279,103 @@ import 'astro-gram/components.css';
   reaches outside the components' roots (`.astro-gram-metrics`, `.astro-gram-ingredients`,
   `.astro-gram-steps`), nothing is imported and no web font is loaded.
 - **Themed through custom properties.** Every colour, font, spacing and border value reads one
-  of the properties below; set them on the page, or on any ancestor of the components. The text
-  colour, background and font have no default: the components inherit the site's.
+  of the `--astro-gram-*` properties of [Theming](#theming); set them on the page, or on any
+  ancestor of the components. The text colour, background and font have no default: the
+  components inherit the site's.
 
-| Property | Default | Meaning |
-|---|---|---|
-| `--astro-gram-text-color` | none | Text colour of the components (inherits the site's). |
-| `--astro-gram-background` | none | Background of the components (transparent). |
-| `--astro-gram-font-family` | none | Font of the components (inherits the site's). |
-| `--astro-gram-muted-color` | `#595959` | Secondary text: preparations, optional marks, origins, timer names and ratios, notes, metric labels (7.0:1 on white). |
-| `--astro-gram-accent-color` | `#1d4ed8` | Links: references to a preparation, note marks and their way back (6.7:1 on white). |
-| `--astro-gram-border-color` | `#d0d7de` | Decorative rules around the metrics and above the notes. |
-| `--astro-gram-border-width` | `1px` | Width of those rules. |
-| `--astro-gram-line-height` | `1.5` | Line height of the components. |
-| `--astro-gram-small-font-size` | `0.875em` | Size of the metric labels and the notes. |
-| `--astro-gram-strong-font-weight` | `600` | Weight of quantities, actions, step ingredients, timers, temperatures and metric values. |
-| `--astro-gram-gap` | `1.5rem` | Space after each component and before a section title. |
-| `--astro-gram-gap-small` | `0.5rem` | Space after a heading, between steps and between metrics. |
-| `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. |
-| `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. |
-| `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. |
+#### Theming
 
-The colour defaults are designed for a light page: the muted and accent colours reach WCAG AA
-(4.5:1) on white, which `test/unit/components-css.test.ts` checks from the stylesheet itself. A
-dark theme sets the colour properties; the stylesheet ships no dark scheme of its own, since
-only the site knows when it is dark:
+Both views read the same `--astro-gram-*` custom properties: set them on the page (`:root`) or
+on any ancestor of a recipe.
 
-```css
-@media (prefers-color-scheme: dark) {
-  :root {
-    --astro-gram-text-color: #e6edf3;
-    --astro-gram-background: #0d1117;
-    --astro-gram-muted-color: #9da7b3;
-    --astro-gram-accent-color: #79b8ff;
-    --astro-gram-border-color: #3d444d;
+- **Native components** (with `astro-gram/components.css`) read every property below; the
+  default is the one of the *Default* column.
+- **Default view** (`GramRecipe`, `render(entry)`, through `astro-gram/styles.css`) reads the
+  colour and font properties through the design tokens of `gram.css` listed in the last column:
+  `astro-gram/styles.css` sets each of those tokens inside the recipe from its property. A
+  property the site does not set leaves the token at Gram's own value (light or dark), so
+  nothing changes until a site sets one. The other properties do not apply to this view, and
+  Gram's other tokens (the step colours `--item-*-text`, the tinted surfaces
+  `--color-bg-subtle`, `--color-bg-muted`, `--color-surface*`, `--color-border-strong`, the
+  monospace font) have no counterpart.
+
+| Property | Default | Meaning | Default view (Gram tokens) |
+|---|---|---|---|
+| `--astro-gram-text-color` | none | Text colour of the components (inherits the site's). | `--color-text`, `--color-text-strong`, `--item-qty-text` |
+| `--astro-gram-background` | none | Background of the components (transparent). | `--color-bg` |
+| `--astro-gram-font-family` | none | Font of the components (inherits the site's). | `--gram-font-sans` |
+| `--astro-gram-muted-color` | `#595959` | Secondary text: preparations, optional marks, origins, timer names and ratios, notes, metric labels (7.0:1 on white). | `--color-text-muted` |
+| `--astro-gram-accent-color` | `#1d4ed8` | Links: references to a preparation, note marks and their way back (6.7:1 on white). | — |
+| `--astro-gram-border-color` | `#d0d7de` | Decorative rules around the metrics and above the notes. | `--color-border` |
+| `--astro-gram-border-width` | `1px` | Width of those rules. | — |
+| `--astro-gram-line-height` | `1.5` | Line height of the components. | — |
+| `--astro-gram-small-font-size` | `0.875em` | Size of the metric labels and the notes. | — |
+| `--astro-gram-strong-font-weight` | `600` | Weight of quantities, actions, step ingredients, timers, temperatures and metric values. | — |
+| `--astro-gram-gap` | `1.5rem` | Space after each component and before a section title. | — |
+| `--astro-gram-gap-small` | `0.5rem` | Space after a heading, between steps and between metrics. | — |
+| `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. | — |
+| `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. | — |
+| `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. | — |
+
+`test/unit/styles-css.test.ts` checks the last column against `astro-gram/styles.css`.
+
+In the default view, `--astro-gram-text-color` also sets the strong text (title, headings,
+quantities), which `gram.css` draws darker than body text: one colour for both, as in the
+native components. `--color-bg` is also the text colour of the inverted badges (step numbers,
+timers), so `--astro-gram-background` there must be an opaque colour, the page's own.
+
+**Contrast of the muted text.** The native components default to `#595959` (7.0:1 on white).
+The default view keeps Gram's `--color-text-muted` (`gray-500`, 4.28:1 on white, under WCAG
+AA; see [Contrast](#contrast)) unless the site sets `--astro-gram-muted-color`; setting it to
+`#595959` brings the default view to AA as well. Darkening Gram's own value is an
+[upstream proposal](docs/roadmap.md#upstream-proposals-gram).
+
+**Dark mode.** The colour defaults of `astro-gram/components.css` are designed for a light
+page: the muted and accent colours reach WCAG AA (4.5:1) on white, which
+`test/unit/components-css.test.ts` checks from the stylesheet itself. Neither stylesheet ships a
+dark scheme that switches on by itself, since only the site knows when it is dark:
+
+- **Native components**: set the colour properties under the site's dark condition:
+
+  ```css
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --astro-gram-text-color: #e6edf3;
+      --astro-gram-background: #0d1117;
+      --astro-gram-muted-color: #9da7b3;
+      --astro-gram-accent-color: #79b8ff;
+      --astro-gram-border-color: #3d444d;
+    }
   }
-}
-```
+  ```
+
+- **Default view**: `gram.css` has a complete dark scheme (surfaces, borders, texts and step
+  colours), on when the page carries a `dark` class on `<html>` (or on an ancestor of the
+  recipe) or `data-theme="dark"` on `<html>`. It derives its surfaces from `--vp-c-bg`, and
+  its strongest text from `--vp-c-text-1`: a site sets them on `<html>` to its own background
+  and text colour (without them, `#1a1a1a` and white). A
+  site whose dark mode already uses one of those markers gets it with no other change. The
+  same `--astro-gram-*` properties then apply on top of Gram's dark values, as on its light
+  ones. A site that switches only on `prefers-color-scheme` recolours the text, muted text,
+  background and borders through the properties above, but Gram's tinted surfaces and step
+  colours stay light: add one of Gram's markers for a full dark view.
+
+**Collisions with the site's own variables.** `gram.css` declares its tokens without a prefix
+on `:root` (`--color-bg`, `--color-text`, `--color-border`, `--gray-0` to `--gray-1000`,
+`--item-*-text`, `--gram-font-sans`, `--bg-dark-anchor`…), and their dark values on any
+element with a `dark` class and on `:root[data-theme="dark"]`. On a page that loads
+`astro-gram/styles.css` (every page with `GramRecipe`), a site variable of the same name
+clashes:
+
+- declared on `:root` too, whichever comes last in the bundled CSS wins, an order Astro does
+  not promise; declared on `html`, it always loses to Gram's `:root`. The value that wins
+  applies to the whole page, the site's own components included;
+- declared on an element that contains the recipe (`body`, `main`…), the site's value wins
+  inside it and the recipe uses it as Gram's token.
+
+Avoid it by prefixing the site's own variables (`--site-color-text`), and by theming the recipe
+through the `--astro-gram-*` properties rather than Gram's tokens. The native components with
+`astro-gram/components.css` do not load `gram.css`, and so declare no unprefixed variable.
 
 #### Print
 

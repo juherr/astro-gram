@@ -6,6 +6,43 @@
 @import '@gram-lang/renderer/gram.css';
 
 /*
+ * Theme bridge: the default view reads the `--astro-gram-*` properties of the
+ * native components (README, "Theming"), through the tokens of gram.css.
+ *
+ * gram.css declares its tokens on `:root`, and its dark values on `.dark` or
+ * `[data-theme="dark"]` (an ancestor), so they reach the recipe by
+ * inheritance. A token cannot fall back to its own inherited value
+ * (`--color-text: var(--x, var(--color-text))` is a cycle), so the root of
+ * the view copies each inherited value, light or dark, and its children set
+ * the token from the `--astro-gram-*` property, or that copy when the site
+ * sets none: without one, every token keeps the value it has today. Tokens
+ * that gram.css derives from another one where it declares them
+ * (`--item-qty-text`) are set again here. Specificity 0, in the `astro-gram`
+ * layer, as components.css.
+ */
+@layer astro-gram {
+  :where(.gram-recipe) {
+    --_astro-gram-color-text: var(--color-text);
+    --_astro-gram-color-text-strong: var(--color-text-strong);
+    --_astro-gram-item-qty-text: var(--item-qty-text);
+    --_astro-gram-color-text-muted: var(--color-text-muted);
+    --_astro-gram-color-bg: var(--color-bg);
+    --_astro-gram-color-border: var(--color-border);
+    --_astro-gram-gram-font-sans: var(--gram-font-sans);
+  }
+
+  :where(.gram-recipe > *) {
+    --color-text: var(--astro-gram-text-color, var(--_astro-gram-color-text));
+    --color-text-strong: var(--astro-gram-text-color, var(--_astro-gram-color-text-strong));
+    --item-qty-text: var(--astro-gram-text-color, var(--_astro-gram-item-qty-text));
+    --color-text-muted: var(--astro-gram-muted-color, var(--_astro-gram-color-text-muted));
+    --color-bg: var(--astro-gram-background, var(--_astro-gram-color-bg));
+    --color-border: var(--astro-gram-border-color, var(--_astro-gram-color-border));
+    --gram-font-sans: var(--astro-gram-font-family, var(--_astro-gram-gram-font-sans));
+  }
+}
+
+/*
  * The renderer emits a "copy the shopping list" button that only works with
  * the renderer's client script, which astro-gram does not ship: hide it rather
  * than show a dead control.
