@@ -19,12 +19,12 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 | P1 | Decide the project license | GPL-3.0-or-later vs. an upstream exception; see `docs/research.md` §4. Blocks publishing. |
 | P1 | Recompile only dependents on change in dev | **Done.** A change recompiles the changed recipe and its dependents (`buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules`) instead of re-syncing the whole base directory. |
 | P1 | Keep the dev server alive on an invalid recipe at startup | **Done.** In dev, invalid recipes are logged and skipped; `astro build` and `astro sync` still fail on them. |
-| P1 | Test the published package shape | `npm pack` the library, install the tarball in a fresh Astro project, build it in CI. |
+| P1 | Test the published package shape | **Done.** `test/integration/packaged-build.test.ts` packs the library, installs the tarball in a fresh Astro project and builds it; the CI `engines-floor` job runs the tests on the lowest supported Node. |
 | P2 | Support `.gram/config.yaml` path aliases | **Done.** `paths:` of `<base>/.gram/config.yaml` is read with the CLI's `yaml` package and passed to `resolveProjectPath`; the file is part of every digest, and a change to it reloads every recipe in dev. |
 | P2 | Images and assets referenced by recipes | Convention for an `image` frontmatter key, resolved through Astro's image pipeline (`image()` schema helper or `store.addModuleImport`). |
 | P2 | Optional id override from frontmatter | **Done.** A `slug` frontmatter key sets the id, as in Astro's glob loader; two recipes with the same id fail the build with `ASTRO_GRAM_DUPLICATE_ID`, naming both files. |
-| P2 | Typed metadata helpers | Normalise `meta` (numbers for `portions`, arrays for `author`) without changing the stored model. |
-| P2 | Validate structured data in CI | Run the generated JSON-LD through a Schema.org validator in the integration test. |
+| P2 | Typed metadata helpers | **Done.** `recipeMetadata()` (`astro-gram/meta`) reads `meta` with Gram's value kinds without changing the stored model: `portions` as a number, `author` / `tags` / `source` as arrays, the authored durations in minutes; unreadable values are listed, not guessed. `recipeToJsonLd()` reads through it. |
+| P2 | Validate structured data in CI | **Done** for Google's rules. The example build test runs every recipe page's JSON-LD through `@adobe/structured-data-validator` (Apache-2.0, maintained, no dependencies), offline: without a Schema.org vocabulary it applies only its Google rich result rules (Recipe, HowToSection, HowToStep, Person, durations). Checking against the Schema.org vocabulary itself would need a vendored `schemaorg-all-https.jsonld` snapshot (CC BY-SA 3.0, several MB), left open. Rejected: `structured-data-testing-tool` (last published 2022-05), `schema-dts` (TypeScript types, not a validator), `schemaorg-jsd` (last published 2021-02). |
 | P3 | Fail-on-warning option | **Done.** `failOnWarning: true` counts warnings and infos as errors, as `gram check --strict` does (everything but a lint hint). |
 
 ## M2 — Composable UI components
@@ -63,7 +63,7 @@ cooking mode, shopping lists. Each needs a separate design.
 |---|---|
 | Renderer option to omit script-dependent controls (copy button) on static pages | Avoid dead controls without CSS overrides. |
 | Report an ignored frontmatter block as a warning | Today a comment line silently drops all metadata; astro-gram emits `ASTRO_GRAM_FRONTMATTER_IGNORED` itself. |
-| Expose which durations are authored vs. estimated | Needed to publish `prepTime` / `cookTime` / `totalTime` without inventing data. |
+| Expose which durations are authored vs. estimated | Needed to publish Gram's own `prepTime` / `cookTime` / `totalTime` without inventing data; until then astro-gram publishes only authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
 | Clarify the license of renderer output and `gram.css` | Every site built with the renderer redistributes them. |
 
 ## Not planned here

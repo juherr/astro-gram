@@ -1,5 +1,6 @@
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import Validator from '@adobe/structured-data-validator';
 import { build } from 'astro';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exampleRoot, repoRoot } from '../helpers.ts';
@@ -70,6 +71,24 @@ describe('example site build', () => {
 
     expect(jsonLd).toMatchObject({ prepTime: 'PT20M', cookTime: 'PT35M' });
     expect(jsonLd).not.toHaveProperty('totalTime');
+  });
+
+  it('passes the Google recipe rich result rules, image aside', async () => {
+    // Offline: without a Schema.org vocabulary, the validator applies only its
+    // Google rich result rules (Recipe, HowToStep, HowToSection, Person…).
+    const validator = new Validator();
+
+    for (const id of recipeIds) {
+      const html = await page(`recettes/${id}/index.html`);
+      const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}');
+      const issues = await validator.validate({ jsonld: { Recipe: [jsonLd] } });
+
+      // The example has no photos: `image` is the gap richResultGaps() reports.
+      expect(issues.filter((i) => i.severity === 'ERROR').map((i) => i.fieldNames), id).toEqual([['image']]);
+      // Recommended properties may be missing; none may be malformed (durations included).
+      const malformed = issues.filter((i) => !/^(Missing field|Required attribute "image")/.test(i.issueMessage));
+      expect(malformed, id).toEqual([]);
+    }
   });
 
   it('ships no client-side JavaScript', async () => {
