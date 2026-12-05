@@ -580,9 +580,10 @@ Recipe files, the modules they `@use` and `<base>/.gram/config.yaml` are trusted
 like the rest of the site's sources. astro-gram confines what it reads and refuses values that
 would leave the collection, but it does not sanitize what an author writes.
 
-- **Confined:** every file is read through its real path (`realpath`) and refused unless it lies
-  inside `base`, so a symbolic link pointing outside fails `astro build` with an
-  `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the recipe). `@use`
+- **Confined:** every file, `.gram/config.yaml` included, is read through its real path
+  (`realpath`) and refused unless it lies inside `base`, so a symbolic link pointing outside fails
+  `astro build` with an `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the
+  recipe, or reads no aliases for the config file). `@use`
   specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
   `base`. Diagnostics name files relative to `base`, never by their absolute path.
 - **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs

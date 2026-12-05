@@ -1,5 +1,5 @@
 import { readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, resolve, sep } from 'node:path';
 import { compile, type Warning } from '@gram-lang/kitchen';
 import {
   composeRecipe,
@@ -12,7 +12,7 @@ import {
 } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
 import { locate, type GramDiagnostic } from './diagnostics.ts';
-import { comparePaths, toPosixRelative } from './paths.ts';
+import { comparePaths, isInside, toPosixRelative } from './paths.ts';
 
 /**
  * The compiled recipe as stored in a content collection: the official
@@ -182,12 +182,6 @@ function toDiagnostic(
     file: toRelative(uri),
     ...position,
   };
-}
-
-/** Whether `path` is `root` or lies under it. Both must be real (symbolic links resolved) paths. */
-function isInside(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /**
