@@ -10,6 +10,7 @@ import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import { errorDiagnostic, formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
+import { recipeMetadata } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
 
 export type { GramRecipeData } from './compile.ts';
@@ -349,7 +350,7 @@ function countFiles(errors: readonly GramDiagnostic[]): string {
   return `${count} Gram file${count > 1 ? 's' : ''}`;
 }
 
+/** The recipe's `language`, read like `recipeMetadata()`: the first value of a list. */
 function recipeLanguage(recipe: GramRecipeData): string | undefined {
-  const language = (recipe.meta as Record<string, unknown> | undefined)?.language;
-  return typeof language === 'string' && language.trim() !== '' ? language.trim() : undefined;
+  return recipeMetadata(recipe).language;
 }

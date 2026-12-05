@@ -82,6 +82,15 @@ describe('gramLoader', () => {
     expect(entries.get('salade-minute')?.rendered?.html).toContain('Temps total');
   });
 
+  it('renders in the first language of a list-valued `language`, like recipeMetadata()', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    await gramLoader({ base: './test/fixtures/language-list', locale: 'en' }).load(context);
+
+    expect(entries.get('salade')?.data.meta).toMatchObject({ language: ['fr', 'en'] });
+    expect(entries.get('salade')?.rendered?.html).toContain('Temps total');
+  });
+
   it('does not rewrite entries whose sources did not change', async () => {
     const { context, writes } = createContext(exampleRoot);
     const loader = gramLoader({ base: './src/content/recipes' });
