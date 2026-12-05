@@ -73,6 +73,25 @@ describe('example site build', () => {
     }
   });
 
+  it('hides the renderer controls that need its client script', async () => {
+    const css = (await listFiles(dist)).filter((f) => f.endsWith('.css'));
+    const styles = (await Promise.all(css.map(page))).join('\n');
+
+    expect(styles).toMatch(/\.gram-recipe \.copy-shopping-btn\{display:none\}/);
+  });
+
+  it('keeps recipe pages structurally accessible', async () => {
+    for (const id of recipeIds) {
+      const html = await page(`recettes/${id}/index.html`);
+
+      expect(html.match(/<h1\b/g), id).toHaveLength(1);
+      expect(html).toMatch(/<html lang="fr"/);
+      for (const button of html.match(/<button\b[^>]*>/g) ?? []) {
+        expect(button, id).toMatch(/aria-label="[^"]+"/);
+      }
+    }
+  });
+
   it('does not leak build-machine paths', async () => {
     for (const file of await listFiles(dist)) {
       expect(await page(file), file).not.toContain(repoRoot);
