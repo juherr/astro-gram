@@ -63,6 +63,12 @@ export const IMAGE_KEY = 'image';
 export const IMAGE_ALT_KEY = 'image_alt';
 
 /**
+ * Astro convention, not a Gram key: the frontmatter key that overrides the
+ * entry id, as Astro's glob loader reads it (`slug: crepes-du-dimanche`).
+ */
+export const SLUG_KEY = 'slug';
+
+/**
  * `notANumber`: a `portions` value that is not a whole number. `list`: several
  * values where one is expected (`image`, a duration). For a duration, a
  * `parseDuration` failure of `@gram-lang/i18n`, or `range` (a range has no
