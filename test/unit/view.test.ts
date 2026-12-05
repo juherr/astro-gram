@@ -1,9 +1,24 @@
 import { join } from 'node:path';
 import { formatDuration } from '@gram-lang/renderer';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { GramRenderError } from '../../src/diagnostics.ts';
 import { domId, ingredientGroups, localeLowerCase, metricsView, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
+
+/** When set, the official `formatUsageQuantity` throws this error, as an incompatible Gram release could. */
+const gramFailure = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+
+vi.mock('@gram-lang/renderer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@gram-lang/renderer')>();
+  return {
+    ...original,
+    formatUsageQuantity: (...args: Parameters<typeof original.formatUsageQuantity>) => {
+      if (gramFailure.error) throw gramFailure.error;
+      return original.formatUsageQuantity(...args);
+    },
+  };
+});
 
 const root = join(fixturesDir, 'components');
 
@@ -238,6 +253,57 @@ function synthetic(content: unknown[]): GramRecipeData {
     sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content }, { type: 'future-block' }, null] }],
   } as unknown as GramRecipeData;
 }
+
+describe('a Gram function that throws', () => {
+  const cause = new TypeError('unsupported quantity shape');
+  const recipe = () => ({ ...synthetic([{ id: 'flour', qty: 500, unit: 'g' }]), title: 'Bread' }) as GramRecipeData;
+
+  afterEach(() => {
+    gramFailure.error = undefined;
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('fails the build with an error naming the recipe and the function, the original as its cause', () => {
+    vi.stubEnv('DEV', false);
+    gramFailure.error = cause;
+
+    const thrown = (() => {
+      try {
+        stepSections(recipe(), { lang: 'en' });
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    })();
+
+    expect(thrown).toBeInstanceOf(GramRenderError);
+    expect(thrown).toMatchObject({ code: 'ASTRO_GRAM_RENDER_ERROR', recipe: 'Bread', gramFunction: 'formatUsageQuantity', cause });
+    expect((thrown as Error).message).toContain('Bread');
+    expect((thrown as Error).message).toContain('formatUsageQuantity');
+    expect((thrown as Error).message).toContain('unsupported quantity shape');
+  });
+
+  it('fails the build from the ingredient list too', () => {
+    vi.stubEnv('DEV', false);
+    gramFailure.error = cause;
+    const withIngredient = { ...recipe(), shopping_list: [{ id: 'flour', qty: 500, unit: 'g' }] } as unknown as GramRecipeData;
+
+    expect(() => ingredientGroups(withIngredient, { group: 'recipe', lang: 'en' })).toThrow(GramRenderError);
+  });
+
+  it('warns in dev, naming the recipe and the function, and shows the fallback', () => {
+    vi.stubEnv('DEV', true);
+    gramFailure.error = cause;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const block = stepSections(recipe(), { lang: 'en' }).sections[0]?.blocks[0];
+
+    expect(block?.kind === 'steps' && block.steps[0]?.parts[0]).toMatchObject({ kind: 'ingredient', name: 'flour', quantity: '' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/Bread.*formatUsageQuantity|formatUsageQuantity.*Bread/);
+  });
+});
 
 describe('metricsView', () => {
   async function withMeta(meta: Record<string, string>): Promise<GramRecipeData> {
