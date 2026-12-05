@@ -17,11 +17,11 @@ export interface Props extends Omit<RecipeJsonLdOptions, 'image'> {
    * `data.image` with `gramSchema`, an imported image), published as the
    * absolute URL of the image Astro optimizes, against `site`.
    */
-  image?: ImageSource | readonly ImageSource[] | undefined;
+  image?: ImageSource | ImageSource[] | undefined;
 }
 
 const { recipe, image, ...options } = Astro.props;
-const sources: readonly ImageSource[] = image === undefined ? [] : Array.isArray(image) ? image : [image as ImageSource];
+const sources = image === undefined ? [] : Array.isArray(image) ? image : [image];
 const base = Astro.site ?? Astro.url;
 const images = await Promise.all(
   sources.map(async (source) => {

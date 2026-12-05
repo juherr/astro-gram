@@ -1,14 +1,8 @@
-import { existsSync } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
 import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
-
-/**
- * astro-gram application convention, not a Gram key: the frontmatter key an
- * author writes the recipe photo in, as a path relative to the `.gram` file
- * (`image: ./crepes.jpg`) or a remote URL. Gram keeps it as an unknown key.
- */
-export const IMAGE_KEY = 'image';
+import { IMAGE_KEY, recipeMetadata } from './meta.ts';
 
 export interface RecipeImage {
   /** The value for `data.image`, as Astro's `image()` schema helper expects it. */
@@ -29,12 +23,16 @@ export interface RecipeImage {
  * @param file Its path relative to the loader's base directory, for diagnostics.
  * @param source Its source, to locate the key.
  */
-export function recipeImage(recipe: GramRecipeData, entry: string, file: string, source: string | undefined): RecipeImage {
-  const value = (recipe.meta as Record<string, unknown> | undefined)?.[IMAGE_KEY];
-  if (value === undefined) return {};
+export async function recipeImage(
+  recipe: GramRecipeData,
+  entry: string,
+  file: string,
+  source: string | undefined,
+): Promise<RecipeImage> {
+  const meta = recipeMetadata(recipe);
   const line = frontmatterLine(source, IMAGE_KEY);
   const located = line === undefined ? { file } : { file, line, column: 1 };
-  if (typeof value !== 'string') {
+  if (meta.issues.some((issue) => issue.key === IMAGE_KEY)) {
     return {
       diagnostic: errorDiagnostic(
         'ASTRO_GRAM_IMAGE_INVALID',
@@ -43,12 +41,13 @@ export function recipeImage(recipe: GramRecipeData, entry: string, file: string,
       ),
     };
   }
-  const src = value.trim();
-  if (src === '' || src.includes('://') || src.startsWith('/')) return src === '' ? {} : { src };
+  const src = meta.image;
+  if (src === undefined) return {};
+  if (src.includes('://') || src.startsWith('/')) return { src };
 
   const path = resolve(dirname(entry), src);
   if (src.startsWith('.')) {
-    if (existsSync(path)) return { src, file: path };
+    if (await exists(path)) return { src, file: path };
     return {
       file: path,
       diagnostic: errorDiagnostic(
@@ -58,7 +57,16 @@ export function recipeImage(recipe: GramRecipeData, entry: string, file: string,
       ),
     };
   }
-  return existsSync(path) ? { src: `./${src}`, file: path } : { src };
+  return (await exists(path)) ? { src: `./${src}`, file: path } : { src };
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The 1-based line of a key in the leading frontmatter block, if found. */

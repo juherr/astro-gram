@@ -1,7 +1,7 @@
 import type { StepToken } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
-import { DURATION_KEYS, recipeMetadata, type MetadataIssue, type MetadataIssueReason } from './meta.ts';
+import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -28,12 +28,6 @@ export interface RecipeJsonLdOptions {
 }
 
 export type RecipeJsonLd = Record<string, unknown>;
-
-/** An authored duration left out of the structured data, and why. */
-export interface DurationIssue extends Omit<MetadataIssue, 'reason'> {
-  /** `unpaired`: `prep_time` or `cook_time` without the other, as Google requires both together. */
-  reason: MetadataIssueReason | 'unpaired';
-}
 
 interface StepLike {
   type?: string;
@@ -91,18 +85,12 @@ export function richResultGaps(jsonLd: RecipeJsonLd): string[] {
 /**
  * The authored durations `recipeToJsonLd` leaves out: values Gram's duration
  * parser cannot read exactly, and a `prep_time` or `cook_time` without the
- * other. Pure, like `richResultGaps`: the site decides how to report them.
+ * other (`unpaired`). Pure, like `richResultGaps`: the site decides how to
+ * report them.
  */
-export function durationIssues(recipe: GramRecipeData): DurationIssue[] {
-  const meta = recipeMetadata(recipe);
+export function durationIssues(recipe: GramRecipeData): MetadataIssue[] {
   const keys: readonly string[] = Object.values(DURATION_KEYS);
-  const issues: DurationIssue[] = meta.issues.filter((issue) => keys.includes(issue.key));
-  const { prepTime, cookTime } = meta.durations;
-  if ((prepTime === undefined) !== (cookTime === undefined)) {
-    const key = prepTime === undefined ? DURATION_KEYS.cookTime : DURATION_KEYS.prepTime;
-    issues.push({ key, value: String(recipe.meta?.[key] ?? ''), reason: 'unpaired' });
-  }
-  return issues;
+  return recipeMetadata(recipe).issues.filter((issue) => keys.includes(issue.key));
 }
 
 /** Minutes as an ISO 8601 duration (`PT1H30M`), to the second, days written as hours. */

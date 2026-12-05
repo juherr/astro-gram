@@ -83,6 +83,24 @@ describe('recipeMetadata', () => {
     ]);
   });
 
+  it('reports a prep or cook time written without the other as unpaired, keeping its value', () => {
+    const metadata = recipeMetadata(withMeta({ cook_time: '20 min', total_time: '1h75' }));
+
+    expect(metadata.durations).toEqual({ cookTime: 20 });
+    expect(metadata.issues).toEqual([
+      { key: 'total_time', value: '1h75', reason: 'overflow60' },
+      { key: 'cook_time', value: '20 min', reason: 'unpaired' },
+    ]);
+  });
+
+  it('reads the image as written, and reports a list', () => {
+    expect(recipeMetadata(withMeta({ image: ' ./crepes.jpg ' })).image).toBe('./crepes.jpg');
+
+    const list = recipeMetadata(withMeta({ image: ['a.jpg', 'b.jpg'] }));
+    expect(list).not.toHaveProperty('image');
+    expect(list.issues).toEqual([{ key: 'image', value: ['a.jpg', 'b.jpg'], reason: 'list' }]);
+  });
+
   it('ignores and reports zero and list durations', () => {
     const metadata = recipeMetadata(withMeta({ prep_time: '0 min', cook_time: ['20 min'] }));
 

@@ -25,6 +25,8 @@ export interface RecipeMetadata {
   makes?: string;
   /** What the recipe yields, as written: `portions`, then `makes`. */
   yield?: string[];
+  /** The `image` key: one path or URL, as written (see `IMAGE_KEY`). A list is an issue. */
+  image?: string;
   /** Authored durations, in minutes, from the `*_time` keys of `DURATION_KEYS`. */
   durations: AuthoredDurations;
   /** Values that were read but not kept, with the reason. */
@@ -41,11 +43,20 @@ export const DURATION_KEYS = { prepTime: 'prep_time', cookTime: 'cook_time', tot
 export type AuthoredDurations = { -readonly [K in keyof typeof DURATION_KEYS]?: number };
 
 /**
- * `notANumber`: a `portions` value that is not a whole number. For a
- * duration, a `parseDuration` failure of `@gram-lang/i18n`, or `range` (a
- * range has no single value), `zero`, `list` (several values).
+ * astro-gram application convention, not a Gram key: the frontmatter key an
+ * author writes the recipe photo in, as a path relative to the `.gram` file
+ * (`image: ./crepes.jpg`) or a remote URL. Gram keeps it as an unknown key.
  */
-export type MetadataIssueReason = 'notANumber' | 'range' | 'zero' | 'list' | DurationFailure;
+export const IMAGE_KEY = 'image';
+
+/**
+ * `notANumber`: a `portions` value that is not a whole number. `list`: several
+ * values where one is expected (`image`, a duration). For a duration, a
+ * `parseDuration` failure of `@gram-lang/i18n`, or `range` (a range has no
+ * single value), `zero`, `unpaired` (`prep_time` or `cook_time` without the
+ * other: Google requires both together, so neither is published).
+ */
+export type MetadataIssueReason = 'notANumber' | 'range' | 'zero' | 'list' | 'unpaired' | DurationFailure;
 
 export interface MetadataIssue {
   key: string;
@@ -78,12 +89,21 @@ export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
   set(metadata, 'makes', text(meta.makes));
   set(metadata, 'yield', list([portions, metadata.makes]));
 
+  const image = meta[IMAGE_KEY];
+  if (Array.isArray(image)) issues.push({ key: IMAGE_KEY, value: image, reason: 'list' });
+  else set(metadata, 'image', text(image));
+
   for (const [name, key] of Object.entries(DURATION_KEYS) as [keyof AuthoredDurations, string][]) {
     const value = meta[key];
     if (value === undefined) continue;
     const minutes = durationMinutes(value);
     if (typeof minutes === 'number') metadata.durations[name] = minutes;
     else issues.push({ key, value, reason: minutes.reason });
+  }
+  const { prepTime, cookTime } = metadata.durations;
+  if ((prepTime === undefined) !== (cookTime === undefined)) {
+    const key = prepTime === undefined ? DURATION_KEYS.cookTime : DURATION_KEYS.prepTime;
+    issues.push({ key, value: meta[key] ?? '', reason: 'unpaired' });
   }
   return metadata;
 }

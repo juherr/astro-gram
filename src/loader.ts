@@ -15,7 +15,7 @@ import { toPosixRelative } from './paths.ts';
 export type { GramRecipeData } from './compile.ts';
 export type { GramDiagnostic } from './diagnostics.ts';
 export { GramLoadError } from './diagnostics.ts';
-export { IMAGE_KEY } from './image.ts';
+export { IMAGE_KEY } from './meta.ts';
 
 /**
  * An entry's `data`: the official compiled model, plus `image`, the `image`
@@ -254,7 +254,7 @@ async function syncFile(
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
   // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = recipeImage(recipe, entry, file, source);
+  const image = await recipeImage(recipe, entry, file, source);
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,
@@ -338,7 +338,8 @@ function asError(diagnostic: GramDiagnostic): GramDiagnostic {
  * the extension. `recipe.slug` is Gram's title slug, not an override.
  */
 function recipeId(recipe: GramRecipeData, file: string): string {
-  const slug = (recipe.meta as Record<string, unknown> | undefined)?.slug;
+  // Raw, not `recipeMetadata()`'s trimmed text: the id must stay Astro's.
+  const slug = recipe.meta?.slug;
   return slug ? String(slug) : file.replace(/\.gram$/, '');
 }
 
