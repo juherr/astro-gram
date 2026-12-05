@@ -168,7 +168,8 @@ and loads it once the file appears. A bare file name (`image: crepes.jpg`) that 
 recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
 Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`), and a path with one leading
 `/` as a public file. Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
-(`//cdn.example.com/…`, or one starting with a backslash) and control characters fail
+(`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser
+refuses (`https://` alone, a space in the host) and control characters fail
 `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
 logs it and skips the recipe. Without `gramSchema`, `data.image` stays the string as written, and
 `GramJsonLd` refuses a value that is not an absolute http(s) URL rather than publishing a relative

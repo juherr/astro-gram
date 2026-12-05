@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
 import { errorDiagnostic, frontmatterLine, type GramDiagnostic } from './diagnostics.ts';
 import { IMAGE_KEY, recipeMetadata } from './meta.ts';
+import { hasHttpScheme, isHttpUrl } from './url.ts';
 
 export interface RecipeImage {
   /** The value for `data.image`, as Astro's `image()` schema helper expects it. */
@@ -53,7 +54,7 @@ export async function recipeImage(
       ),
     };
   }
-  if (HTTP_URL.test(src) || src.startsWith('/')) return { src };
+  if (isHttpUrl(src) || src.startsWith('/')) return { src };
 
   const path = resolve(dirname(entry), src);
   if (src.startsWith('.')) {
@@ -70,7 +71,6 @@ export async function recipeImage(
   return (await exists(path)) ? { src: `./${src}`, file: path } : { src };
 }
 
-const HTTP_URL = /^https?:\/\//i;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 // A browser reads `//host`, `/\host` and `\\host` as protocol-relative URLs.
 const NETWORK_PATH = /^\\|^\/[\\/]/;
@@ -84,7 +84,8 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
  */
 function isSupportedImage(src: string): boolean {
   if (CONTROL_CHARACTER.test(src)) return false;
-  if (HTTP_URL.test(src)) return true;
+  // A malformed http(s) URL (`https://`, a space in the host) is refused, not left to Astro.
+  if (hasHttpScheme(src)) return isHttpUrl(src);
   return !URL_SCHEME.test(src) && !NETWORK_PATH.test(src);
 }
 

@@ -27,6 +27,8 @@ describe('GramJsonLd', () => {
     ['a data URL', 'data:image/png;base64,iVBORw0KGgo='],
     ['a file URL', 'file:///etc/passwd'],
     ['a relative path', './photo.jpg'],
+    ['an https URL without a host', 'https://'],
+    ['an https URL with a space in the host', 'https://exa mple.com/galette.jpg'],
   ])('refuses %s', async (_, image) => {
     await expect(jsonLdImage(image)).rejects.toThrow(/GramJsonLd: the image .* is not an absolute http\(s\) URL/);
   });
