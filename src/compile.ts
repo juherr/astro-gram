@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, resolve, sep } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { compile, type Warning } from '@gram-lang/kitchen';
 import {
   composeRecipe,
@@ -7,6 +7,7 @@ import {
   loadModuleGraph,
   warningSeverityOf,
   type ComposedCompilationResult,
+  type ModuleGraph,
   type ModuleHost,
 } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
@@ -83,12 +84,21 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const sources = new Map<string, string>();
   const requested = new Set<string>();
   const toRelative = (uri: string): string => (isAbsolute(uri) ? toPosixRelative(root, uri) : uri);
+  // Gram confines `@use` paths lexically; symbolic links are only resolved here, against the real root.
+  const realRoot = await realpath(root).catch(() => root);
+  /** Files refused because their real path lies outside the root. */
+  const outside = new Set<string>();
 
   const host: ModuleHost = {
     resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
     read: async (uri) => {
       requested.add(uri);
-      const source = await readFile(uri, 'utf-8');
+      const real = await realpath(uri);
+      if (!isInside(realRoot, real)) {
+        outside.add(uri);
+        throw new Error(`${uri} is outside the base directory`);
+      }
+      const source = await readFile(real, 'utf-8');
       sources.set(uri, source);
       return source;
     },
@@ -98,10 +108,22 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const composed = composeRecipe(graph, { db: {} });
   const recipe = finalizeComposed(compile(composed.ast), composed);
 
-  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).map((warning) => ({
-    ...toDiagnostic(warning, entry, sources, toRelative),
-    message: relativizeMessage(warning.message, root),
-  }));
+  const reported = new Set<string>();
+  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).flatMap(
+    (warning): GramDiagnostic[] => {
+      const diagnostic = toDiagnostic(warning, entry, sources, toRelative);
+      // A failed read becomes MODULE_NOT_FOUND at the `@use` (from the module graph, then
+      // again from the compiler): one refusal replaces them.
+      const target = warning.code === 'MODULE_NOT_FOUND' ? importedUri(graph, warning, entry) : undefined;
+      if (target !== undefined && outside.has(target)) {
+        if (reported.has(target)) return [];
+        reported.add(target);
+        const message = `"${toRelative(target)}" leads outside the base directory through a symbolic link: only files inside it are read.`;
+        return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_OUTSIDE_ROOT', message }];
+      }
+      return [{ ...diagnostic, message: relativizeMessage(warning.message, root) }];
+    },
+  );
 
   const entrySource = sources.get(entry);
   if (entrySource?.startsWith('---') && Object.keys(recipe.meta ?? {}).length === 0 && !hasError(diagnostics)) {
@@ -160,6 +182,22 @@ function toDiagnostic(
     file: toRelative(uri),
     ...position,
   };
+}
+
+/** Whether `path` is `root` or lies under it. Both must be real (symbolic links resolved) paths. */
+function isInside(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/**
+ * The file a MODULE_NOT_FOUND warning is about: the import declared at its
+ * location, or the entry file when it has none (the entry could not be read).
+ */
+function importedUri(graph: ModuleGraph, warning: Warning, entry: string): string | undefined {
+  const loc = warning.loc;
+  if (loc === undefined) return entry;
+  return graph.modules.get(loc.uri ?? entry)?.imports.find((i) => i.decl.loc?.start === loc.start)?.uri;
 }
 
 /**

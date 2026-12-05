@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -709,6 +709,46 @@ describe('gramLoader rendered HTML', () => {
       prep_time: '20 min',
       cook_time: '1 h',
       total_time: '1 h 20 min',
+    });
+  });
+});
+
+describe('gramLoader path confinement', () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-confine-'));
+    await mkdir(join(root, 'outside'));
+    await writeFile(join(root, 'outside/secret.gram'), '---\ntitle: Secret\n---\nAdd @salt{1 g}.\n');
+    await mkdir(join(root, 'recipes'));
+    await writeFile(join(root, 'recipes/crepes.gram'), '---\ntitle: Crêpes\n---\nMix @flour{250 g}.\n');
+    await symlink(join(root, 'outside'), join(root, 'recipes/linked'));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('fails the build on a recipe reached through a symlinked directory pointing outside the base', async () => {
+    const { context, entries } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes' }).load(context);
+
+    await expect(loading).rejects.toThrow(/recipes\/linked\/secret\.gram error ASTRO_GRAM_PATH_OUTSIDE_ROOT: /);
+    await expect(loading).rejects.not.toThrow(join(root, 'outside'));
+    expect([...entries.keys()]).toEqual(['crepes']);
+  });
+
+  it('logs the refused recipe in dev and loads the others', async () => {
+    const { context, entries, logs } = createContext(root);
+    (context as { watcher?: unknown }).watcher = new FakeWatcher();
+
+    await gramLoader({ base: './recipes' }).load(context);
+
+    expect([...entries.keys()]).toEqual(['crepes']);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/linked\/secret\.gram error ASTRO_GRAM_PATH_OUTSIDE_ROOT: /),
     });
   });
 });
