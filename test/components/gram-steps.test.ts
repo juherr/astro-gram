@@ -1,0 +1,231 @@
+import { join } from 'node:path';
+import { getDictionary } from '@gram-lang/i18n';
+import { toHTML } from '@gram-lang/renderer';
+import { describe, expect, it } from 'vitest';
+import { GramIngredients, GramSteps } from '../../src/components/index.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { fixturesDir } from '../helpers.ts';
+import { render } from './render.ts';
+
+const root = join(fixturesDir, 'components');
+
+async function compile(file: string): Promise<GramRecipeData> {
+  return (await compileGramFile(join(root, file), { root })).recipe;
+}
+
+function plain(html: string): string {
+  return html
+    .replace(/<svg[\s\S]*?<\/svg>/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Text with a space at every tag, so that words of two blocks never run together. */
+function spaced(html: string): string {
+  return plain(html.replace(/<[^>]+>/g, ' '));
+}
+
+/** The text of every element whose class list starts with `className`, nested elements included. */
+function texts(html: string, className: string): string[] {
+  const opening = new RegExp(`<(\\w+)[^>]*class="${className}[ "][^>]*>`, 'g');
+  return [...html.matchAll(opening)].map((match) => {
+    const body = html.slice(match.index + match[0].length);
+    let depth = 1;
+    for (const tag of body.matchAll(new RegExp(`<(/?)${match[1]}[\\s>]`, 'g'))) {
+      depth += tag[1] ? -1 : 1;
+      if (depth === 0) return plain(body.slice(0, tag.index));
+    }
+    return plain(body);
+  });
+}
+
+/** The words of a text, punctuation dropped, to compare two renderings of the same steps. */
+function words(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** Whether `needle` appears in `haystack` in order, other words allowed in between. */
+function isSubsequence(needle: string[], haystack: string[]): { ok: boolean; missing?: string; at: number } {
+  let at = 0;
+  for (const word of needle) {
+    const found = haystack.indexOf(word, at);
+    if (found < 0) return { ok: false, missing: word, at };
+    at = found + 1;
+  }
+  return { ok: true, at };
+}
+
+/**
+ * The official instructions and notes, without icons, tooltips, the
+ * alternatives badge and the section ingredient lists (GramIngredients' part).
+ */
+function officialSteps(recipe: GramRecipeData, lang: string): string {
+  const html = toHTML(recipe, { lang });
+  const start = html.indexOf('<div class="instructions">');
+  return plain(
+    html
+      .slice(start)
+      .replace(/<div class="section-ingredients">[\s\S]*?<\/div>/g, '')
+      .replace(/<span class="ingredient-alt-badge"[\s\S]*?<\/span>/g, '')
+      .replace(/&#8288;|&nbsp;/g, ' ')
+      .replace(/<a [^>]*class="note-return"[^>]*>[\s\S]*?<\/a>/g, ''),
+  );
+}
+
+const VOID = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr']);
+const INLINE = new Set(['span', 'a', 'sup', 'time', 'strong', 'em', 'b', 'i', 'small']);
+const BLOCK = new Set(['p', 'div', 'ol', 'ul', 'li', 'section', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'aside', 'header', 'footer']);
+
+/** Nesting errors: a block inside an inline element, anything but `<li>` directly in a list, unbalanced tags. */
+function nestingErrors(html: string): string[] {
+  const errors: string[] = [];
+  const stack: string[] = [];
+  for (const [, closing, rawName] of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)[^>]*>/g)) {
+    const name = (rawName ?? '').toLowerCase();
+    if (VOID.has(name)) continue;
+    if (closing) {
+      if (stack.pop() !== name) errors.push(`unbalanced </${name}>`);
+      continue;
+    }
+    const parent = stack.at(-1);
+    if (BLOCK.has(name) && stack.some((open) => INLINE.has(open))) errors.push(`<${name}> inside inline`);
+    if ((parent === 'ol' || parent === 'ul') && name !== 'li') errors.push(`<${name}> directly in <${parent}>`);
+    stack.push(name);
+  }
+  if (stack.length > 0) errors.push(`unclosed ${stack.join(' ')}`);
+  return errors;
+}
+
+/** Each list item's number, from its list's `start`, as a reader sees it, per section. */
+function numbers(html: string): number[][] {
+  return [...html.matchAll(/<section class="astro-gram-steps-section"[\s\S]*?<\/section>/g)].map(([section]) =>
+    [...section.matchAll(/<ol([^>]*)>([\s\S]*?)<\/ol>/g)].flatMap(([, attributes, body]) => {
+      const start = Number(/ start="(\d+)"/.exec(attributes ?? '')?.[1] ?? 1);
+      return [...(body ?? '').matchAll(/<li[ >]/g)].map((_, i) => start + i);
+    }),
+  );
+}
+
+function officialNumbers(recipe: GramRecipeData): number[][] {
+  return [...toHTML(recipe, { lang: 'en' }).matchAll(/<ol class="steps">([\s\S]*?)<\/ol>/g)].map(([, body]) =>
+    [...(body ?? '').matchAll(/<li value="(\d+)"/g)].map((m) => Number(m[1])),
+  );
+}
+
+describe('GramSteps', () => {
+  it('lists each section under a localized block heading, with no script', async () => {
+    const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
+
+    expect(html).toMatch(/<section class="astro-gram-steps" aria-labelledby="ks-steps">/);
+    expect(html).toMatch(/<h2 id="ks-steps" class="astro-gram-steps-title">Instructions<\/h2>/);
+    expect(texts(html, 'astro-gram-steps-section-title')).toEqual(['Dough', 'Bake']);
+    expect(texts(html, 'astro-gram-steps-output')).toEqual(['Intermediate result for this section: dough']);
+    expect(texts(html, 'astro-gram-step-comment')).toEqual(['A standalone comment before the first step.']);
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('data-tooltip');
+  });
+
+  it('reads as plain text without styles, with everything the renderer hides in tooltips', async () => {
+    const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram') });
+
+    expect(texts(html, 'astro-gram-step')).toEqual([
+      'Mix flour (500 g) (sifted) with salt (1 tsp) (optional) and water (300 ml) (lukewarm)[1]',
+      'Knead butter (20 g) or margarine (20 g) into the bowl for 10 min.',
+      'Add flour (100 g) (sifted), eggs (3) and yeast (7 g) → dough',
+      'Bake dough at 180 °C for 25–30 min, until golden.',
+      'Rest 1 h (passive) before serving.',
+    ]);
+    expect(html).toContain('<time class="astro-gram-step-timer" datetime="PT10M">10\u00a0min</time>');
+    expect(html).toContain('<span class="astro-gram-step-timer">25–30\u00a0min</span>');
+  });
+
+  it('loses no word of the official rendering', async () => {
+    for (const file of ['kitchen-sink.gram', 'modular.gram']) {
+      const recipe = await compile(file);
+      const html = await render(GramSteps, { recipe });
+
+      expect(isSubsequence(words(officialSteps(recipe, 'en')), words(spaced(html))), file).toMatchObject({ ok: true });
+    }
+  });
+
+  it('turns inline comments into notes linked both ways, and links a reference to its section', async () => {
+    const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
+
+    expect(html).toContain('<sup class="astro-gram-step-note-ref"><a href="#ks-note-1" id="ks-note-ref-1">[1]</a></sup>');
+    expect(html).toMatch(/<h3 id="ks-notes" class="astro-gram-steps-notes-title">Notes<\/h3>/);
+    expect(html).toMatch(/<li id="ks-note-1">an inline note <a href="#ks-note-ref-1" aria-label="Return to step">↩<\/a><\/li>/);
+    expect(html).toContain('<a class="astro-gram-step-reference" href="#ks-steps-0">dough</a>');
+  });
+
+  it('numbers steps across standalone comments as the renderer does, outside the lists', async () => {
+    const recipe = structuredClone(await compile('kitchen-sink.gram'));
+    recipe.sections[0]?.steps.splice(2, 0, { type: 'comment', value: 'Between two steps.', kind: 'line' });
+    const html = await render(GramSteps, { recipe });
+
+    expect(numbers(html)).toEqual(officialNumbers(recipe));
+    expect(numbers(html)).toEqual([
+      [1, 2, 3],
+      [1, 2],
+    ]);
+    expect(html).toMatch(/<ol class="astro-gram-steps-list" start="2">/);
+    expect(texts(html, 'astro-gram-step-comment')).toEqual(['A standalone comment before the first step.', 'Between two steps.']);
+  });
+
+  it('shows the module a composed section comes from', async () => {
+    const html = await render(GramSteps, { recipe: await compile('modular.gram') });
+
+    expect(texts(html, 'astro-gram-steps-section-title')).toEqual(['Sauce (Tomato sauce)', 'Pasta']);
+    expect(texts(html, 'astro-gram-steps-output')).toEqual(['Intermediate result for this section: sauce']);
+  });
+
+  it('follows the requested heading level and language', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const html = await render(GramSteps, { recipe, lang: 'fr', headingLevel: 3 });
+    const fr = getDictionary('fr').renderer;
+
+    expect(html).toMatch(new RegExp(`<h3 [^>]*class="astro-gram-steps-title">${fr.instructions}</h3>`));
+    expect(html).toMatch(/<h4 [^>]*class="astro-gram-steps-section-title">Dough<\/h4>/);
+    expect(html).toMatch(new RegExp(`<h4 [^>]*class="astro-gram-steps-notes-title">${fr.notes}</h4>`));
+    expect(texts(html, 'astro-gram-step-alternative')).toEqual([`butter (20 g) ${fr.or} margarine (20 g)`]);
+    expect(texts(html, 'astro-gram-step-optional')).toEqual([`(${fr.optional.toLocaleLowerCase('fr')})`]);
+    expect(texts(html, 'astro-gram-step-passive')).toEqual([`(${fr.passive})`]);
+    expect(isSubsequence(words(officialSteps(recipe, 'fr')), words(spaced(html)))).toMatchObject({ ok: true });
+  });
+
+  it('keeps ids unique on a page with several recipes, and every link resolves', async () => {
+    const kitchen = await compile('kitchen-sink.gram');
+    const page = [
+      await render(GramIngredients, { recipe: kitchen }),
+      await render(GramSteps, { recipe: kitchen }),
+      await render(GramSteps, { recipe: kitchen, idPrefix: 'second' }),
+      await render(GramSteps, { recipe: await compile('modular.gram') }),
+    ].join('\n');
+    const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    const targets = [...page.matchAll(/\shref="#([^"]+)"/g)].map((m) => m[1]);
+
+    expect(ids.length).toBeGreaterThan(10);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.filter((t) => !ids.includes(t))).toEqual([]);
+  });
+
+  it('nests only valid markup', async () => {
+    for (const file of ['kitchen-sink.gram', 'modular.gram']) {
+      const html = await render(GramSteps, { recipe: await compile(file) });
+
+      expect(nestingErrors(html), file).toEqual([]);
+    }
+  });
+
+  it('renders a token it does not know as plain text', async () => {
+    const recipe = structuredClone(await compile('modular.gram'));
+    const step = recipe.sections[1]?.steps[1];
+    if (step?.type === 'step') step.content = ['Serve ', { type: 'mystery', value: 'hot' } as never, '.'];
+    const html = await render(GramSteps, { recipe });
+
+    expect(texts(html, 'astro-gram-step').at(-1)).toBe('Toss Serve hot.');
+  });
+});

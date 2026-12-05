@@ -4,9 +4,15 @@
  * the fields. Shapes it does not know fall back to plain text; it never throws.
  */
 import { getDictionary } from '@gram-lang/i18n';
-import { aggregateSectionIngredients, type AggregatedIngredient, type Usage } from '@gram-lang/kitchen';
+import {
+  aggregateSectionIngredients,
+  intermediateLabel,
+  type AggregatedIngredient,
+  type StepToken,
+  type Usage,
+} from '@gram-lang/kitchen';
 import type { ComposedSection } from '@gram-lang/modules';
-import { formatUsageQuantity } from '@gram-lang/renderer';
+import { formatTemperature, formatTimerDuration, formatUsageQuantity, getQty, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
 import { recipeMetadata } from './meta.ts';
 
@@ -130,3 +136,232 @@ function safely<T>(compute: () => T, fallback: T): T {
     return fallback;
   }
 }
+
+/** One piece of a step, in reading order; `space` says whether a space follows it. */
+export type StepPartView = (
+  | { kind: 'text'; text: string }
+  | { kind: 'ingredient'; name: string; quantity: string; preparation?: string; optional: boolean }
+  | { kind: 'cookware'; name: string; quantity?: string }
+  | { kind: 'alternative'; options: StepPartView[] }
+  /** `target`: the index of the section whose output it is, when that section is in the recipe. */
+  | { kind: 'reference'; name: string; quantity: string; target?: number }
+  /** `duration`: an HTML duration (`PT10M`), only for a single timer. */
+  | { kind: 'timer'; text: string; passive: boolean; duration?: string }
+  | { kind: 'temperature'; text: string; note?: string }
+  | { kind: 'checkpoint'; state: string; note?: string }
+  /** An inline comment, shown as the note numbered `index`. */
+  | { kind: 'note'; index: number }
+) & { space: boolean };
+
+export interface StepView {
+  /** The number the renderer gives the step: it restarts in each section and skips comments. */
+  number: number;
+  action?: string;
+  parts: StepPartView[];
+  /** The names of the intermediate preparations the step declares (`->&dough`). */
+  results: string[];
+}
+
+export type StepBlockView = { kind: 'steps'; start: number; steps: StepView[] } | { kind: 'comment'; text: string };
+
+export interface StepSectionView {
+  title?: string;
+  /** The module a composed section comes from (`moduleLabel`). */
+  origin?: string;
+  /** The intermediate preparation the section makes (`## Dough ->&dough`). */
+  output?: string;
+  /** Runs of numbered steps, split by the standalone comments between them. */
+  blocks: StepBlockView[];
+}
+
+export interface StepsView {
+  sections: StepSectionView[];
+  /** The inline comments of every step, in order: the renderer numbers them across the recipe. */
+  notes: string[];
+}
+
+/** The steps of a recipe, token by token, with the text the renderer shows or hides in tooltips. */
+export function stepSections(recipe: GramRecipeData, options: { lang: string }): StepsView {
+  const notes: string[] = [];
+  const sections = list(recipe.sections);
+  const outputs = sections.map((section) => section.intermediate_preparation);
+  const view = sections.map((section): StepSectionView => {
+    const blocks: StepBlockView[] = [];
+    let number = 0;
+    for (const raw of list(section.steps) as unknown[]) {
+      const block = asItem(raw);
+      if (block.type === 'comment') {
+        blocks.push({ kind: 'comment', text: text(block.value).trim() });
+      } else if (block.type === 'step') {
+        number += 1;
+        let run = blocks.at(-1);
+        if (run?.kind !== 'steps') blocks.push((run = { kind: 'steps', start: number, steps: [] }));
+        run.steps.push(stepView(recipe, block, number, { lang: options.lang, notes, outputs }));
+      }
+    }
+    const result: StepSectionView = { blocks };
+    if (section.title) result.title = section.title;
+    const origin = moduleLabel(section.module);
+    if (origin) result.origin = origin;
+    if (section.intermediate_preparation) {
+      const id = section.intermediate_preparation;
+      result.output = safely(() => intermediateLabel(recipe.registry?.ingredients ?? {}, id), id);
+    }
+    return result;
+  });
+  return { sections: view, notes };
+}
+
+interface StepContext {
+  lang: string;
+  notes: string[];
+  outputs: (string | undefined)[];
+}
+
+function stepView(recipe: GramRecipeData, step: Item, number: number, context: StepContext): StepView {
+  const content = (Array.isArray(step.content) ? step.content : []).filter((token) => token !== null && token !== undefined);
+  const results = content.filter((token) => asItem(token).type === 'declaration').map((token) => declarationName(recipe, asItem(token)));
+  // The renderer shows declarations after the text, and trims the text before an inline comment.
+  const tokens = trimBeforeComments(content.filter((token) => asItem(token).type !== 'declaration'));
+  const parts = tokens.map((token, i) => ({
+    ...partView(recipe, token, context),
+    space: hasSpaceAfter(token, tokens[i + 1]),
+  }));
+  const view: StepView = { number, parts, results };
+  if (typeof step.action === 'string' && step.action) view.action = step.action;
+  return view;
+}
+
+function partView(recipe: GramRecipeData, token: unknown, context: StepContext): PartOf<StepPartView['kind']> {
+  if (typeof token === 'string') return { kind: 'text', text: token };
+  const item = asItem(token);
+  const { lang } = context;
+  switch (kindOf(recipe, item)) {
+    case 'ingredient': {
+      const view: PartOf<'ingredient'> = {
+        kind: 'ingredient',
+        name: text(item.alias) || ingredientName(recipe, item),
+        quantity: safely(() => formatUsageQuantity(item, { lang }), ''),
+        optional: Array.isArray(item.modifiers) && item.modifiers.includes('optional'),
+      };
+      if (typeof item.preparation === 'string' && item.preparation) view.preparation = item.preparation;
+      return view;
+    }
+    case 'cookware': {
+      const id = text(item.id);
+      const view: PartOf<'cookware'> = {
+        kind: 'cookware',
+        name: text(item.alias) || recipe.registry?.cookware?.[id]?.name || id,
+      };
+      // The renderer shows a count other than one only in a tooltip (`×2`).
+      const qty = safely(() => getQty(item, { lang }), undefined);
+      if (qty && qty.value !== null && String(qty.value) !== '1') view.quantity = `×${qty.text ?? qty.value}`;
+      return view;
+    }
+    case 'alternative':
+      return Array.isArray(item.options)
+        ? { kind: 'alternative', options: item.options.map((option) => ({ ...partView(recipe, option, context), space: false })) }
+        : { kind: 'text', text: '' };
+    case 'reference': {
+      const id = text(item.id);
+      const view: PartOf<'reference'> = {
+        kind: 'reference',
+        name: recipe.registry?.ingredients?.[id]?.name ?? (text(item.name) || id),
+        quantity: safely(() => formatUsageQuantity(item, { lang }), ''),
+      };
+      const target = id ? context.outputs.indexOf(id) : -1;
+      if (target >= 0) view.target = target;
+      return view;
+    }
+    case 'timer': {
+      const view: PartOf<'timer'> = {
+        kind: 'timer',
+        text: safely(() => formatTimerDuration(item, lang), text(item.raw)),
+        passive: item.isPassive === true,
+      };
+      const quantity = asItem(item.quantity);
+      if (quantity.type === 'single' && typeof item.minutes === 'number') {
+        const duration = htmlDuration(item.minutes);
+        if (duration) view.duration = duration;
+      }
+      return view;
+    }
+    case 'temperature':
+      return withNote({ kind: 'temperature', text: safely(() => formatTemperature(item, lang), text(item.text)) }, item.note);
+    case 'checkpoint':
+      return withNote({ kind: 'checkpoint', state: text(item.state) }, item.note);
+    case 'comment':
+      context.notes.push(text(item.value).trim());
+      return { kind: 'note', index: context.notes.length };
+    default:
+      return { kind: 'text', text: text(item.value) };
+  }
+}
+
+/** The token kinds the renderer knows; ingredients and cookware carry no `type` and are told apart by the registry. */
+function kindOf(recipe: GramRecipeData, item: Item): string {
+  const type = text(item.type);
+  if (type === 'group') return 'alternative';
+  if (type === 'text') return 'text';
+  if (type) return type;
+  if (typeof item.id !== 'string') return 'unknown';
+  return recipe.registry?.cookware?.[item.id] ? 'cookware' : 'ingredient';
+}
+
+function declarationName(recipe: GramRecipeData, item: Item): string {
+  const id = text(item.id);
+  return (id && recipe.registry?.ingredients?.[id]?.name) || text(item.name) || id;
+}
+
+/**
+ * The space Gram puts after a token, by `joinStepTokens`' own rule: called on
+ * the pair alone, it returns that space or nothing. Elements are spaceable,
+ * text and inline comments are not, as in the renderer's HTML view.
+ */
+function hasSpaceAfter(token: unknown, next: unknown): boolean {
+  if (next === undefined) return false;
+  const spaceable = (t: unknown) => t === token && typeof t !== 'string' && asItem(t).type !== 'comment';
+  return safely(() => joinStepTokens([token, next] as StepToken[], () => '', spaceable) !== '', false);
+}
+
+/** The renderer's (unexported) `trimBeforeComments`: no space is left before an inline comment's marker. */
+function trimBeforeComments(tokens: unknown[]): unknown[] {
+  const out = [...tokens];
+  out.forEach((token, i) => {
+    if (asItem(token).type !== 'comment') return;
+    for (let j = i - 1; j >= 0; j--) {
+      const previous = out[j];
+      if (typeof previous !== 'string') break;
+      const trimmed = previous.replace(/\s+$/u, '');
+      out[j] = trimmed;
+      if (trimmed !== '') break;
+    }
+  });
+  return out;
+}
+
+/** A valid HTML duration string (`PT1H30M`) for a number of minutes, in whole seconds. */
+function htmlDuration(minutes: number): string | undefined {
+  if (!Number.isFinite(minutes) || minutes < 0) return undefined;
+  const seconds = Math.round(minutes * 60);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const time = `${h ? `${h}H` : ''}${m ? `${m}M` : ''}${s || seconds === 0 ? `${s}S` : ''}`;
+  return `PT${time}`;
+}
+
+function withNote<T extends { kind: 'temperature' | 'checkpoint' }>(view: T, note: unknown): T & { note?: string } {
+  return typeof note === 'string' && note ? { ...view, note } : view;
+}
+
+function asItem(value: unknown): Item {
+  return typeof value === 'object' && value !== null ? (value as Item) : {};
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+type PartOf<K extends StepPartView['kind']> = DistributiveOmit<Extract<StepPartView, { kind: K }>, 'space'>;
