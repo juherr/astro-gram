@@ -7,22 +7,31 @@ import { pathToFileURL } from 'node:url';
 import type { LoaderContext } from 'astro/loaders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'astro/zod';
+import { toHTML } from '@gram-lang/renderer';
 import { gramLoader, gramSchema, type GramLoaderOptions } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
 import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
+
+/** Counts the renderings of the official HTML view, the expensive step a cache hit skips. */
+vi.mock('@gram-lang/renderer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@gram-lang/renderer')>();
+  return { ...original, toHTML: vi.fn(original.toHTML) };
+});
+const renders = () => vi.mocked(toHTML).mock.calls.length;
 
 interface StoredEntry {
   id: string;
   data: GramRecipeData;
   filePath?: string;
   digest?: string | number;
-  rendered?: { html: string };
+  rendered?: { html: string; metadata?: Record<string, unknown> };
 }
 
 function createContext(root: string) {
   const entries = new Map<string, StoredEntry>();
   const logs: { level: string; message: string }[] = [];
   let writes = 0;
+  /** The inputs of the loader's own digest (one per compiled recipe), not of the stored one. */
   const digestInputs: unknown[] = [];
   const log = (level: string) => (message: string) => logs.push({ level, message });
   const context = {
@@ -30,13 +39,17 @@ function createContext(root: string) {
     config: { root: pathToFileURL(root) },
     logger: { info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') },
     generateDigest: (data: unknown) => {
-      digestInputs.push(data);
+      if (typeof data === 'object' && data !== null && 'version' in data) digestInputs.push(data);
       return createHash('sha1').update(typeof data === 'string' ? data : JSON.stringify(data)).digest('hex');
     },
     parseData: async ({ data }: { data: unknown }) => data,
     store: {
       get: (id: string) => entries.get(id),
+      // Like Astro's store (astro/dist/content/mutable-data-store.js, `scopedStore().set`),
+      // an entry whose digest and filePath are unchanged is not written.
       set: (entry: StoredEntry) => {
+        const existing = entries.get(entry.id);
+        if (entry.digest && existing?.digest === entry.digest && existing.filePath === entry.filePath) return false;
         writes += 1;
         entries.set(entry.id, entry);
         return true;
@@ -131,6 +144,55 @@ describe('gramLoader', () => {
 
     expect(afterFirstLoad).toBe(4);
     expect(writes()).toBe(4);
+  });
+
+  it('does not re-render recipes whose sources did not change', async () => {
+    const { context } = createContext(exampleRoot);
+    const loader = gramLoader({ base: './src/content/recipes' });
+
+    await loader.load(context);
+    const afterFirstLoad = renders();
+    await loader.load(context);
+
+    expect(renders()).toBe(afterFirstLoad);
+  });
+
+  it('re-applies a changed collection schema to recipes whose sources did not change', async () => {
+    // Astro keeps the store when the schema changes outside `content.config.ts`'s text:
+    // an imported schema, or an astro-gram upgrade changing `gramSchema`.
+    const { context, entries, writes } = createContext(exampleRoot);
+    const loader = gramLoader({ base: './src/content/recipes' });
+    await loader.load(context);
+    const html = entries.get('crepes')?.rendered?.html;
+    const rendersBefore = renders();
+
+    (context as { parseData: unknown }).parseData = async ({ data }: { data: object }) => ({ ...data, schema: 2 });
+    await loader.load(context);
+
+    expect(entries.get('crepes')?.data).toMatchObject({ title: 'Crêpes du dimanche', schema: 2 });
+    expect(entries.get('crepes')?.rendered?.html).toBe(html);
+    expect(writes()).toBe(8);
+    expect(renders()).toBe(rendersBefore);
+  });
+
+  it('re-renders a recipe whose source changed', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'astro-gram-rerender-'));
+    try {
+      await cp(join(fixturesDir, 'slug'), root, { recursive: true });
+      const { context, entries } = createContext(root);
+      const loader = gramLoader({ base: '.' });
+      await loader.load(context);
+      const rendersBefore = renders();
+
+      const file = join(root, 'pain.gram');
+      await writeFile(file, (await readFile(file, 'utf8')).replace(/\n*$/, '\n\nA new last step.\n'));
+      await loader.load(context);
+
+      expect(renders() - rendersBefore).toBe(1);
+      expect(entries.get('mon-pain')?.rendered?.html).toContain('A new last step.');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('removes entries whose file is gone', async () => {
