@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import GramRecipe from '../../src/components/GramRecipe.astro';
 import { compileGramFile } from '../../src/compile.ts';
-import { recipesDir } from '../helpers.ts';
+import { fixturesDir, recipesDir } from '../helpers.ts';
 import { render } from './render.ts';
 
 describe('GramRecipe', () => {
@@ -13,5 +13,17 @@ describe('GramRecipe', () => {
 
     expect(html).toContain('<article class="gram-recipe">');
     expect(html).toContain('Temps total');
+  });
+
+  it('leaves astro-gram frontmatter conventions out of the byline, without changing the recipe', async () => {
+    const root = join(fixturesDir, 'conventions');
+    const { recipe } = await compileGramFile(join(root, 'gratin.gram'), { root });
+    const meta = structuredClone(recipe.meta);
+
+    const html = await render(GramRecipe, { recipe });
+
+    const labels = [...html.matchAll(/<span class="label">([^<]*):<\/span>/g)].map((m) => m[1]);
+    expect(labels).toEqual(['difficulty']);
+    expect(recipe.meta).toEqual(meta);
   });
 });

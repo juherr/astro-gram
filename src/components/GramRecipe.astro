@@ -6,6 +6,7 @@
 import '../styles.css';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import type { GramRecipeData } from '../compile.ts';
+import { rendererInput } from '../render-input.ts';
 
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
@@ -19,7 +20,7 @@ export interface Props {
 const { recipe, lang, options } = Astro.props;
 const meta = (recipe.meta ?? {}) as Record<string, unknown>;
 const recipeLang = typeof meta.language === 'string' ? meta.language : undefined;
-const html = toHTML(recipe, { ...options, lang: lang ?? recipeLang ?? 'en' });
+const html = toHTML(rendererInput(recipe), { ...options, lang: lang ?? recipeLang ?? 'en' });
 ---
 
 <Fragment set:html={html} />

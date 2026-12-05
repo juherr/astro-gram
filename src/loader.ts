@@ -12,6 +12,7 @@ import { errorDiagnostic, formatDiagnostic, GramLoadError, type GramDiagnostic }
 import { recipeImage } from './image.ts';
 import { recipeMetadata } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
+import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 
 export type { GramRecipeData } from './compile.ts';
 export type { GramDiagnostic } from './diagnostics.ts';
@@ -295,6 +296,8 @@ async function syncFile(
     renderer_version: rendererPackage.version,
     lang,
     renderer: JSON.stringify(options.renderer ?? {}),
+    // The rendered HTML leaves these out: changing the list must re-render unchanged recipes.
+    hidden_keys: CONVENTION_KEYS.join(','),
     // Resolved paths and sources: a `.gram/config.yaml` alias that matters changes them.
     dependencies: JSON.stringify(dependencies),
     // A bare file name becomes `./name` once the file exists.
@@ -312,7 +315,7 @@ async function syncFile(
     data,
     filePath,
     digest,
-    rendered: { html: toHTML(recipe, { ...options.renderer, lang }), metadata: {} },
+    rendered: { html: toHTML(rendererInput(recipe), { ...options.renderer, lang }), metadata: {} },
   });
   return result;
 }
