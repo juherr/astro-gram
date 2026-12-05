@@ -29,6 +29,16 @@ export function locate(source: string, offset: number): { line: number; column: 
   return { line: lines.length, column: (lines.at(-1)?.length ?? 0) + 1 };
 }
 
+/** The 1-based line of a key in the leading frontmatter block, if found. */
+export function frontmatterLine(source: string | undefined, key: string): number | undefined {
+  const lines = source?.split('\n') ?? [];
+  if (lines[0]?.trim() !== '---') return undefined;
+  for (let i = 1; i < lines.length && lines[i]?.trim() !== '---'; i += 1) {
+    if (new RegExp(`^${key}\\s*:`).test(lines[i] ?? '')) return i + 1;
+  }
+  return undefined;
+}
+
 /** Formats a diagnostic as `file:line:column severity CODE: message`. */
 export function formatDiagnostic(diagnostic: GramDiagnostic, baseLabel = ''): string {
   const position = diagnostic.line === undefined ? '' : `:${diagnostic.line}:${diagnostic.column ?? 1}`;

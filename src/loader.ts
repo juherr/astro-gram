@@ -8,7 +8,7 @@ import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
-import { errorDiagnostic, formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
+import { errorDiagnostic, formatDiagnostic, frontmatterLine, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
 import { SLUG_KEY } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
@@ -275,6 +275,17 @@ async function syncFile(
     GRAM_CONFIG_FILE,
   ]);
 
+  const slugIssue = invalidSlug(recipe.meta?.[SLUG_KEY]);
+  if (slugIssue) {
+    const line = frontmatterLine(source, SLUG_KEY);
+    diagnostics.push(
+      errorDiagnostic(
+        'ASTRO_GRAM_INVALID_SLUG',
+        `The \`slug\` frontmatter key ${slugIssue}; it takes one entry id, with \`/\` between non-empty segments.`,
+        line === undefined ? { file } : { file, line, column: 1 },
+      ),
+    );
+  }
   const id = recipeId(recipe, file);
   const owner = hasError(diagnostics) ? undefined : owners.get(id);
   const duplicate = owner !== undefined && owner !== file;
@@ -358,6 +369,24 @@ function recipeId(recipe: GramRecipeData, file: string): string {
   // Raw, not `recipeMetadata()`'s trimmed text: the id must stay Astro's.
   const slug = recipe.meta?.[SLUG_KEY];
   return slug ? String(slug) : file.replace(/\.gram$/, '');
+}
+
+/**
+ * Why a `slug` frontmatter value cannot be an entry id, if it cannot: Astro
+ * builds page paths from ids, so a slug must not climb out of its collection
+ * (`..`), start at the root, or hold a backslash or a control character.
+ */
+function invalidSlug(slug: unknown): string | undefined {
+  if (slug === undefined) return undefined;
+  if (typeof slug !== 'string') return 'is a list';
+  if (slug.trim() === '') return 'is empty';
+  if (/[\u0000-\u001f\u007f]/.test(slug)) return 'holds a control character';
+  if (slug.includes('\\')) return 'holds a backslash';
+  // A leading, trailing or doubled `/` makes an empty segment.
+  if (slug.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return 'holds an empty, `.` or `..` segment';
+  }
+  return undefined;
 }
 
 function countFiles(errors: readonly GramDiagnostic[]): string {

@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
-import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
+import { errorDiagnostic, frontmatterLine, type GramDiagnostic } from './diagnostics.ts';
 import { IMAGE_KEY, recipeMetadata } from './meta.ts';
 
 export interface RecipeImage {
@@ -95,14 +95,4 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** The 1-based line of a key in the leading frontmatter block, if found. */
-function frontmatterLine(source: string | undefined, key: string): number | undefined {
-  const lines = source?.split('\n') ?? [];
-  if (lines[0]?.trim() !== '---') return undefined;
-  for (let i = 1; i < lines.length && lines[i]?.trim() !== '---'; i += 1) {
-    if (new RegExp(`^${key}\\s*:`).test(lines[i] ?? '')) return i + 1;
-  }
-  return undefined;
 }

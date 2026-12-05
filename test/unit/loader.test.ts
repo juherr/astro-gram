@@ -763,3 +763,67 @@ describe('gramLoader path confinement', () => {
     });
   });
 });
+
+describe('gramLoader slug validation', () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-slug-'));
+    await mkdir(join(root, 'recipes'));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function loadWithSlug(slug: string, dev = false) {
+    await writeFile(join(root, 'recipes/crepes.gram'), `---\ntitle: Crêpes\nslug: ${slug}\n---\nMix @flour{250 g}.\n`);
+    const loaded = createContext(root);
+    if (dev) (loaded.context as { watcher?: unknown }).watcher = new FakeWatcher();
+    return { ...loaded, loading: gramLoader({ base: './recipes' }).load(loaded.context) };
+  }
+
+  it.each([
+    ['a sub-path', 'desserts/crepes', 'desserts/crepes'],
+    ['unicode', 'crêpes-sucrées', 'crêpes-sucrées'],
+    ['a number, which Gram keeps as text', '2024', '2024'],
+    ['dots inside a segment', 'crepes.v2/..final', 'crepes.v2/..final'],
+  ])('accepts %s', async (_, slug, id) => {
+    const { entries, loading } = await loadWithSlug(slug);
+
+    await loading;
+
+    expect([...entries.keys()]).toEqual([id]);
+  });
+
+  it.each([
+    ['a list', '[crepes, galettes]'],
+    ['an empty string', "''"],
+    ['a blank string', "'   '"],
+    ['an empty segment', 'desserts//crepes'],
+    ['a `.` segment', 'desserts/./crepes'],
+    ['a `..` segment', '../crepes'],
+    ['a trailing `..` segment', 'desserts/..'],
+    ['a leading slash', '/crepes'],
+    ['a trailing slash', 'crepes/'],
+    ['a backslash', 'desserts\\crepes'],
+    ['a control character', "'crepes\u0007'"],
+  ])('fails the build on %s, located at the `slug` key', async (_, slug) => {
+    const { entries, loading } = await loadWithSlug(slug);
+
+    await expect(loading).rejects.toThrow(/recipes\/crepes\.gram:3:1 error ASTRO_GRAM_INVALID_SLUG: /);
+    expect(entries.size).toBe(0);
+  });
+
+  it('logs an invalid slug in dev and skips the recipe', async () => {
+    const { entries, loading, logs } = await loadWithSlug('../crepes', true);
+
+    await loading;
+
+    expect(entries.size).toBe(0);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:3:1 error ASTRO_GRAM_INVALID_SLUG: /),
+    });
+  });
+});
