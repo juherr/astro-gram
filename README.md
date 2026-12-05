@@ -99,7 +99,11 @@ const { Content } = await render(recipe);
 Entry ids are the file paths relative to `base`, without the extension (`desserts/brookie`).
 They do not change when a recipe's title changes. As with Astro's glob loader, a `slug`
 frontmatter key overrides the id (`slug: brookie-maison`); Gram's own `recipe.slug`, derived from
-the title, is not used. Two recipes resolving to the same id fail `astro build` with an
+the title, is not used. A slug is one entry id: unicode and sub-paths (`desserts/brookie`) are
+fine, but a list, an empty value, an empty, `.` or `..` segment (so a leading, trailing or doubled
+`/`), a backslash or a control character fails `astro build` with an `ASTRO_GRAM_INVALID_SLUG`
+error at the line of the key; `astro dev` logs it and skips the recipe. Two recipes resolving to
+the same id fail `astro build` with an
 `ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
 path order, and loads the other one once the conflict is gone.
 
@@ -107,7 +111,7 @@ path order, and loads the other one once the conflict is gone.
 
 A recipe names its photo with an `image` frontmatter key (an astro-gram convention; Gram keeps it
 as an unknown key), following Astro's convention for content collections: a path relative to the
-`.gram` file, or a remote URL.
+`.gram` file, or a remote http(s) URL.
 
 ```gram
 ---
@@ -161,8 +165,13 @@ A path starting with `.` that points at no file fails `astro build` with an
 `ASTRO_GRAM_IMAGE_NOT_FOUND` error at the line of the key; `astro dev` logs it, skips the recipe
 and loads it once the file appears. A bare file name (`image: crepes.jpg`) that exists next to the
 recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
-Astro as a Vite alias. Without `gramSchema`, `data.image` stays the string as written, and
-`GramJsonLd` refuses a value that is not an absolute URL rather than publishing a relative path.
+Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`), and a path with one leading
+`/` as a public file. Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
+(`//cdn.example.com/…`, or one starting with a backslash) and control characters fail
+`astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
+logs it and skips the recipe. Without `gramSchema`, `data.image` stays the string as written, and
+`GramJsonLd` refuses a value that is not an absolute http(s) URL rather than publishing a relative
+path or another scheme.
 
 ### Components
 
@@ -562,6 +571,26 @@ Decisions:
   `docs/research.md` §3).
 - **Sources shipped as TypeScript and `.astro`**, like Starlight: Astro and Vite compile them, so
   there is no build step. The loader therefore only runs inside Astro (or Vite).
+
+## Trust boundary
+
+Recipe files, the modules they `@use` and `<base>/.gram/config.yaml` are trusted author input,
+like the rest of the site's sources. astro-gram confines what it reads and refuses values that
+would leave the collection, but it does not sanitize what an author writes.
+
+- **Confined:** every file is read through its real path (`realpath`) and refused unless it lies
+  inside `base`, so a symbolic link pointing outside fails `astro build` with an
+  `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the recipe). `@use`
+  specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
+  `base`. Diagnostics name files relative to `base`, never by their absolute path.
+- **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs
+  (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, see [Images](#images)), and slugs that are not one safe
+  entry id (`ASTRO_GRAM_INVALID_SLUG`, see [Loader options](#loader-options)). `GramJsonLd`
+  publishes only http(s) URLs as images.
+- **Not done:** `GramRecipe` inserts the HTML of `@gram-lang/renderer` with `set:html`; it is
+  escaped by Gram, not sanitized again by astro-gram. A relative `image` may point outside `base`
+  (`../photos/crepes.jpg`), on purpose: images are the site's assets. Symbolic links that stay
+  inside `base` are followed.
 
 ## Limitations
 
