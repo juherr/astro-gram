@@ -55,7 +55,21 @@ type Item = Record<string, unknown>;
 
 /** The UI language: the prop, then the recipe's `language` (as `recipeMetadata()` reads it), then English. */
 export function resolveLang(recipe: GramRecipeData, lang?: string): string {
-  return lang ?? recipeMetadata(recipe).language ?? 'en';
+  return (lang === '' ? undefined : lang) ?? recipeMetadata(recipe).language ?? 'en';
+}
+
+/**
+ * `text` lowercased by the rules of `lang`, or by the default rules when the
+ * runtime rejects the tag (`fr_FR`, an empty string): the language is the
+ * author's frontmatter or the site's prop, never validated.
+ */
+export function localeLowerCase(text: string, lang: string): string {
+  try {
+    return text.toLocaleLowerCase(lang);
+  } catch (error) {
+    if (error instanceof RangeError) return text.toLowerCase();
+    throw error;
+  }
 }
 
 /** The UI strings of `@gram-lang/renderer`, in `lang`. */

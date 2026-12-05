@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { formatDuration } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
-import { domId, ingredientGroups, metricsView, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
+import { domId, ingredientGroups, localeLowerCase, metricsView, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
 
 const root = join(fixturesDir, 'components');
@@ -19,6 +19,23 @@ describe('resolveLang', () => {
     expect(resolveLang(recipe('fr'))).toBe('fr');
     expect(resolveLang(recipe(['fr', 'en']))).toBe('fr');
     expect(resolveLang(recipe())).toBe('en');
+  });
+
+  it('treats an empty prop as absent', () => {
+    expect(resolveLang(recipe('fr'), '')).toBe('fr');
+    expect(resolveLang(recipe(), '')).toBe('en');
+  });
+});
+
+describe('localeLowerCase', () => {
+  it('lowercases with the locale rules', () => {
+    expect(localeLowerCase('ITALIC', 'tr')).toBe('ıtalıc');
+    expect(localeLowerCase('Optionnel', 'fr')).toBe('optionnel');
+  });
+
+  it('falls back to the default rules on a tag the runtime rejects', () => {
+    expect(localeLowerCase('Optional', 'fr_FR')).toBe('optional');
+    expect(localeLowerCase('Optional', '')).toBe('optional');
   });
 });
 

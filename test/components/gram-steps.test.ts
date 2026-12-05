@@ -226,6 +226,14 @@ describe('GramSteps', () => {
     expect(targets.filter((t) => !ids.includes(t))).toEqual([]);
   });
 
+  it('renders with an invalid language tag, from the recipe or the prop', async () => {
+    const recipe = structuredClone(await compile('kitchen-sink.gram'));
+    recipe.meta = { ...recipe.meta, language: 'fr_FR' } as GramRecipeData['meta'];
+
+    expect(texts(await render(GramSteps, { recipe }), 'astro-gram-step-optional')).toHaveLength(1);
+    expect(texts(await render(GramSteps, { recipe, lang: '' }), 'astro-gram-step-optional')).toHaveLength(1);
+  });
+
   it('nests only valid markup', async () => {
     for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
       const html = await render(GramSteps, { recipe: await compile(file) });

@@ -10,7 +10,7 @@
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
-import { domId, ingredientGroups, rendererStrings, resolveLang } from '../view.ts';
+import { domId, ingredientGroups, localeLowerCase, rendererStrings, resolveLang } from '../view.ts';
 
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
@@ -33,7 +33,7 @@ const lang = resolveLang(recipe, Astro.props.lang);
 const strings = rendererStrings(lang);
 const prefix = Astro.props.idPrefix ?? `astro-gram-${recipe.slug ?? 'recipe'}`;
 const groups = ingredientGroups(recipe, { group, lang });
-const optional = `(${strings.optional.toLocaleLowerCase(lang)})`;
+const optional = `(${localeLowerCase(strings.optional, lang)})`;
 const Heading = `h${headingLevel}` as HTMLTag;
 const GroupHeading = `h${Math.min(headingLevel + 1, 6)}` as HTMLTag;
 const titleId = domId(prefix, 'ingredients');
