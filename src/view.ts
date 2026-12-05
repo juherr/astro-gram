@@ -15,6 +15,7 @@ import type { ComposedSection } from '@gram-lang/modules';
 import {
   formatDecimalToFraction,
   formatDuration,
+  formatRelative,
   formatTemperature,
   formatTimerDuration,
   formatUsageQuantity,
@@ -204,13 +205,18 @@ export function metricsView(recipe: GramRecipeData, options: MetricsOptions): Me
 /** One piece of a step, in reading order; `space` says whether a space follows it. */
 export type StepPartView = (
   | { kind: 'text'; text: string }
-  | { kind: 'ingredient'; name: string; quantity: string; preparation?: string; optional: boolean }
+  /** `parent`: what a composite ingredient is taken from (`@zest{}<@lemon{2}`), amount first: `2 lemon`. */
+  | { kind: 'ingredient'; name: string; quantity: string; preparation?: string; optional: boolean; parent?: string }
   | { kind: 'cookware'; name: string; quantity?: string }
   | { kind: 'alternative'; options: StepPartView[] }
   /** `target`: the index of the section whose output it is, when that section is in the recipe. */
   | { kind: 'reference'; name: string; quantity: string; target?: number }
-  /** `duration`: an HTML duration (`PT10M`), only for a single timer. */
-  | { kind: 'timer'; text: string; passive: boolean; duration?: string }
+  /**
+   * `duration`: an HTML duration (`PT10M`), only for a single timer. `name`:
+   * the timer's own name (`~eggs{3min}`). `ratio`: the ratio it was computed
+   * from (`15 min / 500 g of roast`).
+   */
+  | { kind: 'timer'; text: string; passive: boolean; duration?: string; name?: string; ratio?: string }
   | { kind: 'temperature'; text: string; note?: string }
   | { kind: 'checkpoint'; state: string; note?: string }
   /** An inline comment, shown as the note numbered `index`. */
@@ -309,6 +315,8 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
         optional: Array.isArray(item.modifiers) && item.modifiers.includes('optional'),
       };
       if (typeof item.preparation === 'string' && item.preparation) view.preparation = item.preparation;
+      const parent = compositeParent(recipe, item.composite, lang);
+      if (parent) view.parent = parent;
       return view;
     }
     case 'cookware': {
@@ -348,6 +356,10 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
         const duration = htmlDuration(item.minutes);
         if (duration) view.duration = duration;
       }
+      if (text(item.name)) view.name = text(item.name);
+      // The renderer's `relativeRow`: a ratio is shown once it resolved to a duration.
+      const ratio = item.ratio && item.minutes !== undefined ? safely(() => formatRelative(item.ratio, lang), undefined) : undefined;
+      if (ratio) view.ratio = ratio;
       return view;
     }
     case 'temperature':
@@ -370,6 +382,15 @@ function kindOf(recipe: GramRecipeData, item: Item): string {
   if (type) return type;
   if (typeof item.id !== 'string') return 'unknown';
   return recipe.registry?.cookware?.[item.id] ? 'cookware' : 'ingredient';
+}
+
+/** The renderer's "Taken from" value of a composite: the parent's amount (as a step reads it) and name. */
+function compositeParent(recipe: GramRecipeData, composite: unknown, lang: string): string | undefined {
+  const { parent, quantity, unit, parts } = asItem(composite);
+  if (typeof parent !== 'string' || !parent) return undefined;
+  const name = recipe.registry?.ingredients?.[parent]?.name || parent;
+  const amount = safely(() => formatUsageQuantity({ qty: quantity, unit, parts }, { lang, buying: false }), '');
+  return amount ? `${amount} ${name}` : name;
 }
 
 function declarationName(recipe: GramRecipeData, item: Item): string {

@@ -11,8 +11,8 @@ export interface Props {
   part: StepPartView;
   /** HTML id prefix of the recipe. */
   prefix: string;
-  /** Localized `(optional)`, `(passive)` and `or`. */
-  labels: { optional: string; passive: string; or: string };
+  /** Localized `(optional)`, `(passive)`, `or`, and the `Ratio: ` and `Taken from: ` prefixes. */
+  labels: { optional: string; passive: string; or: string; ratio: string; takenFrom: string };
   /** The ids of the section headings a reference can link to, by section index. */
   sectionIds: (string | undefined)[];
 }
@@ -43,6 +43,12 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
         <Fragment>
           {' '}
           <span class="astro-gram-step-optional">{labels.optional}</span>
+        </Fragment>
+      )}
+      {part.parent && (
+        <Fragment>
+          {' '}
+          <span class="astro-gram-step-parent">({labels.takenFrom}{part.parent})</span>
         </Fragment>
       )}
     </span>
@@ -102,6 +108,18 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
         <time class="astro-gram-step-timer" datetime={part.duration}>{part.text}</time>
       ) : (
         <span class="astro-gram-step-timer">{part.text}</span>
+      )}
+      {part.name && (
+        <Fragment>
+          {' '}
+          <span class="astro-gram-step-timer-name">({part.name})</span>
+        </Fragment>
+      )}
+      {part.ratio && (
+        <Fragment>
+          {' '}
+          <span class="astro-gram-step-timer-ratio">({labels.ratio}{part.ratio})</span>
+        </Fragment>
       )}
       {part.passive && (
         <Fragment>

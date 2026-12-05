@@ -41,6 +41,18 @@ describe('components fixture', () => {
     });
   });
 
+  it('details.gram yields a named timer, a timer ratio and a composite ingredient', async () => {
+    const { recipe, diagnostics } = await compileGramFile(join(root, 'details.gram'), { root });
+    const all = tokens(recipe.sections);
+
+    expect(diagnostics).toEqual([]);
+    expect(all).toContainEqual(expect.objectContaining({ type: 'timer', name: 'eggs', minutes: 3 }));
+    expect(all).toContainEqual(
+      expect.objectContaining({ type: 'timer', minutes: 30, ratio: expect.objectContaining({ target: 'roast' }) }),
+    );
+    expect(all).toContainEqual(expect.objectContaining({ id: 'zest', composite: { parent: 'lemon', quantity: 2 } }));
+  });
+
   it('modular.gram composes a module section with its origin', async () => {
     const { recipe, diagnostics } = await compileGramFile(join(root, 'modular.gram'), { root });
 

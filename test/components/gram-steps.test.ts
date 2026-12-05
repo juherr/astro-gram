@@ -142,8 +142,22 @@ describe('GramSteps', () => {
     expect(html).toContain('<span class="astro-gram-step-timer">25–30\u00a0min</span>');
   });
 
+  it('shows a timer name and ratio and a composite parent, which the renderer leaves out or hides', async () => {
+    const recipe = await compile('details.gram');
+    const fr = getDictionary('fr').renderer;
+
+    expect(texts(await render(GramSteps, { recipe }), 'astro-gram-step')).toEqual([
+      'Season roast (1 kg) with zest (1) (Taken from: 2 lemon).',
+      'Roast roast for 30 min (Ratio: 15 min / 500 g of roast), then boil the eggs for 3 min (eggs).',
+    ]);
+    const html = await render(GramSteps, { recipe, lang: 'fr' });
+    expect(texts(html, 'astro-gram-step-parent')).toEqual([`(${fr.tooltipTakenFrom}${fr.colon}2 lemon)`]);
+    expect(texts(html, 'astro-gram-step-timer-ratio')).toEqual([`(${fr.tooltipRatio}${fr.colon}15 min / 500 g de roast)`]);
+    expect(texts(html, 'astro-gram-step-timer-name')).toEqual(['(eggs)']);
+  });
+
   it('loses no word of the official rendering', async () => {
-    for (const file of ['kitchen-sink.gram', 'modular.gram']) {
+    for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
       const recipe = await compile(file);
       const html = await render(GramSteps, { recipe });
 
@@ -213,7 +227,7 @@ describe('GramSteps', () => {
   });
 
   it('nests only valid markup', async () => {
-    for (const file of ['kitchen-sink.gram', 'modular.gram']) {
+    for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
       const html = await render(GramSteps, { recipe: await compile(file) });
 
       expect(nestingErrors(html), file).toEqual([]);
