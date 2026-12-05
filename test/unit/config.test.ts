@@ -24,17 +24,16 @@ describe('readGramConfig', () => {
     expect(await readGramConfig(root)).toEqual({ diagnostics: [] });
   });
 
-  it('reads the `paths` aliases and keeps the file contents', async () => {
-    const contents = 'language: fr\npaths:\n  bases: ./shared/bases\n';
-    await writeConfig(contents);
+  it('reads the `paths` aliases', async () => {
+    await writeConfig('language: fr\npaths:\n  bases: ./shared/bases\n');
 
-    expect(await readGramConfig(root)).toEqual({ paths: { bases: './shared/bases' }, contents, diagnostics: [] });
+    expect(await readGramConfig(root)).toEqual({ paths: { bases: './shared/bases' }, diagnostics: [] });
   });
 
   it('accepts a file without `paths`', async () => {
     await writeConfig('language: fr\n');
 
-    expect(await readGramConfig(root)).toEqual({ contents: 'language: fr\n', diagnostics: [] });
+    expect(await readGramConfig(root)).toEqual({ diagnostics: [] });
   });
 
   it('reports a YAML syntax error with its location', async () => {

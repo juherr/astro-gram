@@ -1,6 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildReverseDependencyIndex, transitiveDependents, type DependencyEdge } from '@gram-lang/modules';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
 import type { ImageMetadata } from 'astro';
@@ -79,12 +78,34 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const baseLabel = toPosixRelative(root, baseDir);
       const prefix = baseLabel === '' ? '' : `${baseLabel}/`;
 
-      /** Per recipe file (relative to `baseDir`): every file its last compilation read or tried to read. */
-      const dependencies = new Map<string, ReadonlySet<string>>();
-      /** Per recipe file: the id its entry is stored under, once it compiled. */
-      const ids = new Map<string, string>();
-      /** Recipe files refused because another file holds their id: retried on every dev reload. */
-      const duplicates = new Set<string>();
+      /** What the last compilation of each recipe file (relative to `baseDir`) left. */
+      const recipeStates = new Map<string, RecipeState>();
+      /** Per entry id: the recipe file stored under it. */
+      const owners = new Map<string, string>();
+      /** Per watched file: the recipes whose watched set holds it, i.e. that a change to it recompiles. */
+      const dependents = new Map<string, Set<string>>();
+
+      const forget = (file: string) => {
+        const state = recipeStates.get(file);
+        if (state === undefined) return;
+        for (const watched of state.watched) {
+          const recipes = dependents.get(watched);
+          recipes?.delete(file);
+          if (recipes?.size === 0) dependents.delete(watched);
+        }
+        if (state.id !== undefined && owners.get(state.id) === file) owners.delete(state.id);
+        recipeStates.delete(file);
+      };
+      const remember = (file: string, state: RecipeState) => {
+        forget(file);
+        recipeStates.set(file, state);
+        for (const watched of state.watched) {
+          const recipes = dependents.get(watched) ?? new Set<string>();
+          recipes.add(file);
+          dependents.set(watched, recipes);
+        }
+        if (state.id !== undefined) owners.set(state.id, file);
+      };
 
       /** The project's `.gram/config.yaml`: `base` is the Gram project root, as `gram` run from it sees it. */
       let config: GramProjectConfig = { diagnostics: [] };
@@ -100,40 +121,44 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
-          const result = await syncFile(context, options, { baseDir, file, prefix, ids, config });
-          dependencies.set(file, result.watched);
-          if (result.duplicate) duplicates.add(file);
-          else duplicates.delete(file);
+          const previousId = recipeStates.get(file)?.id;
+          const result = await syncFile(context, options, { baseDir, file, prefix, previousId, owners, config });
+          // A recipe that failed keeps its last stored entry, so the id it holds.
+          const id = result.id ?? previousId;
+          remember(file, { watched: result.watched, duplicate: result.duplicate, ...(id === undefined ? {} : { id }) });
           errors.push(...result.diagnostics.filter((d) => d.severity === 'error'));
         }
         return errors;
       };
 
       /**
-       * Deletes the entries of recipes whose file is gone, and the entries a recipe
-       * left behind under a previous id; forgets what was known about gone files.
-       * A recipe that never compiled keeps the entry stored for its file, if any.
+       * Deletes the stored entries of recipes whose file is gone, and the entries a
+       * recipe left behind under a previous id. A recipe that never compiled keeps
+       * the entry stored for its file, if any.
        */
       const removeStale = (recipes: ReadonlySet<string>) => {
-        for (const known of [dependencies, ids]) {
-          for (const file of known.keys()) {
-            if (!recipes.has(file)) known.delete(file);
-          }
-        }
-        for (const file of duplicates) {
-          if (!recipes.has(file)) duplicates.delete(file);
-        }
         const files = new Map([...recipes].map((file) => [`${prefix}${file}`, file]));
         for (const id of context.store.keys()) {
           const filePath = context.store.get(id)?.filePath;
           const file = filePath === undefined ? undefined : files.get(filePath);
-          if (file === undefined || (ids.has(file) && ids.get(file) !== id)) context.store.delete(id);
+          const storedId = file === undefined ? undefined : recipeStates.get(file)?.id;
+          if (file === undefined || (storedId !== undefined && storedId !== id)) context.store.delete(id);
         }
+      };
+
+      /** Deletes the entry stored for a recipe file that is gone, and forgets the file. */
+      const removeRecipe = (file: string) => {
+        const filePath = `${prefix}${file}`;
+        for (const id of context.store.keys()) {
+          if (context.store.get(id)?.filePath === filePath) context.store.delete(id);
+        }
+        forget(file);
       };
 
       const configErrors = await readConfig();
       const recipes = await listRecipes();
       const errors = [...configErrors, ...(await compileRecipes(recipes))];
+      // The store may hold entries persisted by a previous run.
       removeStale(recipes);
 
       // `watcher` is only set by `astro dev`: a build or a sync fails on any invalid
@@ -147,26 +172,31 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       }
 
       context.watcher.add(baseDir);
-      // A change recompiles the changed recipe and every recipe that (transitively)
-      // imports or shows the changed file, or every recipe when `.gram/config.yaml`
-      // changed; the queue serialises the reloads.
+      // A change recompiles every recipe whose watched set holds the changed file
+      // (the recipe itself, its imports, its image, `.gram/config.yaml`), plus the
+      // recipes refused for a duplicate id; an added `.gram` file may be a new
+      // recipe. The queue serialises the reloads.
       let queue = Promise.resolve();
-      const onChange = (path: string) => {
+      const onEvent = (event: 'add' | 'change' | 'unlink', path: string) => {
         const file = toPosixRelative(baseDir, path);
-        const isConfig = file === GRAM_CONFIG_FILE;
-        const isDependency = [...dependencies.values()].some((files) => files.has(file));
-        if (!isConfig && !isDependency && (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file))) return;
+        const newRecipe = event === 'add' && file.endsWith('.gram') && !file.startsWith('../') && !isAbsolute(file);
+        if (!dependents.has(file) && !newRecipe) return;
         const label = toPosixRelative(root, path);
         queue = queue.then(async () => {
           try {
-            const configErrors = isConfig ? await readConfig() : [];
-            const current = await listRecipes();
-            const index = buildReverseDependencyIndex(dependencyEdges(dependencies));
-            const affected = isConfig
-              ? new Set(current)
-              : new Set([...transitiveDependents(index, file), ...duplicates].filter((f) => current.has(f)));
-            if (current.has(file)) affected.add(file);
-            removeStale(current);
+            const configErrors = file === GRAM_CONFIG_FILE ? await readConfig() : [];
+            const affected = new Set(dependents.get(file));
+            for (const [recipe, state] of recipeStates) {
+              if (state.duplicate) affected.add(recipe);
+            }
+            if (event !== 'change') {
+              const current = await listRecipes();
+              if (event === 'unlink' && recipeStates.has(file)) removeRecipe(file);
+              for (const recipe of affected) {
+                if (!current.has(recipe)) affected.delete(recipe);
+              }
+              if (current.has(file)) affected.add(file);
+            }
             const reloadErrors = [...configErrors, ...(await compileRecipes(affected))];
             if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${label}`);
             else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
@@ -175,28 +205,37 @@ export function gramLoader(options: GramLoaderOptions): Loader {
           }
         });
       };
-      context.watcher.on('change', onChange);
-      context.watcher.on('add', onChange);
-      context.watcher.on('unlink', onChange);
+      context.watcher.on('change', (path: string) => onEvent('change', path));
+      context.watcher.on('add', (path: string) => onEvent('add', path));
+      context.watcher.on('unlink', (path: string) => onEvent('unlink', path));
     },
   };
+}
+
+interface RecipeState {
+  /** Paths, relative to the base directory, whose change must recompile this file. */
+  watched: ReadonlySet<string>;
+  /** The id its entry is stored under, once it compiled. */
+  id?: string;
+  /** Whether the recipe was refused because another file holds its id: retried on every dev reload. */
+  duplicate: boolean;
 }
 
 interface FileToSync {
   baseDir: string;
   file: string;
   prefix: string;
-  /** The id of every recipe file stored so far, updated when this one is stored. */
-  ids: Map<string, string>;
+  /** The id this file's entry is stored under, if any. */
+  previousId: string | undefined;
+  /** The recipe file stored under each entry id. */
+  owners: ReadonlyMap<string, string>;
   config: GramProjectConfig;
 }
 
-interface SyncedFile {
+interface SyncedFile extends Omit<RecipeState, 'id'> {
   diagnostics: GramDiagnostic[];
-  /** Paths, relative to the base directory, whose change must recompile this file. */
-  watched: ReadonlySet<string>;
-  /** Whether the recipe was refused because another file holds its id. */
-  duplicate: boolean;
+  /** The id the entry is stored under, when the recipe compiled without error. */
+  id: string | undefined;
 }
 
 /**
@@ -207,7 +246,7 @@ interface SyncedFile {
 async function syncFile(
   context: LoaderContext,
   options: GramLoaderOptions,
-  { baseDir, file, prefix, ids, config }: FileToSync,
+  { baseDir, file, prefix, previousId, owners, config }: FileToSync,
 ): Promise<SyncedFile> {
   const entry = resolve(baseDir, file);
   const compiled = await compileGramFile(entry, { root: baseDir, paths: config.paths });
@@ -217,23 +256,19 @@ async function syncFile(
   // Its appearance or removal decides whether the recipe is valid, so it is watched.
   const image = recipeImage(recipe, entry, file, source);
   if (image.diagnostic) diagnostics.push(image.diagnostic);
-  const result = {
-    diagnostics,
-    watched: new Set([
-      file,
-      ...dependencies.map((d) => d.path),
-      ...missing,
-      ...(image.file ? [toPosixRelative(baseDir, image.file)] : []),
-    ]),
-    duplicate: false,
-  };
+  const watched = new Set([
+    file,
+    ...dependencies.map((d) => d.path),
+    ...missing,
+    ...(image.file ? [toPosixRelative(baseDir, image.file)] : []),
+    // Its `paths:` aliases decide what `@use` resolves to.
+    GRAM_CONFIG_FILE,
+  ]);
 
   const id = recipeId(recipe, file);
-  const owner = hasError(diagnostics)
-    ? undefined
-    : [...ids].find(([other, otherId]) => otherId === id && other !== file)?.[0];
-  if (owner !== undefined) {
-    result.duplicate = true;
+  const owner = hasError(diagnostics) ? undefined : owners.get(id);
+  const duplicate = owner !== undefined && owner !== file;
+  if (duplicate) {
     diagnostics.push(
       errorDiagnostic(
         'ASTRO_GRAM_DUPLICATE_ID',
@@ -244,12 +279,11 @@ async function syncFile(
   }
 
   logDiagnostics(context, diagnostics, prefix);
-  if (hasError(diagnostics)) return result;
+  if (hasError(diagnostics)) return { diagnostics, watched, duplicate, id: undefined };
+  const result = { diagnostics, watched, duplicate, id };
 
   // Like the glob loader, an entry whose id changed leaves its previous id.
-  const previous = ids.get(file);
-  if (previous !== undefined && previous !== id) context.store.delete(previous);
-  ids.set(file, id);
+  if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
 
   const lang = recipeLanguage(recipe) ?? options.locale ?? 'en';
   const digest = context.generateDigest({
@@ -259,9 +293,8 @@ async function syncFile(
     renderer_version: rendererPackage.version,
     lang,
     renderer: JSON.stringify(options.renderer ?? {}),
+    // Resolved paths and sources: a `.gram/config.yaml` alias that matters changes them.
     dependencies: JSON.stringify(dependencies),
-    // Its `paths:` aliases decide what `@use` resolves to.
-    gram_config: config.contents ?? '',
     // A bare file name becomes `./name` once the file exists.
     image: image.src ?? '',
   });
@@ -288,15 +321,6 @@ function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagno
     if (diagnostic.severity === 'error') context.logger.error(message);
     else if (diagnostic.severity === 'warning') context.logger.warn(message);
     else context.logger.info(message);
-  }
-}
-
-/** One edge per recipe and file it reads; the sets already hold the transitive imports. */
-function* dependencyEdges(dependencies: ReadonlyMap<string, ReadonlySet<string>>): Generator<DependencyEdge> {
-  for (const [from, files] of dependencies) {
-    for (const to of files) {
-      if (to !== from) yield { from, to };
-    }
   }
 }
 

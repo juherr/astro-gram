@@ -11,8 +11,6 @@ export const GRAM_CONFIG_FILE = '.gram/config.yaml';
 export interface GramProjectConfig {
   /** Named `@use` aliases (`paths: { bases: ./shared/bases }`), directories relative to the project root. */
   paths?: Record<string, string>;
-  /** The raw file contents, when the file exists: a change to it must invalidate every recipe. */
-  contents?: string;
   /** Why the file could not be used, located in it. */
   diagnostics: GramDiagnostic[];
 }
@@ -42,7 +40,6 @@ export async function readGramConfig(projectRoot: string): Promise<GramProjectCo
   } catch (error) {
     const position = error instanceof YAMLParseError ? error.linePos?.[0] : undefined;
     return {
-      contents,
       diagnostics: [
         invalid(
           // The `yaml` message ends with the position (`at line 2, column 1:`) and a code excerpt.
@@ -55,9 +52,9 @@ export async function readGramConfig(projectRoot: string): Promise<GramProjectCo
 
   const result = ConfigSchema.safeParse(raw);
   if (!result.success) {
-    return { contents, diagnostics: [invalid(`The configuration is invalid:\n${z.prettifyError(result.error)}`)] };
+    return { diagnostics: [invalid(`The configuration is invalid:\n${z.prettifyError(result.error)}`)] };
   }
-  return { ...(result.data.paths ? { paths: result.data.paths } : {}), contents, diagnostics: [] };
+  return { ...(result.data.paths ? { paths: result.data.paths } : {}), diagnostics: [] };
 }
 
 function invalid(message: string, position?: { line: number; column: number }): GramDiagnostic {

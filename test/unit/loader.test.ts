@@ -487,14 +487,23 @@ describe('gramLoader digests', () => {
     ]);
   });
 
-  it('depend on the `.gram/config.yaml` contents', async () => {
-    const { context, digestInputs } = createContext(repoRoot);
+  it('change when a `.gram/config.yaml` alias is retargeted, even to an identical module', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'astro-gram-aliases-'));
+    try {
+      await cp(join(fixturesDir, 'aliases'), root, { recursive: true });
+      const { context, entries, writes } = createContext(root);
+      await gramLoader({ base: '.' }).load(context);
+      const before = entries.get('tarte')?.digest;
 
-    await gramLoader({ base: './test/fixtures/aliases' }).load(context);
+      await cp(join(root, '_shared/bases'), join(root, '_shared/other'), { recursive: true });
+      await writeFile(join(root, '.gram/config.yaml'), 'paths:\n  bases: ./_shared/other\n');
+      await gramLoader({ base: '.' }).load(context);
 
-    expect(digestInputs).toEqual([
-      expect.objectContaining({ gram_config: 'paths:\n  bases: ./_shared/bases\n' }),
-    ]);
+      expect(entries.get('tarte')?.digest).not.toBe(before);
+      expect(writes()).toBe(2);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 
