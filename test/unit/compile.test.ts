@@ -1,0 +1,58 @@
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { compileGramFile } from '../../src/compile.ts';
+import { fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
+
+describe('compileGramFile', () => {
+  it('compiles a simple recipe with its frontmatter', async () => {
+    const result = await compileGramFile(join(recipesDir, 'crepes.gram'), { root: recipesDir });
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.recipe.title).toBe('Crêpes du dimanche');
+    expect(result.recipe.meta).toMatchObject({ portions: '4', language: 'fr', tags: ['dessert', 'goûter'] });
+    expect(result.recipe.sections.map((s) => s.title)).toEqual(['Pâte', 'Cuisson']);
+  });
+
+  it('composes modular recipes and reports their dependencies', async () => {
+    const result = await compileGramFile(join(recipesDir, 'brookie.gram'), { root: recipesDir });
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.recipe.sections.map((s) => s.title)).toEqual(['Pâte à brownie', 'Pâte à cookie', 'Montage', 'Cuisson']);
+    expect(result.dependencies.map((d) => d.path)).toEqual([
+      '_preparations/brownie.gram',
+      '_preparations/cookie.gram',
+      'brookie.gram',
+    ]);
+  });
+
+  it('never leaks absolute build paths into the compiled model', async () => {
+    const result = await compileGramFile(join(recipesDir, 'brookie.gram'), { root: recipesDir });
+
+    expect(JSON.stringify(result.recipe)).not.toContain(repoRoot);
+    expect(result.recipe.modules?.map((m) => m.uri)).toEqual(['_preparations/brownie.gram', '_preparations/cookie.gram']);
+  });
+
+  it('turns a syntax error into a located, actionable diagnostic', async () => {
+    const root = join(fixturesDir, 'invalid');
+    const result = await compileGramFile(join(root, 'broken.gram'), { root });
+
+    expect(result.diagnostics).toHaveLength(1);
+    expect(result.diagnostics[0]).toMatchObject({
+      severity: 'error',
+      code: 'MODULE_PARSE_ERROR',
+      file: 'broken.gram',
+      line: 6,
+      column: 19,
+    });
+    expect(result.diagnostics[0]?.message).toContain("Unclosed quantity");
+  });
+
+  it('warns when a frontmatter block was ignored by Gram', async () => {
+    const root = join(fixturesDir, 'frontmatter-comment');
+    const result = await compileGramFile(join(root, 'commented.gram'), { root });
+
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file: 'commented.gram', line: 1 }),
+    ]);
+  });
+});

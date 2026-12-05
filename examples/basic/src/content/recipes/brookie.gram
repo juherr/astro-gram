@@ -1,0 +1,26 @@
+---
+title: 'Brookie'
+description: 'Un brownie surmonté d''une pâte à cookie, cuits ensemble.'
+author: ['Équipe astro-gram']
+tags: ['dessert', 'chocolat']
+category: 'Dessert'
+portions: 12
+makes: 'un moule de 20x30 cm'
+language: fr
+---
+@use "./_preparations/brownie.gram" as &brownie
+@use "./_preparations/cookie.gram" as &cookie
+
+## Montage
+
+[Préchauffer] Le #four{} à ^{180°C}.
+
+[Étaler] &brownie{} dans un #moule{} beurré.
+
+[Recouvrir] Avec &cookie{} en petits morceaux.
+
+## Cuisson
+
+[Cuire] ~{25min}, jusqu'à ce que le dessus soit ={doré}.
+
+[Refroidir] ~_{1h} avant de découper.

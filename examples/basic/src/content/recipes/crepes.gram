@@ -1,0 +1,20 @@
+---
+title: 'Crêpes du dimanche'
+description: 'Une pâte à crêpes simple, sans repos obligatoire.'
+author: ['Équipe astro-gram']
+tags: ['dessert', 'goûter']
+category: 'Dessert'
+portions: 4
+language: fr
+---
+## Pâte
+
+[Mélanger] @farine{250g} et @sel{1 pincée} dans un #saladier{}.
+
+[Ajouter] @œufs{4} puis @lait{50cl} petit à petit, en fouettant.
+
+[Incorporer] @beurre fondu{50g}.
+
+## Cuisson
+
+[Cuire] Chaque crêpe dans une #poêle{} chaude ~{2min} de chaque côté.

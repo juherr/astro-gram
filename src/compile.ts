@@ -1,0 +1,145 @@
+import { readFile } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { compile, type Warning } from '@gram-lang/kitchen';
+import {
+  composeRecipe,
+  finalizeComposed,
+  loadModuleGraph,
+  warningSeverityOf,
+  type ComposedCompilationResult,
+  type ModuleHost,
+} from '@gram-lang/modules';
+import { resolveProjectPath } from '@gram-lang/modules/node';
+import { locate, type GramDiagnostic } from './diagnostics.ts';
+
+/**
+ * The compiled recipe as stored in a content collection: the official
+ * `@gram-lang/kitchen` model, unchanged except that file URIs are made
+ * relative to the loader's base directory.
+ */
+export type GramRecipeData = ComposedCompilationResult;
+
+export interface CompileGramFileOptions {
+  /**
+   * Absolute directory that confines `@use` imports and anchors `@/` specifiers.
+   * Paths in diagnostics and in the compiled model are made relative to it.
+   */
+  root: string;
+}
+
+export interface GramSourceFile {
+  /** POSIX path relative to `root`. */
+  path: string;
+  source: string;
+}
+
+export interface CompiledGramFile {
+  recipe: GramRecipeData;
+  /** Every diagnostic of the entry file and of its imports, errors first. */
+  diagnostics: GramDiagnostic[];
+  /** The entry file and every module it imports, sorted by path. */
+  dependencies: GramSourceFile[];
+}
+
+const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
+
+/**
+ * Compiles one `.gram` file with the official Gram pipeline (the same one as
+ * `gram build`): module graph, composition, compilation. Parse errors do not
+ * throw: they come back as diagnostics, as Gram reports them.
+ */
+export async function compileGramFile(filePath: string, options: CompileGramFileOptions): Promise<CompiledGramFile> {
+  const root = resolve(options.root);
+  const entry = resolve(filePath);
+  const sources = new Map<string, string>();
+  const toRelative = (uri: string): string => (isAbsolute(uri) ? relative(root, uri).split(sep).join('/') : uri);
+
+  const host: ModuleHost = {
+    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root),
+    read: async (uri) => {
+      const source = await readFile(uri, 'utf-8');
+      sources.set(uri, source);
+      return source;
+    },
+  };
+
+  const graph = await loadModuleGraph(entry, host);
+  const composed = composeRecipe(graph, { db: {} });
+  const recipe = finalizeComposed(compile(composed.ast), composed);
+
+  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).map((warning) =>
+    toDiagnostic(warning, entry, sources, toRelative),
+  );
+
+  const entrySource = sources.get(entry);
+  if (entrySource?.startsWith('---') && Object.keys(recipe.meta ?? {}).length === 0 && !hasError(diagnostics)) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'ASTRO_GRAM_FRONTMATTER_IGNORED',
+      message:
+        'The frontmatter block was ignored: Gram only reads flat `key: value` lines, without comments or indentation.',
+      file: toRelative(entry),
+      line: 1,
+      column: 1,
+    });
+  }
+
+  relativizeUris(recipe, toRelative);
+  diagnostics.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+
+  const dependencies = [...sources]
+    .map(([uri, source]) => ({ path: toRelative(uri), source }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+  return { recipe, diagnostics, dependencies };
+}
+
+export function hasError(diagnostics: readonly GramDiagnostic[]): boolean {
+  return diagnostics.some((d) => d.severity === 'error');
+}
+
+function dedupe(warnings: readonly Warning[]): Warning[] {
+  const seen = new Set<string>();
+  return warnings.filter((w) => {
+    const key = JSON.stringify([w.code, w.message, w.loc?.start, w.loc?.uri ?? w.uri]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function toDiagnostic(
+  warning: Warning,
+  entry: string,
+  sources: ReadonlyMap<string, string>,
+  toRelative: (uri: string) => string,
+): GramDiagnostic {
+  const uri = warning.loc?.uri ?? warning.uri ?? entry;
+  const source = sources.get(uri);
+  const position = source !== undefined && warning.loc ? locate(source, warning.loc.start) : {};
+  return {
+    severity: warningSeverityOf(warning.code),
+    code: warning.code,
+    message: warning.message,
+    file: toRelative(uri),
+    ...position,
+  };
+}
+
+/**
+ * Rewrites every `uri` property Gram records (modules, section badges, warnings)
+ * relative to the base directory, so build-machine paths never reach the
+ * content store or the generated pages.
+ */
+function relativizeUris(value: unknown, toRelative: (uri: string) => string): void {
+  if (Array.isArray(value)) {
+    for (const item of value) relativizeUris(item, toRelative);
+    return;
+  }
+  if (value === null || typeof value !== 'object') return;
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    if (key === 'uri' && typeof child === 'string') record[key] = toRelative(child);
+    else relativizeUris(child, toRelative);
+  }
+}

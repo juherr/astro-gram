@@ -1,0 +1,43 @@
+import type { WarningSeverity } from '@gram-lang/kitchen';
+
+/** A Gram diagnostic located in a source file, ready to be shown to an author. */
+export interface GramDiagnostic {
+  severity: WarningSeverity;
+  /** Gram warning code (e.g. `MODULE_PARSE_ERROR`), or an `ASTRO_GRAM_*` code of this package. */
+  code: string;
+  message: string;
+  /** POSIX path of the file the diagnostic points at, relative to the loader's base directory. */
+  file: string;
+  /** 1-based line, when Gram reported a location. */
+  line?: number;
+  /** 1-based column, when Gram reported a location. */
+  column?: number;
+}
+
+/** Converts a character offset into a 1-based line and column. */
+export function locate(source: string, offset: number): { line: number; column: number } {
+  const before = source.slice(0, Math.max(0, Math.min(offset, source.length)));
+  const lines = before.split('\n');
+  return { line: lines.length, column: (lines.at(-1)?.length ?? 0) + 1 };
+}
+
+/** Formats a diagnostic as `file:line:column severity CODE: message`. */
+export function formatDiagnostic(diagnostic: GramDiagnostic, baseLabel = ''): string {
+  const position = diagnostic.line === undefined ? '' : `:${diagnostic.line}:${diagnostic.column ?? 1}`;
+  return `${baseLabel}${diagnostic.file}${position} ${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}`;
+}
+
+/** Thrown when one or more recipes cannot be compiled. Its message lists every error. */
+export class GramLoadError extends Error {
+  readonly diagnostics: readonly GramDiagnostic[];
+
+  constructor(diagnostics: readonly GramDiagnostic[], baseLabel = '') {
+    const files = new Set(diagnostics.map((d) => d.file)).size;
+    super(
+      `${files} Gram recipe${files > 1 ? 's' : ''} could not be compiled:\n` +
+        diagnostics.map((d) => `  ${formatDiagnostic(d, baseLabel)}`).join('\n'),
+    );
+    this.name = 'GramLoadError';
+    this.diagnostics = diagnostics;
+  }
+}

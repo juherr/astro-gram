@@ -1,0 +1,28 @@
+---
+title: 'Quiche aux petits pois et chèvre frais'
+description: 'Une quiche de printemps.'
+author: ['Équipe astro-gram']
+tags: ['plat', 'printemps']
+category: 'Plat principal'
+portions: 6
+language: fr
+---
+## Garniture
+
+[Blanchir] @petits pois{300g} ~{5min} dans l'eau bouillante.
+
+[Battre] @œufs{3} avec @crème fraîche{20cl} et @lait{10cl}.
+
+[Émietter] @chèvre frais{150g}.
+
+## Cuisson
+
+[Préchauffer] Le #four{} à ^{200°C}.
+
+[Foncer] Un #moule à tarte{} avec @pâte brisée{1}.
+
+[Garnir] Répartir les petits pois et le chèvre, verser l'appareil.
+
+[Cuire] ~{35min} à ^{180°C}.
+
+[Reposer] ~_{10min} avant de servir.
