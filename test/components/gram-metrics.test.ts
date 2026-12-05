@@ -88,13 +88,15 @@ describe('GramMetrics', () => {
   });
 
   it('lets the site override a Gram label, and still marks an estimate', async () => {
-    const recipe = await withMeta({ prep_time: '5 min' });
-    const html = await render(GramMetrics, { recipe, durations: 'computed', labels: { prepTime: 'Mise en place', totalTime: 'In all' } });
+    const labels = { prepTime: 'Mise en place', totalTime: 'In all' };
+    const recipe = await withMeta({});
+    const html = await render(GramMetrics, { recipe, durations: 'computed', labels });
     const { est } = getDictionary('en').renderer;
 
-    expect(pairs(html)).toContainEqual(['Mise en place', formatDuration(5, 'en')]);
     expect(pairs(html)).toContainEqual([`In all ${est}`, formatDuration(recipe.schedule.totalTime, 'en')]);
     expect(pairs(html)).toContainEqual([`Mise en place ${est}`, formatDuration(recipe.schedule.preparationTime, 'en')]);
+    const authored = await render(GramMetrics, { recipe: await withMeta({ prep_time: '5 min' }), durations: 'computed', labels });
+    expect(pairs(authored).filter(([label]) => label.startsWith('Mise en place'))).toEqual([['Mise en place', formatDuration(5, 'en')]]);
   });
 
   it('escapes the frontmatter value and the label it prints', async () => {

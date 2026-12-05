@@ -226,8 +226,8 @@ export interface MetricsOptions {
  * by `recipeMetadata()`, all of them: a `prep_time` without a `cook_time` is
  * shown, since pairing them is a rule of the structured data only. With
  * `durations: 'computed'`, the times of Gram's schedule are added as
- * estimates; the total is the authored one when there is one, as in the
- * structured data. Labels are the caller's: Gram's UI strings, and
+ * estimates; the total and the prep time are the authored ones when there
+ * are (the total as in the structured data), so each shows once. Labels are the caller's: Gram's UI strings, and
  * `metricLabels()` for the metrics Gram has none for.
  */
 export function metricsView(recipe: GramRecipeData, options: MetricsOptions): MetricView[] {
@@ -253,7 +253,7 @@ export function metricsView(recipe: GramRecipeData, options: MetricsOptions): Me
   else if (schedule) time('totalTime', schedule.totalTime, true);
   if (schedule) {
     time('activeTime', schedule.activeTime, true);
-    time('prepTime', schedule.preparationTime, true);
+    if (prepTime === undefined) time('prepTime', schedule.preparationTime, true);
     time('idleTime', schedule.idleTime, true);
   }
   return metrics;

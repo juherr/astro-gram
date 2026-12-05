@@ -243,7 +243,8 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   the portions and `makes`, then the authored `prep_time`, `cook_time` and `total_time`, each
   in a `<time datetime>`. A `prep_time` without a `cook_time` is shown: pairing them is a rule
   of the structured data only. With `durations="computed"`, it adds Gram's schedule times (the
-  total when none is authored, then active, preparation and idle time), labeled with Gram's
+  total when none is authored, then active time, preparation time when no `prep_time` is
+  authored, and idle time), labeled with Gram's
   `(est.)` and marked `astro-gram-metric-estimate`. Gram has no UI string for `makes` nor for
   a cook time, so astro-gram labels them itself, in English (`Makes`, `Cook time`) or French
   (`Quantité`, `Temps de cuisson`), and in English for any other language, as Gram's

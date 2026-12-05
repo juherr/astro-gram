@@ -386,6 +386,16 @@ describe('metricsView', () => {
     ]);
   });
 
+  it("adds Gram's preparation time only when no prep time is authored, as the total", async () => {
+    const recipe = await withMeta({ prep_time: '20 min' });
+    const computed = (r: GramRecipeData) => metricsView(r, { lang: 'en', durations: 'computed' }).filter((metric) => metric.name === 'prepTime');
+
+    expect(computed(recipe)).toEqual([{ name: 'prepTime', value: formatDuration(20, 'en'), duration: 'PT20M', estimate: false }]);
+    expect(computed(await withMeta({}))).toEqual([
+      expect.objectContaining({ name: 'prepTime', value: formatDuration(recipe.schedule.preparationTime, 'en'), estimate: true }),
+    ]);
+  });
+
   it('never reads the deprecated metrics, and skips empty or missing schedule times', async () => {
     const recipe = await withMeta({});
     recipe.schedule = { ...recipe.schedule, activeTime: 0, idleTime: Number.NaN };
