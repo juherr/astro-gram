@@ -1,0 +1,88 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+astro-gram is an Astro content loader and component set for [Gram](https://gram-lang.org) recipes
+(`.gram` files). `README.md` is the user-facing reference (options, conventions, limitations);
+`docs/roadmap.md` tracks milestones and upstream proposals; `docs/research.md` holds the research
+behind decisions (Gram packages, structured data, licensing).
+
+## Commands
+
+Tooling comes from `mise.toml` (Node 26); `package.json` `engines` accepts Node ≥ 22.23.4, and CI
+runs the tests on that floor too.
+
+```bash
+mise install && npm install
+npm run verify              # typecheck + all tests: what CI runs
+npm run typecheck           # tsc --noEmit, astro check (src/ components), then on examples/basic
+npm run test:unit           # vitest project "unit" (test/unit)
+npm run test:components     # vitest project "components": .astro components via the container API
+npm run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
+npx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
+npm run example:dev         # example site on http://localhost:4321
+npm run example:build
+```
+
+There is no linter or formatter configured, and no build step.
+
+## Architecture
+
+The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro`:
+
+- `compileGramFile()` (`compile.ts`) calls the official `@gram-lang/*` packages exactly as the Gram
+  CLI does (`modules` to load and compose `@use` imports, `kitchen` to compile) and returns the
+  compiled model, located diagnostics and the dependency files read.
+- `gramLoader()` (`loader.ts`) is the Astro `Loader`: it globs recipes under `base`, stores
+  `data` = compiled model plus `astroGram.lang` (its default UI language, from `locale`) and
+  `rendered.html` = `@gram-lang/renderer` output. The digest covers
+  the resolved dependency paths and sources, the Gram compiler and renderer versions, the locale
+  and renderer options, so a Gram upgrade re-renders unchanged recipes. In `astro dev` (`context.watcher` set) it
+  keeps a reverse index of dependents to recompile only affected recipes, and logs invalid recipes
+  instead of throwing; in build/sync any error throws a `GramLoadError` (`diagnostics.ts`) with
+  file/line/column and an `ASTRO_GRAM_*` code.
+- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` resolves the
+  `image` frontmatter key; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
+  collection schemas.
+- `json-ld.ts` builds Schema.org `Recipe` data; `meta.ts` (`recipeMetadata()`) is a typed,
+  non-mutating reading of frontmatter that reports unreadable values in `issues`.
+- `view.ts` projects the compiled model for the native components (`GramIngredients`, `GramSteps`,
+  `GramMetrics`): formatting stays in the `@gram-lang/*` helpers, markup is ours (no `set:html`).
+  `resolveLang()` is the one language order (prop → recipe `language` → loader default → `en`),
+  shared by the loader and every component. A Gram helper that throws fails the build with a
+  `GramRenderError` and only warns in dev. Unknown token kinds fall back to plain text.
+- `components.css` (optional, `@layer astro-gram`, `--astro-gram-*`) styles and prints the native
+  components; `styles.css` wraps `gram.css`, adds print rules and bridges the same properties
+  to Gram's tokens.
+
+Public entry points are the `exports` of `package.json` (`./loader`, `./components`, `./json-ld`,
+`./meta`, `./styles.css`, `./components.css`).
+
+## Constraints to keep
+
+- **No domain logic of our own**: parsing, composition, compilation and rendering stay in the
+  official Gram packages. No intermediate recipe model.
+- **Shipped as TypeScript and `.astro` sources, no build step** (like Starlight). Relative imports
+  carry the `.ts` extension (`allowImportingTsExtensions`); `tsc` does not see `.astro` files,
+  hence `src/env.d.ts`, so components are type-checked only through the example build.
+- **Structured data never invents**: missing fields stay missing; computed Gram durations are
+  published only on opt-in (`docs/research.md` §3).
+- **Absolute build paths never reach stored entries**: model `uri`s are relativized; stored paths
+  are POSIX (`paths.ts`).
+- astro-gram frontmatter conventions (`image`, `image_alt`, `prep_time`, `cook_time`,
+  `total_time`, `slug`) are snake_case; files and folders starting with `_` are importable modules,
+  not recipes.
+- Licensing is undecided (Gram is GPL-3.0-or-later): the package stays `private`, with no license
+  file.
+
+## Tests
+
+- Unit tests compile fixtures from `test/fixtures/<case>/`; each folder is a self-contained Gram
+  project (some with `.gram/config.yaml`). `test/helpers.ts` holds the shared paths.
+- Integration tests build `examples/basic` and `test/fixtures/invalid-site` with Astro, and
+  `packaged-build.test.ts` installs the `npm pack` tarball into a temporary consumer site, so
+  `files`/`exports` changes are covered there.
+- Component tests (`test/components/`) render with the Astro container API and audit the HTML
+  with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
+  built example page, with an allow-list of upstream renderer findings guarded against staleness.
+- JSON-LD output is validated with `@adobe/structured-data-validator`.
