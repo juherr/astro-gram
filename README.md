@@ -317,6 +317,27 @@ only the site knows when it is dark:
 }
 ```
 
+#### Print
+
+Both views print without JavaScript:
+
+- **Native components** (`astro-gram/components.css`): black text (`--astro-gram-print-color`),
+  no background colour, underlined note marks and preparation links; the notes' return links
+  are hidden. A step, an ingredient line, a metric or a note is not cut across pages, and
+  headings stay with what follows them.
+- **Default view** (`GramRecipe`, `render(entry)`, through `astro-gram/styles.css`): `gram.css`
+  has no print rules, and the renderer's `toPrintHTML` returns a standalone document (web fonts,
+  global resets) that a page cannot embed, so astro-gram adds its own: the portions and copy
+  buttons, the accordion chevron and the hover tooltips are hidden (the shopping list's
+  checkboxes stay, as tick boxes), steps are not cut across pages, and section titles stay with
+  their steps. The shopping list `<details>` prints open even when the reader closed it, through
+  `::details-content` (Chrome 131, Safari 18.4, Firefox 143); an older browser prints it as the
+  reader left it. The renderer emits it open.
+
+Keeping a heading with what follows uses `break-after: avoid-page`, which Chrome (108) and
+Safari honour; Firefox accepts it without effect
+([MDN compatibility data](https://developer.mozilla.org/en-US/docs/Web/CSS/break-after#browser_compatibility)).
+
 ### Accessibility
 
 For an accessible recipe page, use the native components. `GramRecipe` and `render(entry)` show

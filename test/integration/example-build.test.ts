@@ -204,6 +204,14 @@ describe('example site build', () => {
     expect(styles).toMatch(/\.gram-recipe \.copy-shopping-btn\{display:none\}/);
   });
 
+  it('prints the default view without controls or tooltips, with the shopping list open', async () => {
+    const print = (await stylesOf('rendu/brookie/index.html')).match(/@media print\{.*?\}\}/s)?.[0] ?? '';
+
+    expect(print).toMatch(/\.gram-recipe details::details-content\{content-visibility:visible\}/);
+    expect(print).toMatch(/\.gram-recipe \.edit-portions-btn[^{]*\{display:none\}/);
+    expect(print).toMatch(/\.gram-recipe \.steps>li[^{]*\{break-inside:avoid\}/);
+  });
+
   it('keeps recipe pages structurally accessible', async () => {
     for (const id of recipeIds.flatMap((recipe) => [`recettes/${recipe}`, `natif/${recipe}`])) {
       const html = await page(`${id}/index.html`);
