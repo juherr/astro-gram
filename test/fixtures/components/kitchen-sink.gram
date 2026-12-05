@@ -1,0 +1,19 @@
+---
+title: Kitchen sink
+portions: 4
+language: en
+---
+## Dough ->&dough
+
+// A standalone comment before the first step.
+[Mix] @flour{500g}(sifted) with @?salt{1 tsp} and @water{300ml}(lukewarm) // an inline note
+
+[Knead] @butter{20g}|@margarine{20g} into the #bowl{} for ~{10min}.
+
+Add @flour{100g}(sifted), @eggs{3} and @yeast{7g} ->&dough
+
+## Bake
+
+[Bake] &dough{} at ^{180°C} for ~{25-30min}, until ={golden}.
+
+Rest ~_{1h} before serving.

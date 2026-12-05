@@ -1,0 +1,11 @@
+---
+title: Pasta with sauce
+language: en
+---
+@use "./_parts/sauce.gram" as &sauce
+
+## Pasta
+
+[Boil] @pasta{250g} in a #pot{}.
+
+[Toss] with &sauce{}.
