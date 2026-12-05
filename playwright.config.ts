@@ -22,6 +22,8 @@ export default defineConfig({
     // exit as a failed start.
     command: `npm run preview --workspace examples/basic -- --port ${port} --ignore-lock`,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    // Never test a server left over from an earlier build: a server
+    // already on the port makes the run fail instead.
+    reuseExistingServer: false,
   },
 });
