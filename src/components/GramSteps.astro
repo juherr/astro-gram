@@ -1,0 +1,113 @@
+---
+/**
+ * The steps of a recipe, built from the compiled model (not from the
+ * renderer's HTML): static semantic HTML, no client-side JavaScript, no
+ * styles. Amounts, durations and temperatures are formatted by the official
+ * Gram packages; what the renderer only shows in tooltips is visible text.
+ */
+import type { HTMLTag } from 'astro/types';
+import type { GramRecipeData } from '../compile.ts';
+import { domId, rendererStrings, resolveLang, stepSections } from '../view.ts';
+import StepPart from './StepPart.astro';
+
+export interface Props {
+  /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
+  recipe: GramRecipeData;
+  /** UI language. Defaults to the recipe's `language` frontmatter key, then `en`. */
+  lang?: string;
+  /** Level of the block heading (default 2); section and notes headings sit one level below. */
+  headingLevel?: 1 | 2 | 3 | 4 | 5;
+  /**
+   * Prefix of the HTML ids, to keep them unique when several recipes share a
+   * page; pass the entry `id`. Defaults to `astro-gram-` and Gram's title slug.
+   */
+  idPrefix?: string;
+}
+
+const { recipe, headingLevel = 2 } = Astro.props;
+const lang = resolveLang(recipe, Astro.props.lang);
+const strings = rendererStrings(lang);
+const prefix = Astro.props.idPrefix ?? `astro-gram-${recipe.slug ?? 'recipe'}`;
+const { sections, notes } = stepSections(recipe, { lang });
+const labels = {
+  optional: `(${strings.optional.toLocaleLowerCase(lang)})`,
+  passive: `(${strings.passive})`,
+  or: strings.or,
+};
+const Heading = `h${headingLevel}` as HTMLTag;
+const SectionHeading = `h${Math.min(headingLevel + 1, 6)}` as HTMLTag;
+const titleId = domId(prefix, 'steps');
+const notesId = domId(prefix, 'notes');
+const sectionIds = sections.map((section, index) => (section.title ? domId(prefix, 'steps', index) : undefined));
+---
+
+<section class="astro-gram-steps" aria-labelledby={titleId}>
+  <Heading id={titleId} class="astro-gram-steps-title">{strings.instructions}</Heading>
+  {
+    sections.map((section, index) => (
+      <section class="astro-gram-steps-section" aria-labelledby={sectionIds[index]}>
+        {section.title && (
+          <SectionHeading id={sectionIds[index]} class="astro-gram-steps-section-title">
+            {section.title}
+            {section.origin && (
+              <Fragment>
+                {' '}
+                <span class="astro-gram-steps-origin">({section.origin})</span>
+              </Fragment>
+            )}
+          </SectionHeading>
+        )}
+        {section.output && (
+          <p class="astro-gram-steps-output">
+            {strings.intermediateResult}
+            {strings.colon}
+            <span class="astro-gram-steps-output-name">{section.output}</span>
+          </p>
+        )}
+        {section.blocks.map((block) =>
+          block.kind === 'comment' ? (
+            <p class="astro-gram-step-comment">{block.text}</p>
+          ) : (
+            <ol class="astro-gram-steps-list" start={block.start === 1 ? undefined : block.start}>
+              {block.steps.map((step) => (
+                <li class="astro-gram-step">
+                  {step.action && (
+                    <Fragment>
+                      <span class="astro-gram-step-action">{step.action}</span>{' '}
+                    </Fragment>
+                  )}
+                  {step.parts.map((part) => (
+                    <StepPart part={part} prefix={prefix} labels={labels} sectionIds={sectionIds} />
+                  ))}
+                  {step.results.length > 0 && (
+                    <Fragment>
+                      {' '}
+                      <span class="astro-gram-step-result">→ {step.results.join(', ')}</span>
+                    </Fragment>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ),
+        )}
+      </section>
+    ))
+  }
+  {
+    notes.length > 0 && (
+      <section class="astro-gram-steps-notes" aria-labelledby={notesId}>
+        <SectionHeading id={notesId} class="astro-gram-steps-notes-title">
+          {strings.notes}
+        </SectionHeading>
+        <ol class="astro-gram-steps-notes-list">
+          {notes.map((note, i) => (
+            <li id={domId(prefix, 'note', i + 1)}>
+              {note}{' '}
+              <a href={`#${domId(prefix, 'note-ref', i + 1)}`} aria-label={strings.returnToStep}>↩</a>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )
+  }
+</section>

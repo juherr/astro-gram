@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
-import { domId, ingredientGroups, moduleLabel, resolveLang } from '../../src/view.ts';
+import { domId, ingredientGroups, moduleLabel, resolveLang, stepSections } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
 
 const root = join(fixturesDir, 'components');
@@ -112,3 +112,111 @@ describe('ingredientGroups', () => {
     expect(ingredientGroups(recipe, { group: 'recipe', lang: 'en' })[0]?.items[0]?.name).toBe('mystery');
   });
 });
+
+describe('stepSections', () => {
+  it('splits each section into steps and standalone comments, numbered as the renderer numbers them', async () => {
+    const view = stepSections(await compile('kitchen-sink.gram'), { lang: 'en' });
+
+    expect(view.sections.map((s) => [s.title, s.output])).toEqual([
+      ['Dough', 'dough'],
+      ['Bake', undefined],
+    ]);
+    const [dough, bake] = view.sections;
+    expect(dough?.blocks.map((b) => (b.kind === 'comment' ? b.text : b.steps.map((s) => s.number)))).toEqual([
+      'A standalone comment before the first step.',
+      [1, 2, 3],
+    ]);
+    expect(bake?.blocks).toMatchObject([{ kind: 'steps', start: 1, steps: [{ number: 1, action: 'Bake' }, { number: 2 }] }]);
+    expect(view.notes).toEqual(['an inline note']);
+  });
+
+  it('reads each token with the registry and the official formatters, spaced by joinStepTokens', async () => {
+    const view = stepSections(await compile('kitchen-sink.gram'), { lang: 'en' });
+    const steps = view.sections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === 'steps' ? b.steps : [])));
+
+    expect(steps[0]?.parts).toEqual([
+      { kind: 'ingredient', name: 'flour', quantity: '500 g', preparation: 'sifted', optional: false, space: true },
+      { kind: 'text', text: 'with ', space: false },
+      { kind: 'ingredient', name: 'salt', quantity: '1 tsp', optional: true, space: true },
+      { kind: 'text', text: 'and ', space: false },
+      { kind: 'ingredient', name: 'water', quantity: '300 ml', preparation: 'lukewarm', optional: false, space: false },
+      { kind: 'note', index: 1, space: false },
+    ]);
+    expect(steps[1]?.parts[0]).toEqual({
+      kind: 'alternative',
+      options: [
+        { kind: 'ingredient', name: 'butter', quantity: '20 g', optional: false, space: false },
+        { kind: 'ingredient', name: 'margarine', quantity: '20 g', optional: false, space: false },
+      ],
+      space: true,
+    });
+    expect(steps[1]?.parts[2]).toEqual({ kind: 'cookware', name: 'bowl', space: true });
+    expect(steps[1]?.parts[4]).toEqual({ kind: 'timer', text: '10\u00a0min', passive: false, duration: 'PT10M', space: false });
+    expect(steps[2]?.results).toEqual(['dough']);
+    expect(steps[2]?.parts.at(-1)).toMatchObject({ kind: 'ingredient', name: 'yeast', space: false });
+    expect(steps[3]?.parts).toEqual([
+      { kind: 'reference', name: 'dough', quantity: '', target: 0, space: true },
+      { kind: 'text', text: 'at ', space: false },
+      { kind: 'temperature', text: '180 °C', space: true },
+      { kind: 'text', text: 'for ', space: false },
+      // A range has no single duration: `minutes` is its midpoint.
+      { kind: 'timer', text: '25–30\u00a0min', passive: false, space: false },
+      { kind: 'text', text: ', until ', space: false },
+      { kind: 'checkpoint', state: 'golden', space: false },
+      { kind: 'text', text: '.', space: false },
+    ]);
+    expect(steps[4]?.parts[1]).toEqual({ kind: 'timer', text: '1\u00a0h', passive: true, duration: 'PT1H', space: true });
+  });
+
+  it('labels a composed section with its module origin and output', async () => {
+    const view = stepSections(await compile('modular.gram'), { lang: 'en' });
+
+    expect(view.sections.map((s) => [s.title, s.origin, s.output])).toEqual([
+      ['Sauce', 'Tomato sauce', 'sauce'],
+      ['Pasta', undefined, undefined],
+    ]);
+  });
+
+  it('writes an HTML duration only for a single timer, in whole seconds', () => {
+    const recipe = synthetic([
+      { type: 'timer', quantity: { type: 'single', value: 1.5, text: '1.5' }, unit: 'min', minutes: 1.5 },
+      { type: 'timer', quantity: { type: 'single', value: 26.5, text: '26.5' }, unit: 'h', minutes: 1590 },
+    ]);
+    const parts = stepSections(recipe, { lang: 'en' }).sections[0]?.blocks[0];
+
+    expect(parts?.kind === 'steps' && parts.steps[0]?.parts.map((p) => p.kind === 'timer' && p.duration)).toEqual([
+      'PT1M30S',
+      'PT26H30M',
+    ]);
+  });
+
+  it('falls back to plain text on shapes it does not know, without throwing', () => {
+    const recipe = synthetic([
+      null,
+      { type: 'mystery', value: 'x' },
+      { type: 'alternative' },
+      { type: 'timer' },
+      { id: 'ghost', qty: { weird: true } },
+      { type: 'reference' },
+      'end',
+    ]);
+
+    const view = stepSections(recipe, { lang: 'en' });
+    const block = view.sections[0]?.blocks[0];
+    const parts = block?.kind === 'steps' ? block.steps[0]?.parts : undefined;
+
+    expect(parts?.map((p) => p.kind)).toEqual(['text', 'text', 'timer', 'ingredient', 'reference', 'text']);
+    expect(parts?.[0]).toMatchObject({ kind: 'text', text: 'x' });
+    expect(parts?.[3]).toMatchObject({ name: 'ghost' });
+    expect(view.sections[0]?.blocks).toHaveLength(1);
+  });
+});
+
+/** A recipe of one untitled section whose single step holds `content`, plus an unknown block. */
+function synthetic(content: unknown[]): GramRecipeData {
+  return {
+    meta: {},
+    registry: { ingredients: {}, cookware: {} },
+    sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content }, { type: 'future-block' }, null] }],
+  } as unknown as GramRecipeData;
+}
