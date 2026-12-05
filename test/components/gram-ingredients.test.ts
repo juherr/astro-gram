@@ -82,6 +82,14 @@ describe('GramIngredients', () => {
     expect(texts(html, 'astro-gram-ingredient-optional')).toEqual(['(optionnel)']);
   });
 
+  it('renders with an invalid language tag, from the recipe or the prop', async () => {
+    const recipe = structuredClone(await compile('kitchen-sink.gram'));
+    recipe.meta = { ...recipe.meta, language: 'fr_FR' } as GramRecipeData['meta'];
+
+    expect(texts(await render(GramIngredients, { recipe }), 'astro-gram-ingredient-optional')).toHaveLength(1);
+    expect(texts(await render(GramIngredients, { recipe, lang: '' }), 'astro-gram-ingredient-optional')).toHaveLength(1);
+  });
+
   it('lists the recipe-wide shopping list without section headings', async () => {
     const html = await render(GramIngredients, { recipe: await compile('kitchen-sink.gram'), group: 'recipe' });
 

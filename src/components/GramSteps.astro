@@ -9,7 +9,7 @@
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
-import { domId, rendererStrings, resolveLang, stepSections } from '../view.ts';
+import { domId, localeLowerCase, rendererStrings, resolveLang, stepSections } from '../view.ts';
 import StepPart from './StepPart.astro';
 
 export interface Props {
@@ -32,7 +32,7 @@ const strings = rendererStrings(lang);
 const prefix = Astro.props.idPrefix ?? `astro-gram-${recipe.slug ?? 'recipe'}`;
 const { sections, notes } = stepSections(recipe, { lang });
 const labels = {
-  optional: `(${strings.optional.toLocaleLowerCase(lang)})`,
+  optional: `(${localeLowerCase(strings.optional, lang)})`,
   passive: `(${strings.passive})`,
   or: strings.or,
   ratio: `${strings.tooltipRatio}${strings.colon}`,

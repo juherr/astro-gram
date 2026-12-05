@@ -74,6 +74,7 @@ cooking mode, shopping lists. Each needs a separate design.
 | Unique footnote ids by default | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
 | Darken the muted and three step colours of `gram.css` to reach WCAG AA | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
 | UI strings for `makes` and a cook time | `getDictionary().renderer` has `prepTime` and `totalTime` but no label for either, so `GramMetrics` shows them only with a label the site supplies (`labels`). |
+| Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag | `toHTML()` (and the Markdown output) lowercases "optional" with the recipe language, unvalidated: a `language: fr_FR` frontmatter throws `RangeError` on any recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. |
 
 ## Not planned here
 
