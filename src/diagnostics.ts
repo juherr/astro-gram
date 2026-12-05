@@ -34,7 +34,7 @@ export class GramLoadError extends Error {
   constructor(diagnostics: readonly GramDiagnostic[], baseLabel = '') {
     const files = new Set(diagnostics.map((d) => d.file)).size;
     super(
-      `${files} Gram recipe${files > 1 ? 's' : ''} could not be compiled:\n` +
+      `${files} Gram file${files > 1 ? 's' : ''} could not be compiled:\n` +
         diagnostics.map((d) => `  ${formatDiagnostic(d, baseLabel)}`).join('\n'),
     );
     this.name = 'GramLoadError';

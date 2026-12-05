@@ -25,6 +25,11 @@ export interface CompileGramFileOptions {
    * Paths in diagnostics and in the compiled model are made relative to it.
    */
   root: string;
+  /**
+   * Named `@use` aliases (`@bases/x.gram`), directories relative to `root`: the
+   * `paths:` map of the project's `.gram/config.yaml`.
+   */
+  paths?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface GramSourceFile {
@@ -61,7 +66,7 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const toRelative = (uri: string): string => (isAbsolute(uri) ? relative(root, uri).split(sep).join('/') : uri);
 
   const host: ModuleHost = {
-    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root),
+    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
     read: async (uri) => {
       requested.add(uri);
       const source = await readFile(uri, 'utf-8');

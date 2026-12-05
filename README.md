@@ -86,7 +86,7 @@ const { Content } = await render(recipe);
 
 | Option | Default | Meaning |
 |---|---|---|
-| `base` | — | Directory of the recipes, relative to the project root. It also confines `@use` imports. |
+| `base` | — | Directory of the recipes, relative to the project root. It is the Gram project root: it confines `@use` imports, anchors `@/`, and holds the `.gram/config.yaml` whose `paths:` aliases (`@use "@bases/pate.gram"`) are read. |
 | `pattern` | `['**/*.gram', '!**/_*.gram', '!**/_*/**']` | Glob(s) relative to `base`. Files and folders starting with `_` are modules to import, not recipes. |
 | `locale` | `en` | UI language of the rendered HTML when a recipe has no `language` frontmatter key. |
 | `renderer` | `{}` | Options passed to `toHTML()` of `@gram-lang/renderer` (classes, icons, comments…). |
@@ -150,7 +150,10 @@ Decisions:
 
 ## Limitations
 
-- `@use` aliases from `.gram/config.yaml` are not read; `./`, `../` and `@/` (= `base`) work.
+- Only `<base>/.gram/config.yaml` is read, and only its `paths:` key: `gram` run inside `base`
+  reads the same file, but a `.gram/` folder above `base` (which `gram` would find by walking up)
+  and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
+  invalid file fails the build; in dev it is logged and every recipe is recompiled when it changes.
 - No images, dates or publication status conventions yet; pass them to `GramJsonLd` yourself.
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
   `astro-gram/styles.css` hides it.

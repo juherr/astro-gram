@@ -7,6 +7,7 @@ import type { Loader, LoaderContext } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
+import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import { formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 
 export type { GramRecipeData } from './compile.ts';
@@ -58,13 +59,21 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       /** Recipe files refused because another file holds their id: retried on every dev reload. */
       const duplicates = new Set<string>();
 
+      /** The project's `.gram/config.yaml`: `base` is the Gram project root, as `gram` run from it sees it. */
+      let config: GramProjectConfig = { diagnostics: [] };
+      const readConfig = async (): Promise<GramDiagnostic[]> => {
+        config = await readGramConfig(baseDir);
+        logDiagnostics(context, config.diagnostics, prefix);
+        return config.diagnostics;
+      };
+
       const listRecipes = async (): Promise<Set<string>> =>
         new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false }));
 
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
-          const result = await syncFile(context, options, { baseDir, file, prefix, ids });
+          const result = await syncFile(context, options, { baseDir, file, prefix, ids, config });
           dependencies.set(file, result.watched);
           if (result.duplicate) duplicates.add(file);
           else duplicates.delete(file);
@@ -95,8 +104,9 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         }
       };
 
+      const configErrors = await readConfig();
       const recipes = await listRecipes();
-      const errors = await compileRecipes(recipes);
+      const errors = [...configErrors, ...(await compileRecipes(recipes))];
       removeStale(recipes);
 
       // `watcher` is only set by `astro dev`: a build or a sync fails on any invalid
@@ -106,27 +116,32 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         return;
       }
       if (errors.length > 0) {
-        context.logger.warn(`${countRecipes(errors)} could not be compiled and will be loaded once fixed`);
+        context.logger.warn(`${countFiles(errors)} could not be compiled and will be loaded once fixed`);
       }
 
       context.watcher.add(baseDir);
       // A change recompiles the changed recipe and every recipe that (transitively)
-      // imports the changed file; the queue serialises the reloads.
+      // imports the changed file, or every recipe when `.gram/config.yaml` changed;
+      // the queue serialises the reloads.
       let queue = Promise.resolve();
       const onChange = (path: string) => {
         const file = toPosix(relative(baseDir, path));
-        if (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file)) return;
+        const isConfig = file === GRAM_CONFIG_FILE;
+        if (!isConfig && (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file))) return;
         const label = toPosix(relative(root, path));
         queue = queue.then(async () => {
           try {
+            const configErrors = isConfig ? await readConfig() : [];
             const current = await listRecipes();
             const index = buildReverseDependencyIndex(dependencyEdges(dependencies));
-            const affected = new Set([...transitiveDependents(index, file), ...duplicates].filter((f) => current.has(f)));
+            const affected = isConfig
+              ? new Set(current)
+              : new Set([...transitiveDependents(index, file), ...duplicates].filter((f) => current.has(f)));
             if (current.has(file)) affected.add(file);
             removeStale(current);
-            const reloadErrors = await compileRecipes(affected);
+            const reloadErrors = [...configErrors, ...(await compileRecipes(affected))];
             if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${label}`);
-            else context.logger.warn(`${countRecipes(reloadErrors)} could not be reloaded after a change to ${label}`);
+            else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
           } catch (error) {
             context.logger.error(`Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`);
           }
@@ -145,6 +160,7 @@ interface FileToSync {
   prefix: string;
   /** The id of every recipe file stored so far, updated when this one is stored. */
   ids: Map<string, string>;
+  config: GramProjectConfig;
 }
 
 interface SyncedFile {
@@ -163,9 +179,9 @@ interface SyncedFile {
 async function syncFile(
   context: LoaderContext,
   options: GramLoaderOptions,
-  { baseDir, file, prefix, ids }: FileToSync,
+  { baseDir, file, prefix, ids, config }: FileToSync,
 ): Promise<SyncedFile> {
-  const compiled = await compileGramFile(resolve(baseDir, file), { root: baseDir });
+  const compiled = await compileGramFile(resolve(baseDir, file), { root: baseDir, paths: config.paths });
   const { recipe, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   const result = {
@@ -188,12 +204,7 @@ async function syncFile(
     });
   }
 
-  for (const diagnostic of diagnostics) {
-    const message = formatDiagnostic(diagnostic, prefix);
-    if (diagnostic.severity === 'error') context.logger.error(message);
-    else if (diagnostic.severity === 'warning') context.logger.warn(message);
-    else context.logger.info(message);
-  }
+  logDiagnostics(context, diagnostics, prefix);
   if (hasError(diagnostics)) return result;
 
   // Like the glob loader, an entry whose id changed leaves its previous id.
@@ -210,6 +221,8 @@ async function syncFile(
     lang,
     renderer: JSON.stringify(options.renderer ?? {}),
     dependencies: JSON.stringify(dependencies),
+    // Its `paths:` aliases decide what `@use` resolves to.
+    gram_config: config.contents ?? '',
   });
   const filePath = `${prefix}${file}`;
   const existing = context.store.get(id);
@@ -224,6 +237,15 @@ async function syncFile(
     rendered: { html: toHTML(recipe, { ...options.renderer, lang }), metadata: {} },
   });
   return result;
+}
+
+function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagnostic[], prefix: string): void {
+  for (const diagnostic of diagnostics) {
+    const message = formatDiagnostic(diagnostic, prefix);
+    if (diagnostic.severity === 'error') context.logger.error(message);
+    else if (diagnostic.severity === 'warning') context.logger.warn(message);
+    else context.logger.info(message);
+  }
 }
 
 /** One edge per recipe and file it reads; the sets already hold the transitive imports. */
@@ -253,9 +275,9 @@ function recipeId(recipe: GramRecipeData, file: string): string {
   return slug ? String(slug) : file.replace(/\.gram$/, '');
 }
 
-function countRecipes(errors: readonly GramDiagnostic[]): string {
+function countFiles(errors: readonly GramDiagnostic[]): string {
   const count = new Set(errors.map((d) => d.file)).size;
-  return `${count} Gram recipe${count > 1 ? 's' : ''}`;
+  return `${count} Gram file${count > 1 ? 's' : ''}`;
 }
 
 function recipeLanguage(recipe: GramRecipeData): string | undefined {

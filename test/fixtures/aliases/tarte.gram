@@ -1,0 +1,8 @@
+---
+title: 'Tarte aux pommes'
+---
+@use "@bases/pate.gram" as &pate
+
+## Montage
+
+[Étaler] &pate{} et y ranger @pommes{4}.

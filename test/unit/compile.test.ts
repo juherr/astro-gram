@@ -15,6 +15,23 @@ describe('compileGramFile', () => {
     expect(result.recipe.sections.map((s) => s.title)).toEqual(['Pâte', 'Cuisson']);
   });
 
+  it('resolves `@use` aliases with the given `paths`', async () => {
+    const root = join(fixturesDir, 'aliases');
+
+    const result = await compileGramFile(join(root, 'tarte.gram'), { root, paths: { bases: './_shared/bases' } });
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.dependencies.map((d) => d.path)).toEqual(['_shared/bases/pate.gram', 'tarte.gram']);
+  });
+
+  it('reports an undeclared `@use` alias', async () => {
+    const root = join(fixturesDir, 'aliases');
+
+    const result = await compileGramFile(join(root, 'tarte.gram'), { root });
+
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', file: 'tarte.gram' }));
+  });
+
   it('composes modular recipes and reports their dependencies', async () => {
     const result = await compileGramFile(join(recipesDir, 'brookie.gram'), { root: recipesDir });
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFile, cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -163,6 +163,23 @@ describe('gramLoader', () => {
       /test\/fixtures\/duplicate-id\/complet\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"pain".*test\/fixtures\/duplicate-id\/blanc\.gram/,
     );
     expect(entries.get('pain')?.filePath).toBe('test/fixtures/duplicate-id/blanc.gram');
+  });
+
+  it('resolves `@use` aliases declared in `.gram/config.yaml` of the base directory', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    await gramLoader({ base: './test/fixtures/aliases' }).load(context);
+
+    expect([...entries.keys()]).toEqual(['tarte']);
+    expect(entries.get('tarte')?.data.sections.map((s) => s.title)).toContain('Pâte brisée');
+  });
+
+  it('fails on an invalid `.gram/config.yaml`', async () => {
+    const { context } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/invalid-config' }).load(context);
+
+    await expect(loading).rejects.toThrow(/test\/fixtures\/invalid-config\/\.gram\/config\.yaml error ASTRO_GRAM_CONFIG_INVALID/);
   });
 
   it('accepts a custom glob pattern', async () => {
@@ -382,6 +399,35 @@ describe('gramLoader in dev', () => {
     expect(entries.get('crepes')?.filePath).toBe('recipes/galette.gram');
   });
 
+  it('recompiles every recipe after a change to `.gram/config.yaml`', async () => {
+    const source = await readFile(join(recipes, 'brookie.gram'), 'utf-8');
+    await writeFile(join(recipes, 'brookie.gram'), source.replaceAll('"./_preparations/', '"@prep/'));
+    const { compiles, emit, entries, logs } = await startDev();
+    expect(entries.has('brookie')).toBe(false);
+    expect(logs).toContainEqual({ level: 'error', message: expect.stringMatching(/^recipes\/brookie\.gram.* error /) });
+    const before = compiles();
+
+    await mkdir(join(recipes, '.gram'));
+    await writeFile(join(recipes, '.gram/config.yaml'), 'paths:\n  prep: ./_preparations\n');
+    await emit('add', '.gram/config.yaml');
+
+    expect(compiles() - before).toBe(4);
+    expect(entries.get('brookie')?.filePath).toBe('recipes/brookie.gram');
+  });
+
+  it('logs an invalid `.gram/config.yaml` at startup without failing', async () => {
+    await mkdir(join(recipes, '.gram'));
+    await writeFile(join(recipes, '.gram/config.yaml'), 'paths: [unclosed\n');
+
+    const { entries, logs } = await startDev();
+
+    expect(entries.size).toBe(4);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/\.gram\/config\.yaml:\d+:\d+ error ASTRO_GRAM_CONFIG_INVALID/),
+    });
+  });
+
   it('ignores files outside the base directory or that are not Gram files', async () => {
     const { compiles, watcher, logs } = await startDev();
     const before = compiles();
@@ -406,6 +452,16 @@ describe('gramLoader digests', () => {
         compiler: expect.stringMatching(/^@gram-lang\/kitchen@\d+\.\d+\.\d+/),
         renderer_version: expect.stringMatching(/^\d+\.\d+\.\d+/),
       }),
+    ]);
+  });
+
+  it('depend on the `.gram/config.yaml` contents', async () => {
+    const { context, digestInputs } = createContext(repoRoot);
+
+    await gramLoader({ base: './test/fixtures/aliases' }).load(context);
+
+    expect(digestInputs).toEqual([
+      expect.objectContaining({ gram_config: 'paths:\n  bases: ./_shared/bases\n' }),
     ]);
   });
 });
