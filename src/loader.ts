@@ -382,6 +382,10 @@ function invalidSlug(slug: unknown): string | undefined {
   if (slug.trim() === '') return 'is empty';
   if (/[\u0000-\u001f\u007f]/.test(slug)) return 'holds a control character';
   if (slug.includes('\\')) return 'holds a backslash';
+  // Ids become URL paths: these would be decoded, or read as a query or a fragment.
+  if (slug.includes('%')) return 'holds a `%`, which URLs would decode';
+  if (slug.includes('?')) return 'holds a `?`, which URLs would read as a query';
+  if (slug.includes('#')) return 'holds a `#`, which URLs would read as a fragment';
   // A leading, trailing or doubled `/` makes an empty segment.
   if (slug.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) {
     return 'holds an empty, `.` or `..` segment';

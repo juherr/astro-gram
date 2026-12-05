@@ -808,6 +808,9 @@ describe('gramLoader slug validation', () => {
     ['a trailing slash', 'crepes/'],
     ['a backslash', 'desserts\\crepes'],
     ['a control character', "'crepes\u0007'"],
+    ['a percent-encoded `..` segment', "'%2e%2e/crepes'"],
+    ['a query string', "'crepes?foo=bar'"],
+    ['a fragment', "'crepes#section'"],
   ])('fails the build on %s, located at the `slug` key', async (_, slug) => {
     const { entries, loading } = await loadWithSlug(slug);
 

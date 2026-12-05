@@ -101,8 +101,9 @@ They do not change when a recipe's title changes. As with Astro's glob loader, a
 frontmatter key overrides the id (`slug: brookie-maison`); Gram's own `recipe.slug`, derived from
 the title, is not used. A slug is one entry id: unicode and sub-paths (`desserts/brookie`) are
 fine, but a list, an empty value, an empty, `.` or `..` segment (so a leading, trailing or doubled
-`/`), a backslash or a control character fails `astro build` with an `ASTRO_GRAM_INVALID_SLUG`
-error at the line of the key; `astro dev` logs it and skips the recipe. Two recipes resolving to
+`/`), a backslash, a `%`, `?` or `#` (which URLs would decode or cut off) or a control character
+fails `astro build` with an `ASTRO_GRAM_INVALID_SLUG` error at the line of the key; `astro dev`
+logs it and skips the recipe. Two recipes resolving to
 the same id fail `astro build` with an
 `ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
 path order, and loads the other one once the conflict is gone.
