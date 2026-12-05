@@ -67,7 +67,7 @@ cooking mode, shopping lists. Each needs a separate design.
 | Expose which durations are authored vs. estimated | Needed to publish Gram's own `prepTime` / `cookTime` / `totalTime` without inventing data; until then astro-gram publishes only authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
 | Clarify the license of renderer output and `gram.css` | Every site built with the renderer redistributes them. |
 | Keep `modifiers` in `aggregateSectionIngredients` | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
-| UI strings for `makes` and a cook time | `getDictionary().renderer` has `prepTime` and `totalTime` but no label for either, so `GramMetrics` cannot show them in the reader's language. |
+| UI strings for `makes` and a cook time | `getDictionary().renderer` has `prepTime` and `totalTime` but no label for either, so `GramMetrics` shows them only with a label the site supplies (`labels`). |
 
 ## Not planned here
 
