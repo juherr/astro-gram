@@ -54,6 +54,11 @@ describe('astro-gram/styles.css theme bridge', () => {
     expect(bridges().size).toBeGreaterThan(0);
   });
 
+  it('drives the strong border of the default view with --astro-gram-border-color', () => {
+    expect(bridges().get('--color-border')?.property).toBe('--astro-gram-border-color');
+    expect(bridges().get('--color-border-strong')?.property).toBe('--astro-gram-border-color');
+  });
+
   it('falls back to Gram’s own value, copied on the recipe’s root before the bridge', () => {
     const copies = captures();
 

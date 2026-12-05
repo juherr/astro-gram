@@ -296,8 +296,7 @@ on any ancestor of a recipe.
   property the site does not set leaves the token at Gram's own value (light or dark), so
   nothing changes until a site sets one. The other properties do not apply to this view, and
   Gram's other tokens (the step colours `--item-*-text`, the tinted surfaces
-  `--color-bg-subtle`, `--color-bg-muted`, `--color-surface*`, `--color-border-strong`, the
-  monospace font) have no counterpart.
+  `--color-bg-subtle`, `--color-bg-muted`, `--color-surface*`, the monospace font) have no counterpart.
 
 | Property | Default | Meaning | Default view (Gram tokens) |
 |---|---|---|---|
@@ -306,7 +305,7 @@ on any ancestor of a recipe.
 | `--astro-gram-font-family` | none | Font of the components (inherits the site's). | `--gram-font-sans` |
 | `--astro-gram-muted-color` | `#595959` | Secondary text: preparations, optional marks, origins, timer names and ratios, notes, metric labels (7.0:1 on white). | `--color-text-muted` |
 | `--astro-gram-accent-color` | `#1d4ed8` | Links: references to a preparation, note marks and their way back (6.7:1 on white). | — |
-| `--astro-gram-border-color` | `#d0d7de` | Decorative rules around the metrics and above the notes. | `--color-border` |
+| `--astro-gram-border-color` | `#d0d7de` | Decorative rules around the metrics and above the notes. | `--color-border`, `--color-border-strong` |
 | `--astro-gram-border-width` | `1px` | Width of those rules. | — |
 | `--astro-gram-line-height` | `1.5` | Line height of the components. | — |
 | `--astro-gram-small-font-size` | `0.875em` | Size of the metric labels and the notes. | — |

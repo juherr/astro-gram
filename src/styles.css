@@ -28,6 +28,7 @@
     --_astro-gram-color-text-muted: var(--color-text-muted);
     --_astro-gram-color-bg: var(--color-bg);
     --_astro-gram-color-border: var(--color-border);
+    --_astro-gram-color-border-strong: var(--color-border-strong);
     --_astro-gram-gram-font-sans: var(--gram-font-sans);
   }
 
@@ -38,6 +39,7 @@
     --color-text-muted: var(--astro-gram-muted-color, var(--_astro-gram-color-text-muted));
     --color-bg: var(--astro-gram-background, var(--_astro-gram-color-bg));
     --color-border: var(--astro-gram-border-color, var(--_astro-gram-color-border));
+    --color-border-strong: var(--astro-gram-border-color, var(--_astro-gram-color-border-strong));
     --gram-font-sans: var(--astro-gram-font-family, var(--_astro-gram-gram-font-sans));
   }
 }
