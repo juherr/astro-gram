@@ -173,6 +173,11 @@ Astro as a Vite alias. Without `gramSchema`, `data.image` stays the string as wr
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
 
+The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
+and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
+`image_alt`, `prep_time`, `cook_time`, `total_time`, `slug`); any other unknown key is still
+shown. The stored `data.meta` keeps them all.
+
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
 in practice `image`, which Gram does not hold) and `durationIssues()` (the authored durations

@@ -513,6 +513,16 @@ describe('gramLoader digests', () => {
     ]);
   });
 
+  it('depend on the frontmatter keys left out of the rendered HTML', async () => {
+    const { context, digestInputs } = createContext(exampleRoot);
+
+    await gramLoader({ base: './src/content/recipes', pattern: 'crepes.gram' }).load(context);
+
+    expect(digestInputs).toEqual([
+      expect.objectContaining({ hidden_keys: 'image,image_alt,prep_time,cook_time,total_time,slug' }),
+    ]);
+  });
+
   it('change when a `.gram/config.yaml` alias is retargeted, even to an identical module', async () => {
     const root = await mkdtemp(join(tmpdir(), 'astro-gram-aliases-'));
     try {
@@ -622,5 +632,23 @@ describe('gramLoader rendered HTML', () => {
     const html = entries.get('injection')?.rendered?.html ?? '';
     expect(html).toContain('Évasion &lt;/script&gt;');
     expect(html).not.toMatch(/<script|<img/i);
+  });
+
+  it('leaves astro-gram frontmatter conventions out of the byline, and in `meta`', async () => {
+    const { context, entries } = createContext(fixturesDir);
+
+    await gramLoader({ base: './conventions' }).load(context);
+
+    const entry = entries.get('gratin-dauphinois');
+    const labels = [...(entry?.rendered?.html ?? '').matchAll(/<span class="label">([^<]*):<\/span>/g)].map((m) => m[1]);
+    expect(labels).toEqual(['difficulty']);
+    expect(entry?.data.meta).toMatchObject({
+      slug: 'gratin-dauphinois',
+      image: 'https://example.com/images/gratin.jpg',
+      image_alt: 'Un gratin doré',
+      prep_time: '20 min',
+      cook_time: '1 h',
+      total_time: '1 h 20 min',
+    });
   });
 });
