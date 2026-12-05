@@ -10,6 +10,9 @@ export default defineConfig({
   testDir: 'test/e2e',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // A test that only passes on its retry still fails the CI run, so a
+  // flaky test shows up instead of hiding behind the retry.
+  failOnFlakyTests: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
