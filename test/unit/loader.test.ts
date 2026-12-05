@@ -641,6 +641,17 @@ describe('gramLoader images', () => {
     expect(entries.size).toBe(0);
   });
 
+  it('fails with the location of an `image` whose URL scheme is not http(s)', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/image-unsupported' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/image-unsupported\/script\.gram:4:1 error ASTRO_GRAM_IMAGE_UNSUPPORTED_URL: /,
+    );
+    expect(entries.size).toBe(0);
+  });
+
   it('puts the image in the digest', async () => {
     const { digestInputs } = await loadImages();
 

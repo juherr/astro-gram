@@ -1,0 +1,6 @@
+---
+title: 'Galette piégée'
+description: 'Une image qui exécute du script'
+image: javascript:alert(1)
+---
+[Mélanger] @farine{250g}.
