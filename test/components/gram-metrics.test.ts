@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { getDictionary } from '@gram-lang/i18n';
 import { formatDuration } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
-import { GramMetrics } from '../../src/components/index.ts';
+import { GramMetrics, type MetricName } from '../../src/components/index.ts';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { fixturesDir } from '../helpers.ts';
 import { render } from './render.ts';
@@ -61,7 +61,9 @@ describe('GramMetrics', () => {
 
   it('shows the values Gram has no label for once the site supplies one', async () => {
     const recipe = await withMeta({ makes: '12 cookies', cook_time: '10 min', prep_time: '5 min' });
-    const html = await render(GramMetrics, { recipe, lang: 'fr', labels: { cookTime: 'Cuisson', makes: 'Quantité' } });
+    // Typed with the public `MetricName`, as a site writing its labels would.
+    const labels: Partial<Record<MetricName, string>> = { cookTime: 'Cuisson', makes: 'Quantité' };
+    const html = await render(GramMetrics, { recipe, lang: 'fr', labels });
 
     expect(pairs(html)).toEqual([
       ['Quantité', '12 cookies'],
