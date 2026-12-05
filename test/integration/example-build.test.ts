@@ -65,8 +65,8 @@ describe('example site build', () => {
 
     expect(html).toContain('<h1>Brookie</h1>');
     expect(html).toMatch(/<dl id="brookie-metrics" class="astro-gram-metrics">/);
-    expect(html).toMatch(/<section class="astro-gram-ingredients" aria-labelledby="brookie-ingredients">/);
-    expect(html).toMatch(/<section class="astro-gram-steps" aria-labelledby="brookie-steps">/);
+    expect(html).toMatch(/<section class="astro-gram-ingredients">/);
+    expect(html).toMatch(/<section class="astro-gram-steps">/);
     expect(html.indexOf('astro-gram-metrics')).toBeLessThan(html.indexOf('astro-gram-ingredients'));
     expect(html.indexOf('astro-gram-ingredients')).toBeLessThan(html.indexOf('astro-gram-steps'));
     expect(html).not.toContain('gram-recipe');

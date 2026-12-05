@@ -22,7 +22,7 @@ describe('GramIngredients', () => {
   it('lists each section with a heading under a localized block heading, with no script', async () => {
     const html = await render(GramIngredients, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
 
-    expect(html).toMatch(/<section class="astro-gram-ingredients" aria-labelledby="ks-ingredients">/);
+    expect(html).toMatch(/<section class="astro-gram-ingredients">/);
     expect(html).toMatch(/<h2 id="ks-ingredients" class="astro-gram-ingredients-title">Ingredients<\/h2>/);
     expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual(['Dough', 'Bake']);
     expect(texts(html, 'astro-gram-ingredient-name')).toEqual(['flour', 'salt', 'water', 'butter', 'margarine', 'eggs', 'yeast', 'dough']);
