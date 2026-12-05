@@ -4,6 +4,8 @@
  * renderer's HTML): static semantic HTML, no client-side JavaScript, no
  * styles. Amounts, durations and temperatures are formatted by the official
  * Gram packages; what the renderer only shows in tooltips is visible text.
+ * Its sections carry no accessible name, so they are not landmarks (see
+ * GramIngredients): headings carry the structure.
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
@@ -43,11 +45,11 @@ const notesId = domId(prefix, 'notes');
 const sectionIds = sections.map((section, index) => (section.title ? domId(prefix, 'steps', index) : undefined));
 ---
 
-<section class="astro-gram-steps" aria-labelledby={titleId}>
+<section class="astro-gram-steps">
   <Heading id={titleId} class="astro-gram-steps-title">{strings.instructions}</Heading>
   {
     sections.map((section, index) => (
-      <section class="astro-gram-steps-section" aria-labelledby={sectionIds[index]}>
+      <section class="astro-gram-steps-section">
         {section.title && (
           <SectionHeading id={sectionIds[index]} class="astro-gram-steps-section-title">
             {section.title}
@@ -97,7 +99,7 @@ const sectionIds = sections.map((section, index) => (section.title ? domId(prefi
   }
   {
     notes.length > 0 && (
-      <section class="astro-gram-steps-notes" aria-labelledby={notesId}>
+      <section class="astro-gram-steps-notes">
         <SectionHeading id={notesId} class="astro-gram-steps-notes-title">
           {strings.notes}
         </SectionHeading>

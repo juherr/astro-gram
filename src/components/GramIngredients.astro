@@ -3,6 +3,10 @@
  * The ingredients of a recipe, built from the compiled model (not from the
  * renderer's HTML): static semantic HTML, no client-side JavaScript, no
  * styles. Amounts are aggregated and formatted by the official Gram packages.
+ * Its sections carry no accessible name, so they are not landmarks: a name
+ * made of UI strings and section titles would repeat on a page that shows
+ * several recipes, or the steps next to the ingredients. Headings carry the
+ * structure; the page owns its landmarks.
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
@@ -35,11 +39,11 @@ const GroupHeading = `h${Math.min(headingLevel + 1, 6)}` as HTMLTag;
 const titleId = domId(prefix, 'ingredients');
 ---
 
-<section class="astro-gram-ingredients" aria-labelledby={titleId}>
+<section class="astro-gram-ingredients">
   <Heading id={titleId} class="astro-gram-ingredients-title">{strings.ingredients}</Heading>
   {
     groups.map((g, index) => (
-      <section class="astro-gram-ingredients-group" aria-labelledby={g.title ? domId(prefix, 'ingredients', index) : undefined}>
+      <section class="astro-gram-ingredients-group">
         {g.title && (
           <GroupHeading id={domId(prefix, 'ingredients', index)} class="astro-gram-ingredients-group-title">
             {g.title}

@@ -119,7 +119,7 @@ describe('GramSteps', () => {
   it('lists each section under a localized block heading, with no script', async () => {
     const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
 
-    expect(html).toMatch(/<section class="astro-gram-steps" aria-labelledby="ks-steps">/);
+    expect(html).toMatch(/<section class="astro-gram-steps">/);
     expect(html).toMatch(/<h2 id="ks-steps" class="astro-gram-steps-title">Instructions<\/h2>/);
     expect(texts(html, 'astro-gram-steps-section-title')).toEqual(['Dough', 'Bake']);
     expect(texts(html, 'astro-gram-steps-output')).toEqual(['Intermediate result for this section: dough']);

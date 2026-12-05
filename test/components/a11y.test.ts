@@ -43,4 +43,36 @@ describe('accessibility of the native components', () => {
       }
     }
   }
+
+  for (const fixture of fixtures) {
+    it(`the three components of ${fixture} composed on one page have no finding`, async () => {
+      const props = { recipe: recipe(fixture), idPrefix: fixture };
+      const html = [
+        await render(GramMetrics, { ...props, durations: 'computed' }),
+        await render(GramIngredients, props),
+        await render(GramSteps, props),
+      ].join('\n');
+
+      expect(await a11yFindings(page(html, { title: recipe(fixture).title ?? fixture }))).toEqual([]);
+    });
+  }
+
+  for (const lang of langs) {
+    it(`the three components of every fixture composed on one page (${lang}) have no finding`, async () => {
+      const articles = await Promise.all(
+        fixtures.map(async (fixture) => {
+          const props = { recipe: recipe(fixture), lang, idPrefix: fixture, headingLevel: 3 };
+          const titleId = `${fixture}-title`;
+          return `<article aria-labelledby="${titleId}">
+<h2 id="${titleId}">${recipe(fixture).title ?? fixture}</h2>
+${await render(GramMetrics, { recipe: props.recipe, lang, idPrefix: fixture, durations: 'computed' })}
+${await render(GramIngredients, props)}
+${await render(GramSteps, props)}
+</article>`;
+        }),
+      );
+
+      expect(await a11yFindings(page(articles.join('\n'), { lang }))).toEqual([]);
+    });
+  }
 });
