@@ -25,7 +25,7 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 | P2 | Optional id override from frontmatter | e.g. a `slug` key, with duplicate-id detection and a located diagnostic. |
 | P2 | Typed metadata helpers | Normalise `meta` (numbers for `portions`, arrays for `author`) without changing the stored model. |
 | P2 | Validate structured data in CI | Run the generated JSON-LD through a Schema.org validator in the integration test. |
-| P3 | Fail-on-warning option | Mirror `gram check --strict` for CI. |
+| P3 | Fail-on-warning option | **Done.** `failOnWarning: true` counts warnings and infos as errors, as `gram check --strict` does (everything but a lint hint). |
 
 ## M2 — Composable UI components
 

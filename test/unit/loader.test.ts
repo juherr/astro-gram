@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LoaderContext } from 'astro/loaders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gramLoader } from '../../src/loader.ts';
+import { gramLoader, type GramLoaderOptions } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
 import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
 
@@ -123,6 +123,17 @@ describe('gramLoader', () => {
     });
   });
 
+  it('fails on warnings when failOnWarning is set, like `gram check --strict`', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/frontmatter-comment', failOnWarning: true }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/frontmatter-comment\/commented\.gram:1:1 error ASTRO_GRAM_FRONTMATTER_IGNORED/,
+    );
+    expect(entries.size).toBe(0);
+  });
+
   it('accepts a custom glob pattern', async () => {
     const { context, entries } = createContext(exampleRoot);
 
@@ -154,11 +165,11 @@ describe('gramLoader in dev', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function startDev() {
+  async function startDev(options: Omit<GramLoaderOptions, 'base'> = {}) {
     const watcher = new FakeWatcher();
     const fake = createContext(root);
     (fake.context as { watcher?: unknown }).watcher = watcher;
-    await gramLoader({ base: './recipes' }).load(fake.context);
+    await gramLoader({ base: './recipes', ...options }).load(fake.context);
     let reloads = 0;
     /** Emits a watcher event and resolves once the loader has processed it. */
     const emit = async (event: 'add' | 'change' | 'unlink', file: string) => {
@@ -267,6 +278,19 @@ describe('gramLoader in dev', () => {
 
     expect(entries.has('crepes')).toBe(false);
     expect(entries.get('crepes-sucrees')?.filePath).toBe('recipes/crepes-sucrees.gram');
+  });
+
+  it('logs warnings as errors with failOnWarning, without failing, and skips the recipe', async () => {
+    await cp(join(fixturesDir, 'frontmatter-comment/commented.gram'), join(recipes, 'commented.gram'));
+
+    const { entries, logs } = await startDev({ failOnWarning: true });
+
+    expect(entries.has('commented')).toBe(false);
+    expect(entries.has('crepes')).toBe(true);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/commented\.gram:1:1 error ASTRO_GRAM_FRONTMATTER_IGNORED/),
+    });
   });
 
   it('ignores files outside the base directory or that are not Gram files', async () => {

@@ -90,6 +90,7 @@ const { Content } = await render(recipe);
 | `pattern` | `['**/*.gram', '!**/_*.gram', '!**/_*/**']` | Glob(s) relative to `base`. Files and folders starting with `_` are modules to import, not recipes. |
 | `locale` | `en` | UI language of the rendered HTML when a recipe has no `language` frontmatter key. |
 | `renderer` | `{}` | Options passed to `toHTML()` of `@gram-lang/renderer` (classes, icons, comments…). |
+| `failOnWarning` | `false` | Treat warnings and infos as errors, like `gram check --strict`: `astro build` fails, `astro dev` logs them and skips the recipe. |
 
 Entry ids are the file paths relative to `base`, without the extension (`desserts/brookie`).
 They do not change when a recipe's title changes.

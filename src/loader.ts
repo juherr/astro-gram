@@ -25,6 +25,11 @@ export interface GramLoaderOptions {
   locale?: string;
   /** Options passed to the official renderer (`@gram-lang/renderer`) for the stored HTML. */
   renderer?: Omit<RendererOptions, 'lang'>;
+  /**
+   * Treats every warning and info diagnostic as an error, like `gram check --strict`:
+   * `astro build` fails, `astro dev` logs it and skips the recipe. Defaults to `false`.
+   */
+  failOnWarning?: boolean;
 }
 
 const LOADER_VERSION = '1';
@@ -140,7 +145,9 @@ async function syncFile(
   options: GramLoaderOptions,
   { baseDir, file, id, prefix }: FileToSync,
 ): Promise<SyncedFile> {
-  const { recipe, diagnostics, dependencies, missing } = await compileGramFile(resolve(baseDir, file), { root: baseDir });
+  const compiled = await compileGramFile(resolve(baseDir, file), { root: baseDir });
+  const { recipe, dependencies, missing } = compiled;
+  const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   const result = { diagnostics, watched: new Set([file, ...dependencies.map((d) => d.path), ...missing]) };
 
   for (const diagnostic of diagnostics) {
@@ -183,6 +190,14 @@ function* dependencyEdges(dependencies: ReadonlyMap<string, ReadonlySet<string>>
       if (to !== from) yield { from, to };
     }
   }
+}
+
+/**
+ * `gram check --strict` counts every diagnostic but a lint hint as an error, infos
+ * included; compiler diagnostics never are hints, so all of them become errors.
+ */
+function asError(diagnostic: GramDiagnostic): GramDiagnostic {
+  return diagnostic.severity === 'error' ? diagnostic : { ...diagnostic, severity: 'error' };
 }
 
 function toId(file: string): string {
