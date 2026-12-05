@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LoaderContext } from 'astro/loaders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gramLoader, type GramLoaderOptions } from '../../src/loader.ts';
+import { z } from 'astro/zod';
+import { gramLoader, gramSchema, type GramLoaderOptions } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
 import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
 
@@ -428,6 +429,37 @@ describe('gramLoader in dev', () => {
     });
   });
 
+  it('recompiles only the recipes whose image changed', async () => {
+    const { compiles, emit, logs } = await startDev();
+    const before = compiles();
+
+    await emit('change', 'crepes.jpg');
+
+    expect(compiles() - before).toBe(1);
+    expect(logs).toContainEqual({ level: 'info', message: 'Reloaded Gram recipes after a change to recipes/crepes.jpg' });
+  });
+
+  it('logs a missing image without failing, and loads the recipe once the image is added, even outside the base', async () => {
+    await writeFile(
+      join(recipes, 'galette.gram'),
+      "---\ntitle: 'Galette'\nimage: ../photos/galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
+    );
+
+    const { entries, emit, logs } = await startDev();
+
+    expect(entries.has('galette')).toBe(false);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
+    });
+
+    await mkdir(join(root, 'photos'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'photos/galette.jpg'));
+    await emit('add', '../photos/galette.jpg');
+
+    expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('../photos/galette.jpg');
+  });
+
   it('ignores files outside the base directory or that are not Gram files', async () => {
     const { compiles, watcher, logs } = await startDev();
     const before = compiles();
@@ -463,6 +495,86 @@ describe('gramLoader digests', () => {
     expect(digestInputs).toEqual([
       expect.objectContaining({ gram_config: 'paths:\n  bases: ./_shared/bases\n' }),
     ]);
+  });
+});
+
+describe('gramLoader images', () => {
+  async function loadImages() {
+    const fake = createContext(repoRoot);
+    await gramLoader({ base: './test/fixtures/images' }).load(fake.context);
+    return fake;
+  }
+
+  it('copies the `image` frontmatter key to `data.image`, leaving `meta` as Gram wrote it', async () => {
+    const { entries } = await loadImages();
+
+    const data = entries.get('relative')?.data as GramRecipeData & { image?: unknown };
+    expect(data.image).toBe('./photo.jpg');
+    expect(data.meta?.image).toBe('./photo.jpg');
+    expect(entries.get('relative')?.filePath).toBe('test/fixtures/images/relative.gram');
+  });
+
+  it('makes a bare file name that exists next to the recipe relative, as Astro’s `image()` does', async () => {
+    const { entries } = await loadImages();
+
+    expect((entries.get('bare')?.data as { image?: unknown }).image).toBe('./photo.jpg');
+  });
+
+  it('passes remote URLs and aliases through unchanged', async () => {
+    const { entries } = await loadImages();
+
+    expect((entries.get('remote')?.data as { image?: unknown }).image).toBe('https://example.com/images/galette.jpg');
+    expect((entries.get('alias')?.data as { image?: unknown }).image).toBe('~/assets/galette.jpg');
+  });
+
+  it('adds no `image` to recipes without one', async () => {
+    const { context, entries } = createContext(exampleRoot);
+
+    await gramLoader({ base: './src/content/recipes' }).load(context);
+
+    expect(entries.get('brookie')?.data).not.toHaveProperty('image');
+  });
+
+  it('fails with the location of an `image` whose file is missing', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/image-missing' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/image-missing\/missing\.gram:4:1 error ASTRO_GRAM_IMAGE_NOT_FOUND: .*\.\/absente\.jpg/,
+    );
+    expect(entries.size).toBe(0);
+  });
+
+  it('puts the image in the digest', async () => {
+    const { digestInputs } = await loadImages();
+
+    expect(digestInputs).toContainEqual(expect.objectContaining({ image: './photo.jpg' }));
+  });
+});
+
+describe('gramSchema', () => {
+  const image = () => z.string().transform((src) => `resolved:${src}`);
+
+  it('resolves `data.image` with the `image()` helper and keeps every Gram field', async () => {
+    const { context, entries } = createContext(repoRoot);
+    await gramLoader({ base: './test/fixtures/images' }).load(context);
+    const data = entries.get('relative')?.data as GramRecipeData;
+
+    const parsed = await gramSchema({ image }).parseAsync(data);
+
+    expect(parsed).toEqual({ ...data, image: 'resolved:./photo.jpg' });
+  });
+
+  it('leaves recipes without an image unchanged', async () => {
+    const { context, entries } = createContext(exampleRoot);
+    await gramLoader({ base: './src/content/recipes' }).load(context);
+    const data = entries.get('brookie')?.data as GramRecipeData;
+
+    const parsed = await gramSchema({ image }).parseAsync(data);
+
+    expect(parsed).toEqual(data);
+    expect(parsed).not.toHaveProperty('image');
   });
 });
 

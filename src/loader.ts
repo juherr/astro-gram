@@ -3,16 +3,41 @@ import { fileURLToPath } from 'node:url';
 import { buildReverseDependencyIndex, transitiveDependents, type DependencyEdge } from '@gram-lang/modules';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
+import type { ImageMetadata } from 'astro';
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import { formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
+import { recipeImage } from './image.ts';
 
 export type { GramRecipeData } from './compile.ts';
 export type { GramDiagnostic } from './diagnostics.ts';
 export { GramLoadError } from './diagnostics.ts';
+export { IMAGE_KEY } from './image.ts';
+
+/**
+ * An entry's `data`: the official compiled model, plus `image`, the `image`
+ * frontmatter key of the recipe. `meta.image` keeps the value as written.
+ * With the loader's own schema `image` is a string: a path relative to the
+ * recipe file (a bare file name made `./name`) or a URL. With `gramSchema` it
+ * is the `ImageMetadata` of a local file, or the URL string of a remote one.
+ */
+export type GramEntryData<TImage = string> = GramRecipeData & { image?: TImage };
+
+/**
+ * The collection schema that resolves `data.image` through Astro's image
+ * pipeline, with the `image()` helper Astro passes to a collection schema
+ * (a loader's own schema does not receive it):
+ * `defineCollection({ loader: gramLoader(…), schema: gramSchema })`. It
+ * replaces the loader's schema and keeps every other field as compiled.
+ */
+export function gramSchema({ image }: { image: () => z.ZodType }) {
+  return z
+    .looseObject({ image: image().optional() })
+    .transform((data) => data as unknown as GramEntryData<ImageMetadata | string>);
+}
 
 /** Files and folders whose name starts with `_` are modules to import, not recipes. */
 export const DEFAULT_PATTERN: readonly string[] = ['**/*.gram', '!**/_*.gram', '!**/_*/**'];
@@ -33,7 +58,8 @@ export interface GramLoaderOptions {
   failOnWarning?: boolean;
 }
 
-const LOADER_VERSION = '1';
+// '2': entries gained `data.image`.
+const LOADER_VERSION = '2';
 
 /**
  * An Astro content loader for Gram recipes. Each `.gram` file becomes an entry
@@ -45,7 +71,7 @@ export function gramLoader(options: GramLoaderOptions): Loader {
 
   return {
     name: 'astro-gram',
-    schema: z.custom<GramRecipeData>((value) => typeof value === 'object' && value !== null),
+    schema: z.custom<GramEntryData>((value) => typeof value === 'object' && value !== null),
     load: async (context) => {
       const root = fileURLToPath(context.config.root);
       const baseDir = resolve(root, options.base);
@@ -121,13 +147,14 @@ export function gramLoader(options: GramLoaderOptions): Loader {
 
       context.watcher.add(baseDir);
       // A change recompiles the changed recipe and every recipe that (transitively)
-      // imports the changed file, or every recipe when `.gram/config.yaml` changed;
-      // the queue serialises the reloads.
+      // imports or shows the changed file, or every recipe when `.gram/config.yaml`
+      // changed; the queue serialises the reloads.
       let queue = Promise.resolve();
       const onChange = (path: string) => {
         const file = toPosix(relative(baseDir, path));
         const isConfig = file === GRAM_CONFIG_FILE;
-        if (!isConfig && (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file))) return;
+        const isDependency = [...dependencies.values()].some((files) => files.has(file));
+        if (!isConfig && !isDependency && (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file))) return;
         const label = toPosix(relative(root, path));
         queue = queue.then(async () => {
           try {
@@ -181,12 +208,22 @@ async function syncFile(
   options: GramLoaderOptions,
   { baseDir, file, prefix, ids, config }: FileToSync,
 ): Promise<SyncedFile> {
-  const compiled = await compileGramFile(resolve(baseDir, file), { root: baseDir, paths: config.paths });
+  const entry = resolve(baseDir, file);
+  const compiled = await compileGramFile(entry, { root: baseDir, paths: config.paths });
   const { recipe, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
+  // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
+  // Its appearance or removal decides whether the recipe is valid, so it is watched.
+  const image = recipeImage(recipe, entry, file, dependencies.find((d) => d.path === file)?.source);
+  if (image.diagnostic) diagnostics.push(image.diagnostic);
   const result = {
     diagnostics,
-    watched: new Set([file, ...dependencies.map((d) => d.path), ...missing]),
+    watched: new Set([
+      file,
+      ...dependencies.map((d) => d.path),
+      ...missing,
+      ...(image.file ? [toPosix(relative(baseDir, image.file))] : []),
+    ]),
     duplicate: false,
   };
 
@@ -223,12 +260,16 @@ async function syncFile(
     dependencies: JSON.stringify(dependencies),
     // Its `paths:` aliases decide what `@use` resolves to.
     gram_config: config.contents ?? '',
+    // A bare file name becomes `./name` once the file exists.
+    image: image.src ?? '',
   });
   const filePath = `${prefix}${file}`;
   const existing = context.store.get(id);
   if (existing?.digest === digest && existing.filePath === filePath) return result;
 
-  const data = await context.parseData({ id, data: recipe as unknown as Record<string, unknown>, filePath });
+  // `filePath` lets Astro's `image()` helper resolve `data.image` relative to the recipe.
+  const entryData: GramEntryData = image.src === undefined ? recipe : { ...recipe, image: image.src };
+  const data = await context.parseData({ id, data: entryData as unknown as Record<string, unknown>, filePath });
   context.store.set({
     id,
     data,

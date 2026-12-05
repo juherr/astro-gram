@@ -6,6 +6,7 @@ tags: ['dessert', 'goûter']
 category: 'Dessert'
 portions: 4
 language: fr
+image: ./crepes.jpg
 ---
 ## Pâte
 
