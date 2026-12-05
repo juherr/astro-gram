@@ -1,0 +1,92 @@
+---
+/**
+ * The ingredients of a recipe, built from the compiled model (not from the
+ * renderer's HTML): static semantic HTML, no client-side JavaScript, no
+ * styles. Amounts are aggregated and formatted by the official Gram packages.
+ */
+import type { HTMLTag } from 'astro/types';
+import type { GramRecipeData } from '../compile.ts';
+import { domId, ingredientGroups, rendererStrings, resolveLang } from '../view.ts';
+
+export interface Props {
+  /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
+  recipe: GramRecipeData;
+  /** UI language. Defaults to the recipe's `language` frontmatter key, then `en`. */
+  lang?: string;
+  /** Level of the block heading (default 2); section headings sit one level below. */
+  headingLevel?: 1 | 2 | 3 | 4 | 5;
+  /** `section` (default): one list per section; `recipe`: the recipe-wide shopping list. */
+  group?: 'section' | 'recipe';
+  /**
+   * Prefix of the HTML ids, to keep them unique when several recipes share a
+   * page; pass the entry `id`. Defaults to `astro-gram-` and Gram's title slug.
+   */
+  idPrefix?: string;
+}
+
+const { recipe, headingLevel = 2, group = 'section' } = Astro.props;
+const lang = resolveLang(recipe, Astro.props.lang);
+const strings = rendererStrings(lang);
+const prefix = Astro.props.idPrefix ?? `astro-gram-${recipe.slug ?? 'recipe'}`;
+const groups = ingredientGroups(recipe, { group, lang });
+const optional = `(${strings.optional.toLocaleLowerCase(lang)})`;
+const Heading = `h${headingLevel}` as HTMLTag;
+const GroupHeading = `h${Math.min(headingLevel + 1, 6)}` as HTMLTag;
+const titleId = domId(prefix, 'ingredients');
+---
+
+<section class="astro-gram-ingredients" aria-labelledby={titleId}>
+  <Heading id={titleId} class="astro-gram-ingredients-title">{strings.ingredients}</Heading>
+  {
+    groups.map((g, index) => (
+      <section class="astro-gram-ingredients-group" aria-labelledby={g.title ? domId(prefix, 'ingredients', index) : undefined}>
+        {g.title && (
+          <GroupHeading id={domId(prefix, 'ingredients', index)} class="astro-gram-ingredients-group-title">
+            {g.title}
+            {g.origin && (
+              <Fragment>
+                {' '}
+                <span class="astro-gram-ingredients-origin">({g.origin})</span>
+              </Fragment>
+            )}
+          </GroupHeading>
+        )}
+        <ul class="astro-gram-ingredient-list">
+          {g.items.map((item) => (
+            <li class={`astro-gram-ingredient astro-gram-ingredient-${item.kind}`}>
+              {/* Explicit spaces: the text must read right without styles. */}
+              {(item.options ?? [item]).map((choice, i) => (
+                <Fragment>
+                  {i > 0 && (
+                    <Fragment>
+                      {' '}
+                      <span class="astro-gram-ingredient-or">{strings.or}</span>{' '}
+                    </Fragment>
+                  )}
+                  {choice.quantity && (
+                    <Fragment>
+                      <span class="astro-gram-ingredient-quantity">{choice.quantity}</span>{' '}
+                    </Fragment>
+                  )}
+                  <span class="astro-gram-ingredient-name">{choice.name}</span>
+                  {choice.preparation && (
+                    <Fragment>
+                      {', '}
+                      <span class="astro-gram-ingredient-preparation">{choice.preparation}</span>
+                    </Fragment>
+                  )}
+                  {choice.optional && (
+                    <Fragment>
+                      {' '}
+                      <span class="astro-gram-ingredient-optional">{optional}</span>
+                    </Fragment>
+                  )}
+                </Fragment>
+              ))}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</section>
