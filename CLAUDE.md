@@ -20,6 +20,9 @@ npm run test:unit           # vitest project "unit" (test/unit)
 npm run test:components     # vitest project "components": .astro components via the container API
 npm run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
 npx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
+npx playwright install chromium   # once, for the browser tests
+npm run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
+                            # not in verify; CI runs it as the `e2e` job
 npm run example:dev         # example site on http://localhost:4321
 npm run example:build
 ```

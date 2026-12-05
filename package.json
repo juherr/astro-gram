@@ -38,6 +38,7 @@
     "typecheck": "tsc --noEmit && astro check && npm run check --workspace examples/basic",
     "example:dev": "npm run dev --workspace examples/basic",
     "example:build": "npm run build --workspace examples/basic",
+    "test:e2e": "npm run example:build && playwright test",
     "verify": "npm run typecheck && npm test"
   },
   "peerDependencies": {
@@ -55,6 +56,7 @@
   "devDependencies": {
     "@adobe/structured-data-validator": "^1.7.1",
     "@astrojs/check": "^0.9.12",
+    "@playwright/test": "^1.65.2",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.11",
     "astro": "^7.4.14",
