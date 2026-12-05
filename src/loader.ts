@@ -10,7 +10,7 @@ import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import { errorDiagnostic, formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
-import { recipeMetadata } from './meta.ts';
+import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 
@@ -344,7 +344,7 @@ function asError(diagnostic: GramDiagnostic): GramDiagnostic {
  */
 function recipeId(recipe: GramRecipeData, file: string): string {
   // Raw, not `recipeMetadata()`'s trimmed text: the id must stay Astro's.
-  const slug = recipe.meta?.slug;
+  const slug = recipe.meta?.[SLUG_KEY];
   return slug ? String(slug) : file.replace(/\.gram$/, '');
 }
 
