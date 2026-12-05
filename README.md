@@ -232,7 +232,7 @@ const { recipe } = Astro.props; // a collection entry
 <GramSteps recipe={recipe.data} />
 ```
 
-Their HTML ids default to `astro-gram-<entry id>-…`, unique per entry and per instance on a page
+Their HTML ids default to `astro-gram-<entry id>-…`, unique per page render
 (see [their choices](#choices-of-the-native-components)); `idPrefix` replaces the default as given.
 
 They ship no JavaScript, and no styles unless the page imports
@@ -454,10 +454,12 @@ applies only to cross-origin resources: a built page links its own same-origin s
 - Ids (`<prefix>-ingredients`, `<prefix>-steps-0`, `<prefix>-note-1`…) start with `idPrefix`,
   which defaults to `astro-gram-` and the entry id (`data.astroGram.id`, with every character
   outside `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `-`; Gram's slug of the title for data
-  compiled outside the loader). A later instance of the same component with the same default
-  prefix on one page gets `-2`, `-3`…, so the first keeps its anchors: two recipes with the same
-  title, or the same recipe shown twice, never share an id. An explicit `idPrefix` is used as
-  given, never suffixed: the site then keeps it unique.
+  compiled outside the loader). Default prefixes are unique per page render: when a component's
+  prefix is already taken on the page (by the same recipe shown again, by entries such as
+  `desserts/pain` and `desserts-pain` that give the same prefix, by an entry whose id ends in
+  `-2`, or by an explicit `idPrefix`), it gets the first free `-2`, `-3`…. Which copy receives
+  the suffix follows render order, so the first one rendered keeps its anchors. An explicit
+  `idPrefix` is used as given, never suffixed: the site then keeps it unique.
 
 Unstyled, they take the site's colours. The defaults of `astro-gram/components.css` reach AA on
 a light page (see [Styles of the native components](#styles-of-the-native-components)).
