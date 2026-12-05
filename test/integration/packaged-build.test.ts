@@ -48,15 +48,19 @@ async function createConsumer(tarball: string): Promise<void> {
   await write(
     join(projectDir, 'src/content.config.ts'),
     `import { defineCollection } from 'astro:content';
-import { gramLoader } from 'astro-gram/loader';
+import { gramLoader, gramSchema } from 'astro-gram/loader';
 
 export const collections = {
-  recipes: defineCollection({ loader: gramLoader({ base: './src/content/recipes', locale: 'fr' }) }),
+  recipes: defineCollection({
+    loader: gramLoader({ base: './src/content/recipes', locale: 'fr' }),
+    schema: gramSchema,
+  }),
 };
 `,
   );
   await mkdir(join(projectDir, 'src/content/recipes'), { recursive: true });
   await copyFile(join(recipesDir, 'crepes.gram'), join(projectDir, 'src/content/recipes/crepes.gram'));
+  await copyFile(join(recipesDir, 'crepes.jpg'), join(projectDir, 'src/content/recipes/crepes.jpg'));
   await write(
     join(projectDir, 'src/pages/recettes/[...id].astro'),
     `---
@@ -73,7 +77,7 @@ const { recipe } = Astro.props;
 
 <html lang="fr">
   <head>
-    <GramJsonLd recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} />
+    <GramJsonLd recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} image={recipe.data.image} />
   </head>
   <body><GramRecipe recipe={recipe.data} /></body>
 </html>
@@ -135,6 +139,7 @@ describe('packaged library', () => {
     expect(html).toContain('<article class="gram-recipe">');
     expect(html).toContain('Crêpes du dimanche');
     expect(html).toMatch(/<script type="application\/ld\+json">.*"@type":"Recipe".*<\/script>/s);
+    expect(html).toMatch(/"image":\["https:\/\/example\.com\/_astro\/crepes\.[^"/]+\.webp"\]/);
   });
 
   it('renders the recipe through render(entry) with the packaged stylesheet', async () => {

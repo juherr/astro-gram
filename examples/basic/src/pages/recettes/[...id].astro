@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { GramJsonLd, GramRecipe } from 'astro-gram/components';
 import Base from '../../layouts/Base.astro';
@@ -14,9 +15,12 @@ interface Props {
 
 const { recipe } = Astro.props;
 const title = recipe.data.title ?? recipe.id;
+// `gramSchema` resolves a local file to `ImageMetadata`; a remote URL stays a string.
+const { image } = recipe.data;
 ---
 
 <Base title={title}>
-  <GramJsonLd slot="head" recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} />
+  <GramJsonLd slot="head" recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} image={image} />
+  {typeof image === 'string' ? <img src={image} alt={title} /> : image && <Image src={image} alt={title} />}
   <GramRecipe recipe={recipe.data} />
 </Base>

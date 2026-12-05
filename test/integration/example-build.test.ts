@@ -14,6 +14,10 @@ async function listFiles(dir: string): Promise<string[]> {
 }
 
 const page = (path: string) => readFile(join(dist, path), 'utf-8');
+const jsonLdOf = (html: string) =>
+  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
+/** Recipes whose frontmatter has an `image`: a local file for crepes, a remote URL for salade-minute. */
+const illustrated = ['crepes', 'salade-minute'];
 
 describe('example site build', () => {
   beforeAll(async () => {
@@ -73,18 +77,38 @@ describe('example site build', () => {
     expect(jsonLd).not.toHaveProperty('totalTime');
   });
 
-  it('passes the Google recipe rich result rules, image aside', async () => {
+  it('renders the recipe image through Astro’s image pipeline, and a remote one as is', async () => {
+    const crepes = await page('recettes/crepes/index.html');
+    const salade = await page('recettes/salade-minute/index.html');
+
+    const local = crepes.match(/<img\b[^>]*\bsrc="\/(_astro\/crepes\.[^"]+\.webp)"[^>]*>/);
+    expect(local, 'optimized crepes image').not.toBeNull();
+    expect(local?.[0]).toMatch(/width="1200"/);
+    expect(local?.[0]).toMatch(/alt="Crêpes du dimanche"/);
+    expect(await listFiles(dist)).toContain(local?.[1]);
+    expect(salade).toMatch(/<img\b[^>]*\bsrc="https:\/\/example\.com\/images\/salade-minute\.jpg"/);
+  });
+
+  it('publishes the absolute URL of the optimized image in the structured data', async () => {
+    const crepes = jsonLdOf(await page('recettes/crepes/index.html'));
+    const salade = jsonLdOf(await page('recettes/salade-minute/index.html'));
+
+    expect(crepes.image).toEqual([expect.stringMatching(/^https:\/\/example\.com\/_astro\/crepes\.[^/]+\.webp$/)]);
+    expect(salade.image).toEqual(['https://example.com/images/salade-minute.jpg']);
+  });
+
+  it('passes the Google recipe rich result rules, with no error for illustrated recipes', async () => {
     // Offline: without a Schema.org vocabulary, the validator applies only its
     // Google rich result rules (Recipe, HowToStep, HowToSection, Person…).
     const validator = new Validator();
 
     for (const id of recipeIds) {
-      const html = await page(`recettes/${id}/index.html`);
-      const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}');
+      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
       const issues = await validator.validate({ jsonld: { Recipe: [jsonLd] } });
 
-      // The example has no photos: `image` is the gap richResultGaps() reports.
-      expect(issues.filter((i) => i.severity === 'ERROR').map((i) => i.fieldNames), id).toEqual([['image']]);
+      // A recipe without an `image` keeps the one gap richResultGaps() reports.
+      const expected = illustrated.includes(id) ? [] : [['image']];
+      expect(issues.filter((i) => i.severity === 'ERROR').map((i) => i.fieldNames), id).toEqual(expected);
       // Recommended properties may be missing; none may be malformed (durations included).
       const malformed = issues.filter((i) => !/^(Missing field|Required attribute "image")/.test(i.issueMessage));
       expect(malformed, id).toEqual([]);

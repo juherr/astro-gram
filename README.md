@@ -11,7 +11,8 @@ packages.
 
 - `gramLoader()`: an Astro content loader that discovers `.gram` files, composes their `@use`
   imports and compiles them with the official pipeline.
-- Each entry's `data` is the official compiled model (`@gram-lang/kitchen`), and its rendered
+- Each entry's `data` is the official compiled model (`@gram-lang/kitchen`), plus the recipe's
+  `image` resolved by Astro's image pipeline (see [Images](#images)), and its rendered
   content is the official HTML view (`@gram-lang/renderer`), so `render(entry)` works as it
   does for Markdown.
 - Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
@@ -99,12 +100,61 @@ the title, is not used. Two recipes resolving to the same id fail `astro build` 
 `ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
 path order, and loads the other one once the conflict is gone.
 
+### Images
+
+A recipe names its photo with an `image` frontmatter key (an astro-gram convention; Gram keeps it
+as an unknown key), following Astro's convention for content collections: a path relative to the
+`.gram` file, or a remote URL.
+
+```gram
+---
+title: 'Crêpes du dimanche'
+image: ./crepes.jpg
+---
+```
+
+The loader copies the value to `data.image` (`meta.image` keeps it as written). To resolve it
+through Astro's image pipeline, declare `gramSchema` as the collection schema: it applies Astro's
+`image()` helper, which Astro only hands to a collection schema, never to a loader's.
+
+```ts
+import { gramLoader, gramSchema } from 'astro-gram/loader';
+
+export const collections = {
+  recipes: defineCollection({
+    loader: gramLoader({ base: './src/content/recipes' }),
+    schema: gramSchema,
+  }),
+};
+```
+
+`data.image` is then the `ImageMetadata` of a local file, for `<Image>`, `<Picture>` or
+`getImage()`, or the string of a remote URL, passed through as Astro does. `GramJsonLd` accepts
+either and publishes the absolute URL of the optimized image:
+
+```astro
+---
+import { Image } from 'astro:assets';
+const { image } = recipe.data;
+const title = recipe.data.title ?? recipe.id;
+---
+<GramJsonLd recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} image={image} />
+{typeof image === 'string' ? <img src={image} alt={title} /> : image && <Image src={image} alt={title} />}
+```
+
+A path starting with `.` that points at no file fails `astro build` with an
+`ASTRO_GRAM_IMAGE_NOT_FOUND` error at the line of the key; `astro dev` logs it, skips the recipe
+and loads it once the file appears. A bare file name (`image: crepes.jpg`) that exists next to the
+recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
+Astro as a Vite alias. Without `gramSchema`, `data.image` stays the string as written, and
+`GramJsonLd` refuses a value that is not an absolute URL rather than publishing a relative path.
+
 ### Components
 
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?`, `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
@@ -186,7 +236,14 @@ Decisions:
   reads the same file, but a `.gram/` folder above `base` (which `gram` would find by walking up)
   and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
   invalid file fails the build; in dev it is logged and every recipe is recompiled when it changes.
-- No images, dates or publication status conventions yet; pass them to `GramJsonLd` yourself.
+- One image per recipe, without alt text: the example uses the title. No dates or publication
+  status conventions yet; pass them to `GramJsonLd` yourself.
+- `gramSchema` replaces the loader's schema, as any collection schema does: a site that needs
+  its own schema must keep every compiled field and apply `image()` to `image` itself.
+- A missing image behind a Vite alias or an absolute path is not checked by the loader: Astro
+  reports it at build time with its own `ImageNotFound` error, which does not name the recipe.
+- In dev, the image's own changes are Astro's (the entry stores its path, imported through Vite);
+  the loader only watches whether the file exists.
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
   `astro-gram/styles.css` hides it.
 - No ingredient database, so no nutrition or mass analysis.
