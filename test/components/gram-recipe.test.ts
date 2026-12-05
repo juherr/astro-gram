@@ -26,4 +26,13 @@ describe('GramRecipe', () => {
     expect(labels).toEqual(['difficulty']);
     expect(recipe.meta).toEqual(meta);
   });
+
+  it('renders in the first language of a list-valued `language`, like the loader', async () => {
+    const root = join(fixturesDir, 'language-list');
+    const { recipe } = await compileGramFile(join(root, 'salade.gram'), { root });
+
+    const html = await render(GramRecipe, { recipe });
+
+    expect(html).toContain('Temps total');
+  });
 });

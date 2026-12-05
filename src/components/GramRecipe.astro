@@ -7,20 +7,19 @@ import '../styles.css';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import type { GramRecipeData } from '../compile.ts';
 import { rendererInput } from '../render-input.ts';
+import { resolveLang } from '../view.ts';
 
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
   recipe: GramRecipeData;
-  /** UI language. Defaults to the recipe's `language` frontmatter key, then `en`. */
+  /** UI language. Defaults to the recipe's `language` frontmatter key (its first value), then `en`. */
   lang?: string;
   /** Options of `@gram-lang/renderer` (classes, icons, comments, ...). */
   options?: Omit<RendererOptions, 'lang'>;
 }
 
 const { recipe, lang, options } = Astro.props;
-const meta = (recipe.meta ?? {}) as Record<string, unknown>;
-const recipeLang = typeof meta.language === 'string' ? meta.language : undefined;
-const html = toHTML(rendererInput(recipe), { ...options, lang: lang ?? recipeLang ?? 'en' });
+const html = toHTML(rendererInput(recipe), { ...options, lang: resolveLang(recipe, lang) });
 ---
 
 <Fragment set:html={html} />
