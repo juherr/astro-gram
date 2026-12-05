@@ -20,7 +20,7 @@ packages.
 
 ## Requirements
 
-- Node.js ≥ 22.23.4 (Astro 7.4's requirement; the repository uses Node 24, see `.node-version`).
+- Node.js ≥ 22.23.4 (Astro 7.4's requirement; the repository uses Node 26, see `.node-version`).
 - Astro ^7.4.
 
 ## Usage
@@ -156,7 +156,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream pro
 ## Development
 
 ```bash
-npm install          # Node 24
+npm install          # Node 26
 npm run typecheck    # tsc + astro check on the example
 npm test             # unit tests + a full build of the example site
 ```

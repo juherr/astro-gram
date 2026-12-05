@@ -4,7 +4,14 @@
   "private": true,
   "description": "Load, compile and render Gram recipes (.gram) in Astro content collections.",
   "type": "module",
-  "keywords": ["astro", "astro-integration", "astro-loader", "gram", "recipe", "withastro"],
+  "keywords": [
+    "astro",
+    "astro-integration",
+    "astro-loader",
+    "gram",
+    "recipe",
+    "withastro"
+  ],
   "exports": {
     "./loader": "./src/loader.ts",
     "./components": "./src/components/index.ts",
@@ -12,8 +19,12 @@
     "./styles.css": "./src/styles.css",
     "./package.json": "./package.json"
   },
-  "files": ["src"],
-  "workspaces": ["examples/*"],
+  "files": [
+    "src"
+  ],
+  "workspaces": [
+    "examples/*"
+  ],
   "engines": {
     "node": ">=22.23.4"
   },
@@ -38,7 +49,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.11",
     "astro": "^7.4.14",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
