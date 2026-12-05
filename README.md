@@ -243,8 +243,9 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   authored, then active, preparation and idle time), labeled with Gram's `(est.)` and marked
   `astro-gram-metric-estimate`. Gram has no UI string for `makes` nor for a cook time, so those
   rows show only once the site labels them: `labels` maps a metric (`portions`, `makes`,
-  `prepTime`, `cookTime`, `totalTime`, `activeTime`, `idleTime`) to its label, over Gram's
-  string, and an estimate keeps the `(est.)` suffix. With nothing to show, it renders nothing.
+  `prepTime`, `cookTime`, `totalTime`, `activeTime`, `idleTime`; the `MetricName` type of
+  `astro-gram/components`) to its label, over Gram's string, and an estimate keeps the `(est.)`
+  suffix. With nothing to show, it renders nothing.
 
   ```astro
   <GramMetrics recipe={recipe.data} lang="fr" labels={{ cookTime: 'Cuisson', makes: 'Quantité' }} />
