@@ -1,0 +1,81 @@
+import { readdir, readFile, rm } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { build } from 'astro';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { exampleRoot, repoRoot } from '../helpers.ts';
+
+const dist = join(exampleRoot, 'dist');
+const recipeIds = ['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute'];
+
+async function listFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries.filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name)).split('\\').join('/'));
+}
+
+const page = (path: string) => readFile(join(dist, path), 'utf-8');
+
+describe('example site build', () => {
+  beforeAll(async () => {
+    await rm(dist, { recursive: true, force: true });
+    await build({ root: exampleRoot, logLevel: 'error' });
+  });
+
+  it('generates one page per recipe, and none for imported partials', async () => {
+    const files = await listFiles(dist);
+
+    for (const id of recipeIds) {
+      expect(files).toContain(`recettes/${id}/index.html`);
+      expect(files).toContain(`rendu/${id}/index.html`);
+    }
+    expect(files.some((f) => f.includes('_preparations'))).toBe(false);
+  });
+
+  it('lists every recipe from the content collection', async () => {
+    const html = await page('index.html');
+
+    for (const id of recipeIds) expect(html).toContain(`href="/recettes/${id}/"`);
+  });
+
+  it('renders the composed modular recipe as static HTML', async () => {
+    const html = await page('recettes/brookie/index.html');
+
+    expect(html).toContain('<html lang="fr"');
+    expect(html).toContain('<h1 class="recipe-title">Brookie</h1>');
+    expect(html).toContain('Pâte à brownie');
+    expect(html).toContain('Pâte à cookie');
+    expect(html).toContain('chocolat noir');
+  });
+
+  it('renders the same recipe through render(entry)', async () => {
+    const html = await page('rendu/crepes/index.html');
+
+    expect(html).toContain('<article class="gram-recipe">');
+    expect(html).toContain('Crêpes du dimanche');
+    expect(html).toMatch(/<link rel="stylesheet" href="\/_astro\/[^"]+\.css">/);
+  });
+
+  it('emits structured data with the canonical URL', async () => {
+    const html = await page('recettes/brookie/index.html');
+    const match = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s);
+
+    expect(match).not.toBeNull();
+    const jsonLd = JSON.parse(match?.[1] ?? '{}');
+    expect(jsonLd).toMatchObject({ '@type': 'Recipe', name: 'Brookie', url: 'https://example.com/recettes/brookie/' });
+  });
+
+  it('ships no client-side JavaScript', async () => {
+    const files = await listFiles(dist);
+    expect(files.filter((f) => /\.m?js$/.test(f))).toEqual([]);
+
+    for (const file of files.filter((f) => f.endsWith('.html'))) {
+      const scripts = (await page(file)).match(/<script\b[^>]*>/g) ?? [];
+      expect(scripts.filter((tag) => !tag.includes('application/ld+json')), file).toEqual([]);
+    }
+  });
+
+  it('does not leak build-machine paths', async () => {
+    for (const file of await listFiles(dist)) {
+      expect(await page(file), file).not.toContain(repoRoot);
+    }
+  });
+});

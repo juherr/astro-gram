@@ -1,0 +1,25 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+
+const recipes = (await getCollection('recipes')).sort((a, b) =>
+  (a.data.title ?? a.id).localeCompare(b.data.title ?? b.id, 'fr'),
+);
+---
+
+<Base title="Recettes">
+  <h1>Recettes</h1>
+  <ul class="recipe-list">
+    {
+      recipes.map((recipe) => (
+        <li>
+          <a href={`/recettes/${recipe.id}/`}>{recipe.data.title ?? recipe.id}</a>
+        </li>
+      ))
+    }
+  </ul>
+  <p>
+    Les mêmes recettes via <code>render(entry)</code> :
+    {recipes.map((recipe) => <a href={`/rendu/${recipe.id}/`}>{recipe.id}</a>)}
+  </p>
+</Base>
