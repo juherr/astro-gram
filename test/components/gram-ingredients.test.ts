@@ -1,0 +1,91 @@
+import { join } from 'node:path';
+import { toHTML } from '@gram-lang/renderer';
+import { describe, expect, it } from 'vitest';
+import { GramIngredients } from '../../src/components/index.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { fixturesDir } from '../helpers.ts';
+import { render } from './render.ts';
+
+const root = join(fixturesDir, 'components');
+
+async function compile(file: string): Promise<GramRecipeData> {
+  return (await compileGramFile(join(root, file), { root })).recipe;
+}
+
+/** The text of every element carrying `className`, tags stripped. */
+function texts(html: string, className: string): string[] {
+  const pattern = new RegExp(`<(\\w+)[^>]*class="${className}"[^>]*>([\\s\\S]*?)</\\1>`, 'g');
+  return [...html.matchAll(pattern)].map((m) => (m[2] ?? '').replace(/<[^>]+>/g, '').trim());
+}
+
+describe('GramIngredients', () => {
+  it('lists each section with a heading under a localized block heading, with no script', async () => {
+    const html = await render(GramIngredients, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
+
+    expect(html).toMatch(/<section class="astro-gram-ingredients" aria-labelledby="ks-ingredients">/);
+    expect(html).toMatch(/<h2 id="ks-ingredients" class="astro-gram-ingredients-title">Ingredients<\/h2>/);
+    expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual(['Dough', 'Bake']);
+    expect(texts(html, 'astro-gram-ingredient-name')).toEqual(['flour', 'salt', 'water', 'butter', 'margarine', 'eggs', 'yeast', 'dough']);
+    expect(texts(html, 'astro-gram-ingredient-preparation')).toEqual(['sifted', 'lukewarm']);
+    expect(texts(html, 'astro-gram-ingredient-optional')).toEqual(['(optional)']);
+    expect(html).toContain('<span class="astro-gram-ingredient-or">or</span>');
+    expect(html).not.toContain('<script');
+  });
+
+  it('prints the quantities the official renderer prints in its section lists', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const sections = toHTML(recipe, { lang: 'en' }).match(/<div class="section-ingredients">[\s\S]*?<\/div>/g) ?? [];
+    const official = sections
+      .flatMap((block) => block.match(/<li class="kit-[a-z]+">[\s\S]*?<\/li>/g) ?? [])
+      .map((li) => li.split('<span class="kit-qty">')[1] ?? '')
+      .map((qty) => qty.replace(/<[^>]+>/g, '').trim());
+
+    const html = await render(GramIngredients, { recipe });
+    const quantities = texts(html, 'astro-gram-ingredient-quantity');
+
+    // The renderer prints no quantity for a unitless count (eggs) and one for
+    // an alternative as a whole; this list keeps the count and each option's.
+    expect(official.filter(Boolean)).toEqual(['500 g + 100 g', '1 tsp', '300 ml', '20 g', '7 g']);
+    expect(quantities).toEqual(['500 g + 100 g', '1 tsp', '300 ml', '20 g', '20 g', '3', '7 g']);
+  });
+
+  it('reads as plain text without styles', async () => {
+    const html = await render(GramIngredients, { recipe: await compile('kitchen-sink.gram') });
+
+    expect(texts(html, 'astro-gram-ingredient astro-gram-ingredient-[a-z]+')).toEqual([
+      '500 g + 100 g flour, sifted',
+      '1 tsp salt (optional)',
+      '300 ml water, lukewarm',
+      '20 g butter or 20 g margarine',
+      '3 eggs',
+      '7 g yeast',
+      'dough',
+    ]);
+  });
+
+  it('shows the module a composed section comes from', async () => {
+    const html = await render(GramIngredients, { recipe: await compile('modular.gram') });
+
+    expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual(['Sauce (Tomato sauce)', 'Pasta']);
+    expect(texts(html, 'astro-gram-ingredients-origin')).toEqual(['(Tomato sauce)']);
+  });
+
+  it('follows the requested heading level and language', async () => {
+    const html = await render(GramIngredients, {
+      recipe: await compile('kitchen-sink.gram'),
+      lang: 'fr',
+      headingLevel: 3,
+    });
+
+    expect(html).toMatch(/<h3 [^>]*class="astro-gram-ingredients-title">Ingrédients<\/h3>/);
+    expect(html).toMatch(/<h4 [^>]*class="astro-gram-ingredients-group-title">Dough<\/h4>/);
+    expect(texts(html, 'astro-gram-ingredient-optional')).toEqual(['(optionnel)']);
+  });
+
+  it('lists the recipe-wide shopping list without section headings', async () => {
+    const html = await render(GramIngredients, { recipe: await compile('kitchen-sink.gram'), group: 'recipe' });
+
+    expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual([]);
+    expect(texts(html, 'astro-gram-ingredient-quantity')).toContain('600 g');
+  });
+});
