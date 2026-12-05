@@ -203,6 +203,10 @@ npm run example:build
 built from two `_preparations/` modules (`brookie`), one with temperatures, timers and rests
 (`quiche-petits-pois`), and one with almost no metadata (`salade-minute`).
 
+Images: `crepes.jpg` is an original image generated for the example. `salade-minute` points at
+a remote photo, [Salad bowl, Kiedrich](https://commons.wikimedia.org/wiki/File:Salad_bowl,_Kiedrich.jpg)
+from Wikimedia Commons, released under CC0.
+
 ## Architecture
 
 ```text

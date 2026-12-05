@@ -94,7 +94,7 @@ describe('example site build', () => {
     const salade = jsonLdOf(await page('recettes/salade-minute/index.html'));
 
     expect(crepes.image).toEqual([expect.stringMatching(/^https:\/\/example\.com\/_astro\/crepes\.[^/]+\.webp$/)]);
-    expect(salade.image).toEqual(['https://example.com/images/salade-minute.jpg']);
+    expect(salade.image).toEqual(['https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Salad_bowl%2C_Kiedrich.jpg/1280px-Salad_bowl%2C_Kiedrich.jpg']);
   });
 
   it('passes the Google recipe rich result rules, with no error for illustrated recipes', async () => {
