@@ -18,6 +18,7 @@
     "./json-ld": "./src/json-ld.ts",
     "./meta": "./src/meta.ts",
     "./styles.css": "./src/styles.css",
+    "./components.css": "./src/components.css",
     "./package.json": "./package.json"
   },
   "files": [

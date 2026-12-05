@@ -15,7 +15,14 @@ async function listFiles(dir: string): Promise<string[]> {
 }
 
 const page = (path: string) => readFile(join(dist, path), 'utf-8');
-const jsonLdOf = (html: string) =>
+/** The styles of a built page: the stylesheets it links and those Astro inlined, concatenated. */
+const stylesOf = async (path: string) => {
+  const html = await page(path);
+  const hrefs = [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+\.css)">/g)].map(([, href]) => href!);
+  const inline = [...html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gs)].map(([, css]) => css!);
+  return [...(await Promise.all(hrefs.map(page))), ...inline].join('\n');
+};
+const jsonLdOf =(html: string) =>
   JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
 /** Recipes whose frontmatter has an `image`: a local file for crepes, a remote URL for salade-minute. */
 const illustrated = ['crepes', 'salade-minute'];
@@ -95,6 +102,14 @@ describe('example site build', () => {
     expect(html.indexOf('astro-gram-ingredients')).toBeLessThan(html.indexOf('astro-gram-steps'));
     expect(html).not.toContain('gram-recipe');
     expect(html).not.toContain('<script');
+  });
+
+  it('styles the native components with astro-gram/components.css, print rules included', async () => {
+    const styles = await stylesOf('natif/brookie/index.html');
+
+    expect(styles).toContain('@layer astro-gram');
+    expect(styles).toMatch(/:where\(\.astro-gram-steps-list\)\{[^}]*padding-inline-start:var\(--astro-gram-list-indent,1\.25em\)/);
+    expect(styles).toMatch(/@media print\{[^]*:where\([^)]*\.astro-gram-step\b[^)]*\)\{break-inside:avoid\}/);
   });
 
   it('shows the authored durations with the native components', async () => {
