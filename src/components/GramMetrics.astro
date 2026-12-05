@@ -15,7 +15,7 @@ import { domId, metricsView, rendererStrings, resolveLang, type MetricName } fro
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
   recipe: GramRecipeData;
-  /** UI language. Defaults to the recipe's `language` frontmatter key, then `en`. */
+  /** UI language. Defaults to the recipe's `language` frontmatter key, then the loader's `locale`, then `en`. */
   lang?: string;
   /**
    * `authored` (default): only what the author wrote (`portions`, `prep_time`,

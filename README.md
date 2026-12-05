@@ -12,7 +12,8 @@ packages.
 - `gramLoader()`: an Astro content loader that discovers `.gram` files, composes their `@use`
   imports and compiles them with the official pipeline.
 - Each entry's `data` is the official compiled model (`@gram-lang/kitchen`), plus the recipe's
-  `image` resolved by Astro's image pipeline (see [Images](#images)), and its rendered
+  `image` resolved by Astro's image pipeline (see [Images](#images)) and `astroGram.lang`, the
+  loader's default language (its `locale`), and its rendered
   content is the official HTML view (`@gram-lang/renderer`), so `render(entry)` works as it
   does for Markdown.
 - Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
@@ -91,7 +92,7 @@ const { Content } = await render(recipe);
 |---|---|---|
 | `base` | — | Directory of the recipes, relative to the project root. It is the Gram project root: it confines `@use` imports, anchors `@/`, and holds the `.gram/config.yaml` whose `paths:` aliases (`@use "@bases/pate.gram"`) are read. |
 | `pattern` | `['**/*.gram', '!**/_*.gram', '!**/_*/**']` | Glob(s) relative to `base`. Files and folders starting with `_` are modules to import, not recipes. |
-| `locale` | `en` | UI language of the rendered HTML when a recipe has no `language` frontmatter key. |
+| `locale` | `en` | UI language of the rendered HTML and of the components when a recipe has no `language` frontmatter key. Stored as `data.astroGram.lang`, which the structured data never publishes as the recipe's language. |
 | `renderer` | `{}` | Options passed to `toHTML()` of `@gram-lang/renderer` (classes, icons, comments…). |
 | `failOnWarning` | `false` | Treat warnings and infos as errors, like `gram check --strict`: `astro build` fails, `astro dev` logs them and skips the recipe. |
 
@@ -234,7 +235,8 @@ const { recipe } = Astro.props; // a collection entry
 They ship no JavaScript, and no styles unless the page imports
 [`astro-gram/components.css`](#styles-of-the-native-components). Every amount, duration and temperature is formatted by the
 official Gram helpers, and every UI string comes from Gram's own dictionary
-(`getDictionary(lang).renderer`), in `lang`, else the recipe's `language`, else English.
+(`getDictionary(lang).renderer`), in `lang`, else the recipe's `language`, else the loader's
+`locale` (`data.astroGram.lang`), else English: the same language as `render(entry)`.
 
 - `GramMetrics` renders a `<dl class="astro-gram-metrics">` (id `<prefix>-metrics`) of
   `<div class="astro-gram-metric astro-gram-metric-<name>">` groups, each a `<dt>` and a `<dd>`:
@@ -528,7 +530,7 @@ from Wikimedia Commons, released under CC0.
                   @gram-lang/kitchen  compile
                   → compiled model + located diagnostics + dependency sources
             ──► gramLoader()                 src/loader.ts
-                  Astro content store: data = compiled model,
+                  Astro content store: data = compiled model + astroGram.lang,
                   rendered.html = @gram-lang/renderer toHTML, digest = all sources
             ──► components                   src/components/*.astro
                   GramRecipe (official HTML), GramJsonLd (src/json-ld.ts),

@@ -10,9 +10,10 @@ import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import { errorDiagnostic, formatDiagnostic, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
-import { recipeMetadata, SLUG_KEY } from './meta.ts';
+import { SLUG_KEY } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
+import { resolveLang } from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
 export type { GramDiagnostic } from './diagnostics.ts';
@@ -20,8 +21,9 @@ export { GramLoadError } from './diagnostics.ts';
 export { IMAGE_KEY } from './meta.ts';
 
 /**
- * An entry's `data`: the official compiled model, plus `image`, the `image`
- * frontmatter key of the recipe. `meta.image` keeps the value as written.
+ * An entry's `data`: the official compiled model, plus `astroGram` (the
+ * loader's default language) and `image`, the `image` frontmatter key of the
+ * recipe. `meta.image` keeps the value as written.
  * With the loader's own schema `image` is a string: a path relative to the
  * recipe file (a bare file name made `./name`) or a URL. With `gramSchema` it
  * is the `ImageMetadata` of a local file, or the URL string of a remote one.
@@ -49,7 +51,11 @@ export interface GramLoaderOptions {
   base: string;
   /** Glob pattern(s) relative to `base`. Defaults to every `.gram` file outside `_`-prefixed files and folders. */
   pattern?: string | readonly string[];
-  /** Language of the rendered UI strings when a recipe has no `language` frontmatter key. Defaults to `en`. */
+  /**
+   * Language of the UI strings, in the rendered HTML and the components, when a
+   * recipe has no `language` frontmatter key. Defaults to `en`. Stored as
+   * `data.astroGram.lang`.
+   */
   locale?: string;
   /** Options passed to the official renderer (`@gram-lang/renderer`) for the stored HTML. */
   renderer?: Omit<RendererOptions, 'lang'>;
@@ -60,8 +66,8 @@ export interface GramLoaderOptions {
   failOnWarning?: boolean;
 }
 
-// '2': entries gained `data.image`.
-const LOADER_VERSION = '2';
+// '2': entries gained `data.image`. '3': entries gained `data.astroGram`.
+const LOADER_VERSION = '3';
 
 /**
  * An Astro content loader for Gram recipes. Each `.gram` file becomes an entry
@@ -288,13 +294,18 @@ async function syncFile(
   // Like the glob loader, an entry whose id changed leaves its previous id.
   if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
 
-  const lang = recipeLanguage(recipe) ?? options.locale ?? 'en';
+  // The components read the same default through `resolveLang()`, so both render in one language.
+  const locale = options.locale ?? 'en';
+  const stored: GramRecipeData = { ...recipe, astroGram: { lang: locale } };
+  const lang = resolveLang(stored);
   const digest = context.generateDigest({
     version: LOADER_VERSION,
     // A Gram upgrade must recompile and re-render recipes whose sources did not change.
     compiler: recipe.generator,
     renderer_version: rendererPackage.version,
     lang,
+    // Stored as `data.astroGram.lang` even when the recipe declares its own language.
+    locale,
     renderer: JSON.stringify(options.renderer ?? {}),
     // The rendered HTML leaves these out: changing the list must re-render unchanged recipes.
     hidden_keys: CONVENTION_KEYS.join(','),
@@ -308,7 +319,7 @@ async function syncFile(
   if (existing?.digest === digest && existing.filePath === filePath) return result;
 
   // `filePath` lets Astro's `image()` helper resolve `data.image` relative to the recipe.
-  const entryData: GramEntryData = image.src === undefined ? recipe : { ...recipe, image: image.src };
+  const entryData: GramEntryData = image.src === undefined ? stored : { ...stored, image: image.src };
   const data = await context.parseData({ id, data: entryData as unknown as Record<string, unknown>, filePath });
   context.store.set({
     id,
@@ -351,9 +362,4 @@ function recipeId(recipe: GramRecipeData, file: string): string {
 function countFiles(errors: readonly GramDiagnostic[]): string {
   const count = new Set(errors.map((d) => d.file)).size;
   return `${count} Gram file${count > 1 ? 's' : ''}`;
-}
-
-/** The recipe's `language`, read like `recipeMetadata()`: the first value of a list. */
-function recipeLanguage(recipe: GramRecipeData): string | undefined {
-  return recipeMetadata(recipe).language;
 }

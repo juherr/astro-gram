@@ -71,6 +71,13 @@ describe('recipeToJsonLd', () => {
     );
   });
 
+  it("does not publish the loader's default language as the recipe's", async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    const jsonLd = recipeToJsonLd({ ...recipe, astroGram: { lang: 'fr' } });
+
+    expect(jsonLd).not.toHaveProperty('inLanguage');
+  });
+
   it('does not publish Gram estimated durations by default', async () => {
     const recipe = await load(recipesDir, 'crepes.gram');
     expect(recipe.schedule.totalTime).toBeGreaterThan(0);

@@ -82,6 +82,25 @@ describe('gramLoader', () => {
     expect(entries.get('salade-minute')?.rendered?.html).toContain('Temps total');
   });
 
+  it('stores the configured locale as the default language of the components', async () => {
+    const { context, entries } = createContext(exampleRoot);
+
+    await gramLoader({ base: './src/content/recipes', locale: 'fr' }).load(context);
+
+    // A recipe with no `language` and one with its own: the stored default is the loader's.
+    expect(entries.get('salade-minute')?.data.astroGram).toEqual({ lang: 'fr' });
+    expect(entries.get('brookie')?.data.astroGram).toEqual({ lang: 'fr' });
+  });
+
+  it('stores English as the default language without a configured locale', async () => {
+    const { context, entries } = createContext(exampleRoot);
+
+    await gramLoader({ base: './src/content/recipes' }).load(context);
+
+    expect(entries.get('salade-minute')?.data.astroGram).toEqual({ lang: 'en' });
+    expect(entries.get('salade-minute')?.rendered?.html).toContain('Total time');
+  });
+
   it('renders in the first language of a list-valued `language`, like recipeMetadata()', async () => {
     const { context, entries } = createContext(repoRoot);
 
@@ -513,6 +532,14 @@ describe('gramLoader digests', () => {
     ]);
   });
 
+  it('depend on the configured locale, even for a recipe that declares its language', async () => {
+    const { context, digestInputs } = createContext(exampleRoot);
+
+    await gramLoader({ base: './src/content/recipes', pattern: 'crepes.gram', locale: 'de' }).load(context);
+
+    expect(digestInputs).toEqual([expect.objectContaining({ lang: 'fr', locale: 'de' })]);
+  });
+
   it('depend on the frontmatter keys left out of the rendered HTML', async () => {
     const { context, digestInputs } = createContext(exampleRoot);
 
@@ -620,6 +647,16 @@ describe('gramSchema', () => {
 
     expect(parsed).toEqual(data);
     expect(parsed).not.toHaveProperty('image');
+  });
+
+  it("keeps the loader's default language", async () => {
+    const { context, entries } = createContext(exampleRoot);
+    await gramLoader({ base: './src/content/recipes', locale: 'fr' }).load(context);
+    const data = entries.get('salade-minute')?.data as GramRecipeData;
+
+    const parsed = await gramSchema({ image }).parseAsync(data);
+
+    expect(parsed.astroGram).toEqual({ lang: 'fr' });
   });
 });
 

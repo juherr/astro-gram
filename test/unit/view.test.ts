@@ -36,6 +36,15 @@ describe('resolveLang', () => {
     expect(resolveLang(recipe())).toBe('en');
   });
 
+  it("falls back on the loader's default language after the recipe language", () => {
+    const stored = (language?: string) =>
+      ({ meta: { language }, astroGram: { lang: 'fr' } }) as unknown as GramRecipeData;
+
+    expect(resolveLang(stored())).toBe('fr');
+    expect(resolveLang(stored('de'))).toBe('de');
+    expect(resolveLang(stored(), 'it')).toBe('it');
+  });
+
   it('treats an empty prop as absent', () => {
     expect(resolveLang(recipe('fr'), '')).toBe('fr');
     expect(resolveLang(recipe(), '')).toBe('en');

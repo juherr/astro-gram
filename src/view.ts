@@ -56,9 +56,13 @@ export interface IngredientGroupsOptions {
 
 type Item = Record<string, unknown>;
 
-/** The UI language: the prop, then the recipe's `language` (as `recipeMetadata()` reads it), then English. */
+/**
+ * The UI language: the prop, then the recipe's `language` (as
+ * `recipeMetadata()` reads it), then the loader's default language
+ * (`astroGram.lang`), then English. The loader renders with it too.
+ */
 export function resolveLang(recipe: GramRecipeData, lang?: string): string {
-  return (lang === '' ? undefined : lang) ?? recipeMetadata(recipe).language ?? 'en';
+  return (lang === '' ? undefined : lang) ?? recipeMetadata(recipe).language ?? recipe.astroGram?.lang ?? 'en';
 }
 
 /**

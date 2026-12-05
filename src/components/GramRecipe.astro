@@ -12,7 +12,7 @@ import { resolveLang } from '../view.ts';
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
   recipe: GramRecipeData;
-  /** UI language. Defaults to the recipe's `language` frontmatter key (its first value), then `en`. */
+  /** UI language. Defaults to the recipe's `language` frontmatter key (its first value), then the loader's `locale`, then `en`. */
   lang?: string;
   /** Options of `@gram-lang/renderer` (classes, icons, comments, ...). */
   options?: Omit<RendererOptions, 'lang'>;
