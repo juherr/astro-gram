@@ -11,7 +11,7 @@
  */
 import type { GramRecipeData } from '../compile.ts';
 import type { RecipeJsonLdOptions } from '../json-ld.ts';
-import { domId, metricLabels, metricsView, rendererStrings, resolveLang, type MetricName } from '../view.ts';
+import { componentIdPrefix, domId, metricLabels, metricsView, rendererStrings, resolveLang, type MetricName } from '../view.ts';
 
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
@@ -35,8 +35,10 @@ export interface Props {
    */
   labels?: Partial<Record<MetricName, string>>;
   /**
-   * Prefix of the HTML ids, to keep them unique when several recipes share a
-   * page; pass the entry `id`. Defaults to `astro-gram-` and Gram's title slug.
+   * Prefix of the HTML ids, used as given: the site then keeps them unique.
+   * Defaults to `astro-gram-` and the entry id (Gram's title slug outside
+   * the loader), with `-2`, `-3`… on later instances of this component for
+   * the same recipe on one page.
    */
   idPrefix?: string;
 }
@@ -44,7 +46,7 @@ export interface Props {
 const { recipe, durations } = Astro.props;
 const lang = resolveLang(recipe, Astro.props.lang);
 const strings = rendererStrings(lang);
-const prefix = Astro.props.idPrefix ?? `astro-gram-${recipe.slug ?? 'recipe'}`;
+const prefix = componentIdPrefix(recipe, { component: 'metrics', locals: Astro.locals, idPrefix: Astro.props.idPrefix });
 // Gram's UI strings have no label for `makes` nor for a cook time: astro-gram's own, in English or French.
 const labels: Partial<Record<MetricName, string>> = {
   ...metricLabels(lang),

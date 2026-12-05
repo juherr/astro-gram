@@ -227,10 +227,13 @@ import { GramIngredients, GramMetrics, GramSteps } from 'astro-gram/components';
 const { recipe } = Astro.props; // a collection entry
 ---
 <h1>{recipe.data.title}</h1>
-<GramMetrics recipe={recipe.data} idPrefix={recipe.id} />
-<GramIngredients recipe={recipe.data} idPrefix={recipe.id} />
-<GramSteps recipe={recipe.data} idPrefix={recipe.id} />
+<GramMetrics recipe={recipe.data} />
+<GramIngredients recipe={recipe.data} />
+<GramSteps recipe={recipe.data} />
 ```
+
+Their HTML ids default to `astro-gram-<entry id>-…`, unique per entry and per instance on a page
+(see [their choices](#choices-of-the-native-components)); `idPrefix` replaces the default as given.
 
 They ship no JavaScript, and no styles unless the page imports
 [`astro-gram/components.css`](#styles-of-the-native-components). Every amount, duration and temperature is formatted by the
@@ -449,8 +452,12 @@ applies only to cross-origin resources: a built page links its own same-origin s
 - Note references are `<sup><a>` footnotes with a return link; a reference to an intermediate
   preparation links to the section that makes it.
 - Ids (`<prefix>-ingredients`, `<prefix>-steps-0`, `<prefix>-note-1`…) start with `idPrefix`,
-  which defaults to `astro-gram-` and Gram's slug of the title. Pass the entry `id` whenever a
-  recipe can appear twice on a page, or two recipes share a title.
+  which defaults to `astro-gram-` and the entry id (`data.astroGram.id`, with every character
+  outside `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `-`; Gram's slug of the title for data
+  compiled outside the loader). A later instance of the same component with the same default
+  prefix on one page gets `-2`, `-3`…, so the first keeps its anchors: two recipes with the same
+  title, or the same recipe shown twice, never share an id. An explicit `idPrefix` is used as
+  given, never suffixed: the site then keeps it unique.
 
 Unstyled, they take the site's colours. The defaults of `astro-gram/components.css` reach AA on
 a light page (see [Styles of the native components](#styles-of-the-native-components)).
@@ -519,7 +526,8 @@ built from two `_preparations/` modules (`brookie`), one with temperatures, time
 (`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has three
 pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`) and
 `/natif/<id>/` (`GramMetrics`, `GramIngredients` and `GramSteps`, with the entry id as
-`idPrefix`, styled by `astro-gram/components.css`).
+`idPrefix`, styled by `astro-gram/components.css`). `/deux-fois/` shows `brookie` twice with
+the default ids.
 
 Images: `crepes.jpg` is an original image generated for the example. `salade-minute` points at
 a remote photo, [Salad bowl, Kiedrich](https://commons.wikimedia.org/wiki/File:Salad_bowl,_Kiedrich.jpg)

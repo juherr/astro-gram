@@ -29,6 +29,11 @@ export interface AstroGramData {
    * never publishes it.
    */
   lang: string;
+  /**
+   * The entry id (relative, POSIX), from which the components build their
+   * default HTML ids. Absent from data compiled outside the loader.
+   */
+  id?: string;
 }
 
 export interface CompileGramFileOptions {

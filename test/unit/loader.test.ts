@@ -88,8 +88,19 @@ describe('gramLoader', () => {
     await gramLoader({ base: './src/content/recipes', locale: 'fr' }).load(context);
 
     // A recipe with no `language` and one with its own: the stored default is the loader's.
-    expect(entries.get('salade-minute')?.data.astroGram).toEqual({ lang: 'fr' });
-    expect(entries.get('brookie')?.data.astroGram).toEqual({ lang: 'fr' });
+    expect(entries.get('salade-minute')?.data.astroGram).toMatchObject({ lang: 'fr' });
+    expect(entries.get('brookie')?.data.astroGram).toMatchObject({ lang: 'fr' });
+  });
+
+  it('stores the entry id, for the default ids of the components', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    await gramLoader({ base: './test/fixtures', pattern: 'slug/*.gram' }).load(context);
+
+    // A nested file keeps its relative POSIX path; a `slug` replaces it.
+    expect([...entries.keys()].sort()).toEqual(['mon-pain', 'slug/brioche']);
+    expect(entries.get('slug/brioche')?.data.astroGram).toEqual({ lang: 'en', id: 'slug/brioche' });
+    expect(entries.get('mon-pain')?.data.astroGram).toEqual({ lang: 'en', id: 'mon-pain' });
   });
 
   it('stores English as the default language without a configured locale', async () => {
@@ -97,7 +108,7 @@ describe('gramLoader', () => {
 
     await gramLoader({ base: './src/content/recipes' }).load(context);
 
-    expect(entries.get('salade-minute')?.data.astroGram).toEqual({ lang: 'en' });
+    expect(entries.get('salade-minute')?.data.astroGram).toMatchObject({ lang: 'en' });
     expect(entries.get('salade-minute')?.rendered?.html).toContain('Total time');
   });
 
@@ -656,7 +667,7 @@ describe('gramSchema', () => {
 
     const parsed = await gramSchema({ image }).parseAsync(data);
 
-    expect(parsed.astroGram).toEqual({ lang: 'fr' });
+    expect(parsed.astroGram).toEqual({ lang: 'fr', id: 'salade-minute' });
   });
 });
 

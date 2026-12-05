@@ -114,6 +114,40 @@ export function domId(prefix: string, ...parts: (string | number)[]): string {
   return [prefix, ...parts].join('-').replace(/\s+/g, '-');
 }
 
+export interface ComponentIdPrefixOptions {
+  /** The component type: instances are counted per type, so one recipe's components share a prefix. */
+  component: string;
+  /** `Astro.locals`: one object per page render, read as a key, never written. */
+  locals: object;
+  /** The `idPrefix` prop: used as given, never suffixed. */
+  idPrefix?: string | undefined;
+}
+
+/** Per page render (`Astro.locals`), the instances seen per component type and prefix. */
+const instancesByRender = new WeakMap<object, Map<string, number>>();
+
+/**
+ * The prefix of a component's HTML ids. Without `idPrefix`: `astro-gram-`
+ * and the entry id (`astroGram.id`, made safe for an id and a fragment), else
+ * Gram's title slug, else `recipe`; a later instance of the same component
+ * with the same prefix in the same page render gets `-2`, `-3`…, so the first
+ * one keeps stable anchors. An explicit `idPrefix` is the site's to keep unique.
+ */
+export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPrefixOptions): string {
+  if (options.idPrefix !== undefined) return options.idPrefix;
+  const entryId = recipe.astroGram?.id;
+  const prefix = `astro-gram-${entryId === undefined ? (recipe.slug ?? 'recipe') : entryId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+  let instances = instancesByRender.get(options.locals);
+  if (!instances) {
+    instances = new Map();
+    instancesByRender.set(options.locals, instances);
+  }
+  const key = `${options.component} ${prefix}`;
+  const count = (instances.get(key) ?? 0) + 1;
+  instances.set(key, count);
+  return count === 1 ? prefix : `${prefix}-${count}`;
+}
+
 export function ingredientGroups(recipe: GramRecipeData, options: IngredientGroupsOptions): IngredientGroupView[] {
   const strings = rendererStrings(options.lang);
   if (options.group === 'recipe') {

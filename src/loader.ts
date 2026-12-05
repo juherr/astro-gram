@@ -22,7 +22,7 @@ export { IMAGE_KEY } from './meta.ts';
 
 /**
  * An entry's `data`: the official compiled model, plus `astroGram` (the
- * loader's default language) and `image`, the `image` frontmatter key of the
+ * loader's default language and the entry id) and `image`, the `image` frontmatter key of the
  * recipe. `meta.image` keeps the value as written.
  * With the loader's own schema `image` is a string: a path relative to the
  * recipe file (a bare file name made `./name`) or a URL. With `gramSchema` it
@@ -67,7 +67,8 @@ export interface GramLoaderOptions {
 }
 
 // '2': entries gained `data.image`. '3': entries gained `data.astroGram`.
-const LOADER_VERSION = '3';
+// '4': entries gained `data.astroGram.id`.
+const LOADER_VERSION = '4';
 
 /**
  * An Astro content loader for Gram recipes. Each `.gram` file becomes an entry
@@ -296,7 +297,7 @@ async function syncFile(
 
   // The components read the same default through `resolveLang()`, so both render in one language.
   const locale = options.locale ?? 'en';
-  const stored: GramRecipeData = { ...recipe, astroGram: { lang: locale } };
+  const stored: GramRecipeData = { ...recipe, astroGram: { lang: locale, id } };
   const lang = resolveLang(stored);
   const digest = context.generateDigest({
     version: LOADER_VERSION,
