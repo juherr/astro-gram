@@ -22,4 +22,8 @@ const recipes = (await getCollection('recipes')).sort((a, b) =>
     Les mêmes recettes via <code>render(entry)</code> :
     {recipes.map((recipe) => <a href={`/rendu/${recipe.id}/`}>{recipe.id}</a>)}
   </p>
+  <p>
+    Avec les composants natifs <code>GramMetrics</code>, <code>GramIngredients</code> et <code>GramSteps</code> :
+    {recipes.map((recipe) => <a href={`/natif/${recipe.id}/`}>{recipe.id}</a>)}
+  </p>
 </Base>

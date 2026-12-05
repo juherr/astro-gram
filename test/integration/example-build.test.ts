@@ -31,6 +31,7 @@ describe('example site build', () => {
     for (const id of recipeIds) {
       expect(files).toContain(`recettes/${id}/index.html`);
       expect(files).toContain(`rendu/${id}/index.html`);
+      expect(files).toContain(`natif/${id}/index.html`);
     }
     expect(files.some((f) => f.includes('_preparations'))).toBe(false);
   });
@@ -57,6 +58,27 @@ describe('example site build', () => {
     expect(html).toContain('<article class="gram-recipe">');
     expect(html).toContain('Crêpes du dimanche');
     expect(html).toMatch(/<link rel="stylesheet" href="\/_astro\/[^"]+\.css">/);
+  });
+
+  it('composes the native components on a page of their own, with ids from the entry', async () => {
+    const html = await page('natif/brookie/index.html');
+
+    expect(html).toContain('<h1>Brookie</h1>');
+    expect(html).toMatch(/<dl id="brookie-metrics" class="astro-gram-metrics">/);
+    expect(html).toMatch(/<section class="astro-gram-ingredients" aria-labelledby="brookie-ingredients">/);
+    expect(html).toMatch(/<section class="astro-gram-steps" aria-labelledby="brookie-steps">/);
+    expect(html.indexOf('astro-gram-metrics')).toBeLessThan(html.indexOf('astro-gram-ingredients'));
+    expect(html.indexOf('astro-gram-ingredients')).toBeLessThan(html.indexOf('astro-gram-steps'));
+    expect(html).not.toContain('gram-recipe');
+    expect(html).not.toContain('<script');
+  });
+
+  it('shows the authored durations with the native components', async () => {
+    const html = await page('natif/quiche-petits-pois/index.html');
+
+    expect(html).toMatch(
+      /<dt class="astro-gram-metric-label">Préparation<\/dt>\s*<dd class="astro-gram-metric-value"><time datetime="PT20M">20( |&nbsp;)min<\/time><\/dd>/,
+    );
   });
 
   it('emits structured data with the canonical URL', async () => {
@@ -144,8 +166,8 @@ describe('example site build', () => {
   });
 
   it('keeps recipe pages structurally accessible', async () => {
-    for (const id of recipeIds) {
-      const html = await page(`recettes/${id}/index.html`);
+    for (const id of recipeIds.flatMap((recipe) => [`recettes/${recipe}`, `natif/${recipe}`])) {
+      const html = await page(`${id}/index.html`);
 
       expect(html.match(/<h1\b/g), id).toHaveLength(1);
       expect(html).toMatch(/<html lang="fr"/);
