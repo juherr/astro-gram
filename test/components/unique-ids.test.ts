@@ -1,0 +1,79 @@
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { GramIngredients, GramMetrics, GramSteps } from '../../src/components/index.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { fixturesDir } from '../helpers.ts';
+import { render } from './render.ts';
+
+const root = join(fixturesDir, 'components');
+
+/** A stored entry's `data`: the compiled kitchen sink, under the entry id `id`. */
+async function entry(id: string): Promise<GramRecipeData> {
+  const recipe = structuredClone((await compileGramFile(join(root, 'kitchen-sink.gram'), { root })).recipe);
+  recipe.meta = { ...recipe.meta, prep_time: '20 min' } as GramRecipeData['meta'];
+  return { ...recipe, astroGram: { lang: 'en', id } };
+}
+
+/** The three native components of `recipe`, in one page render (`locals`). */
+async function components(recipe: GramRecipeData, locals: object, props: Record<string, unknown> = {}): Promise<string> {
+  const parts = await Promise.all(
+    [GramMetrics, GramIngredients, GramSteps].map((component) => render(component, { recipe, ...props }, { locals })),
+  );
+  return parts.join('\n');
+}
+
+function ids(html: string): string[] {
+  return [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1] ?? '');
+}
+
+function duplicates(values: readonly string[]): string[] {
+  return values.filter((value, index) => values.indexOf(value) !== index);
+}
+
+describe('default ids of the native components', () => {
+  it('start with the entry id, shared by the three components of one recipe', async () => {
+    const html = await components(await entry('desserts/kitchen-sink'), {});
+
+    expect(ids(html)).toContain('astro-gram-desserts-kitchen-sink-metrics');
+    expect(ids(html)).toContain('astro-gram-desserts-kitchen-sink-ingredients');
+    expect(ids(html)).toContain('astro-gram-desserts-kitchen-sink-steps');
+    expect(ids(html).every((id) => id.startsWith('astro-gram-desserts-kitchen-sink-'))).toBe(true);
+  });
+
+  it('do not collide for two entries with the same Gram slug', async () => {
+    const locals = {};
+    const [first, second] = [await entry('pain'), await entry('mon-pain')];
+    expect(first.slug).toBe(second.slug);
+
+    const html = `${await components(first, locals)}\n${await components(second, locals)}`;
+
+    expect(ids(html).length).toBeGreaterThan(0);
+    expect(duplicates(ids(html))).toEqual([]);
+  });
+
+  it('do not collide for the same entry rendered twice on one page, and keep the first unchanged', async () => {
+    const locals = {};
+    const recipe = await entry('kitchen-sink');
+
+    const first = await components(recipe, locals);
+    const second = await components(recipe, locals);
+
+    expect(first).toBe(await components(recipe, {}));
+    expect(duplicates(ids(`${first}\n${second}`))).toEqual([]);
+    expect(ids(second)).toContain('astro-gram-kitchen-sink-2-steps');
+    // Fragment links point into their own instance.
+    const fragments = [...second.matchAll(/href="#([^"]+)"/g)].map((match) => match[1] ?? '');
+    expect(fragments.length).toBeGreaterThan(0);
+    expect(fragments.every((id) => ids(second).includes(id))).toBe(true);
+  });
+
+  it('keep an explicit idPrefix as given, even when it repeats', async () => {
+    const locals = {};
+    const recipe = await entry('kitchen-sink');
+
+    await render(GramSteps, { recipe, idPrefix: 'ks' }, { locals });
+    const again = await render(GramSteps, { recipe, idPrefix: 'ks' }, { locals });
+
+    expect(ids(again)).toContain('ks-steps');
+  });
+});

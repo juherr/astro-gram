@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { GramRenderError } from '../../src/diagnostics.ts';
 import {
+  componentIdPrefix,
   domId,
   ingredientGroups,
   localeLowerCase,
@@ -97,6 +98,58 @@ describe('domId', () => {
   it('joins the prefix and the parts, with no whitespace', () => {
     expect(domId('crepes', 'ingredients', 0)).toBe('crepes-ingredients-0');
     expect(domId('my recipe', 'ingredients')).toBe('my-recipe-ingredients');
+  });
+});
+
+describe('componentIdPrefix', () => {
+  const recipe = (id?: string, slug?: string) =>
+    ({ slug, ...(id === undefined ? {} : { astroGram: { lang: 'en', id } }) }) as unknown as GramRecipeData;
+
+  it('prefers the entry id over the Gram slug', () => {
+    expect(componentIdPrefix(recipe('pain', 'pain-de-campagne'), { component: 'steps', locals: {} })).toBe('astro-gram-pain');
+  });
+
+  it('falls back to the Gram slug, then to `recipe`, without an entry id', () => {
+    expect(componentIdPrefix(recipe(undefined, 'brioche'), { component: 'steps', locals: {} })).toBe('astro-gram-brioche');
+    expect(componentIdPrefix(recipe(), { component: 'steps', locals: {} })).toBe('astro-gram-recipe');
+  });
+
+  it('makes a nested entry id safe for an HTML id and a fragment', () => {
+    expect(componentIdPrefix(recipe('desserts/tarte aux pommes.v2'), { component: 'steps', locals: {} })).toBe(
+      'astro-gram-desserts-tarte-aux-pommes-v2',
+    );
+  });
+
+  it('suffixes the later instances of a component with the same prefix in one page render', () => {
+    const locals = {};
+    const prefixes = [1, 2, 3].map(() => componentIdPrefix(recipe('pain'), { component: 'steps', locals }));
+
+    expect(prefixes).toEqual(['astro-gram-pain', 'astro-gram-pain-2', 'astro-gram-pain-3']);
+  });
+
+  it('counts per page render, per component type and per prefix', () => {
+    const locals = {};
+    componentIdPrefix(recipe('pain'), { component: 'steps', locals });
+
+    expect(componentIdPrefix(recipe('pain'), { component: 'steps', locals: {} })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(recipe('pain'), { component: 'ingredients', locals })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(recipe('brioche'), { component: 'steps', locals })).toBe('astro-gram-brioche');
+  });
+
+  it('keeps an explicit idPrefix as given, never suffixed nor counted', () => {
+    const locals = {};
+    const first = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
+    const second = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
+
+    expect([first, second]).toEqual(['mon/pain', 'mon/pain']);
+    expect(componentIdPrefix(recipe('pain'), { component: 'steps', locals })).toBe('astro-gram-pain');
+  });
+
+  it('does not write to the page locals', () => {
+    const locals = {};
+    componentIdPrefix(recipe('pain'), { component: 'steps', locals });
+
+    expect(Reflect.ownKeys(locals)).toEqual([]);
   });
 });
 
