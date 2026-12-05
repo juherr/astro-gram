@@ -1,0 +1,26 @@
+---
+import { getCollection, type CollectionEntry } from 'astro:content';
+import { GramIngredients, GramMetrics, GramSteps } from 'astro-gram/components';
+import Base from '../../layouts/Base.astro';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+interface Props {
+  recipe: CollectionEntry<'recipes'>;
+}
+
+const { recipe } = Astro.props;
+const title = recipe.data.title ?? recipe.id;
+// The entry id keeps the HTML ids unique, whatever the recipe's title.
+const idPrefix = recipe.id;
+---
+
+<Base title={title}>
+  <h1>{title}</h1>
+  <GramMetrics recipe={recipe.data} idPrefix={idPrefix} />
+  <GramIngredients recipe={recipe.data} idPrefix={idPrefix} />
+  <GramSteps recipe={recipe.data} idPrefix={idPrefix} />
+</Base>
