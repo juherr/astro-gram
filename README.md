@@ -484,8 +484,12 @@ Decisions:
   reads the same file, but a `.gram/` folder above `base` (which `gram` would find by walking up)
   and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
   invalid file fails the build; in dev it is logged and every recipe is recompiled when it changes.
-- One image per recipe, without alt text: the example uses the title. No dates or publication
-  status conventions yet; pass them to `GramJsonLd` yourself.
+- One image per recipe, with one text alternative (`image_alt`; without it the example renders
+  an empty `alt`, see [Images](#images)). No dates or publication status conventions yet; pass
+  them to `GramJsonLd` yourself.
+- A closed shopping list of the default view prints open only in browsers with
+  `::details-content` (Chrome 131, Safari 18.4, Firefox 143); Firefox does not keep a heading
+  with what follows it on paper (see [Print](#print)).
 - `gramSchema` replaces the loader's schema, as any collection schema does: a site that needs
   its own schema must keep every compiled field and apply `image()` to `image` itself.
 - A missing image behind a Vite alias or an absolute path is not checked by the loader: Astro
