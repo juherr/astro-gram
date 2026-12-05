@@ -17,8 +17,8 @@ Done: see the README's *Features (M0)* and *Limitations* sections.
 | Priority | Issue | Body |
 |---|---|---|
 | P1 | Decide the project license | GPL-3.0-or-later vs. an upstream exception; see `docs/research.md` §4. Blocks publishing. |
-| P1 | Recompile only dependents on change in dev | Use `buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules` instead of re-syncing the whole base directory. |
-| P1 | Keep the dev server alive on an invalid recipe at startup | Today the initial load throws (build-friendly); in dev, log and skip instead. |
+| P1 | Recompile only dependents on change in dev | **Done.** A change recompiles the changed recipe and its dependents (`buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules`) instead of re-syncing the whole base directory. |
+| P1 | Keep the dev server alive on an invalid recipe at startup | **Done.** In dev, invalid recipes are logged and skipped; `astro build` and `astro sync` still fail on them. |
 | P1 | Test the published package shape | `npm pack` the library, install the tarball in a fresh Astro project, build it in CI. |
 | P2 | Support `.gram/config.yaml` path aliases | `@use "@alias/x.gram"`; read `paths:` like the CLI does. |
 | P2 | Images and assets referenced by recipes | Convention for an `image` frontmatter key, resolved through Astro's image pipeline (`image()` schema helper or `store.addModuleImport`). |

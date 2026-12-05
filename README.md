@@ -14,7 +14,11 @@ packages.
 - Each entry's `data` is the official compiled model (`@gram-lang/kitchen`), and its rendered
   content is the official HTML view (`@gram-lang/renderer`), so `render(entry)` works as it
   does for Markdown.
-- Build errors name the file, line and column of every invalid recipe.
+- Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
+  recipe logs the same located errors and is skipped (or keeps its last valid version) instead
+  of stopping the server.
+- In dev, a change recompiles only the changed recipe and the recipes that import the changed
+  file, directly or through other imports.
 - `<GramRecipe>`: the complete recipe as static HTML, no client-side JavaScript.
 - `<GramJsonLd>`: Schema.org `Recipe` structured data, built only from authored data.
 
@@ -141,8 +145,6 @@ Decisions:
 
 ## Limitations
 
-- In dev, any `.gram` change re-syncs the whole base directory (digests skip unchanged recipes).
-- An invalid recipe at startup stops `astro dev` as it stops `astro build`.
 - `@use` aliases from `.gram/config.yaml` are not read; `./`, `../` and `@/` (= `base`) work.
 - No images, dates or publication status conventions yet; pass them to `GramJsonLd` yourself.
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
