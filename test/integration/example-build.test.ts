@@ -104,6 +104,15 @@ describe('example site build', () => {
     expect(html).not.toContain('<script');
   });
 
+  it('keeps the default ids unique when a page shows the same recipe twice', async () => {
+    const html = await page('deux-fois/index.html');
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);
+
+    expect(ids).toContain('astro-gram-brookie-ingredients');
+    expect(ids).toContain('astro-gram-brookie-2-ingredients');
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  });
+
   it('styles the native components with astro-gram/components.css, print rules included', async () => {
     const styles = await stylesOf('natif/brookie/index.html');
 
