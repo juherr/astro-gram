@@ -1,3 +1,5 @@
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile } from '../../src/compile.ts';
@@ -23,6 +25,23 @@ describe('compileGramFile', () => {
       '_preparations/cookie.gram',
       'brookie.gram',
     ]);
+    expect(result.missing).toEqual([]);
+  });
+
+  it('reports the imports it could not read', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'astro-gram-missing-'));
+    try {
+      await cp(join(recipesDir, 'brookie.gram'), join(root, 'brookie.gram'));
+      await cp(join(recipesDir, '_preparations/brownie.gram'), join(root, '_preparations/brownie.gram'), { recursive: true });
+
+      const result = await compileGramFile(join(root, 'brookie.gram'), { root });
+
+      expect(result.diagnostics.some((d) => d.severity === 'error')).toBe(true);
+      expect(result.missing).toEqual(['_preparations/cookie.gram']);
+      expect(result.dependencies.map((d) => d.path)).toEqual(['_preparations/brownie.gram', 'brookie.gram']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('never leaks absolute build paths into the compiled model', async () => {

@@ -39,6 +39,11 @@ export interface CompiledGramFile {
   diagnostics: GramDiagnostic[];
   /** The entry file and every module it imports, sorted by path. */
   dependencies: GramSourceFile[];
+  /**
+   * POSIX paths, relative to `root`, of imported files that could not be read
+   * (missing or unreadable), sorted. A watcher recompiles the importer once they appear.
+   */
+  missing: string[];
 }
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
@@ -52,11 +57,13 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const root = resolve(options.root);
   const entry = resolve(filePath);
   const sources = new Map<string, string>();
+  const requested = new Set<string>();
   const toRelative = (uri: string): string => (isAbsolute(uri) ? relative(root, uri).split(sep).join('/') : uri);
 
   const host: ModuleHost = {
     resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root),
     read: async (uri) => {
+      requested.add(uri);
       const source = await readFile(uri, 'utf-8');
       sources.set(uri, source);
       return source;
@@ -90,8 +97,12 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const dependencies = [...sources]
     .map(([uri, source]) => ({ path: toRelative(uri), source }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const missing = [...requested]
+    .filter((uri) => !sources.has(uri))
+    .map(toRelative)
+    .sort();
 
-  return { recipe, diagnostics, dependencies };
+  return { recipe, diagnostics, dependencies, missing };
 }
 
 export function hasError(diagnostics: readonly GramDiagnostic[]): boolean {
