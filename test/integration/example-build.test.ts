@@ -212,6 +212,18 @@ describe('example site build', () => {
     expect(print).toMatch(/\.gram-recipe \.steps>li[^{]*\{break-inside:avoid\}/);
   });
 
+  it.each(['recettes/brookie/index.html', 'rendu/brookie/index.html'])(
+    'themes the default view through the --astro-gram-* properties on %s',
+    async (path) => {
+      const styles = await stylesOf(path);
+
+      expect(styles).toMatch(/:where\(\.gram-recipe\)\{[^}]*--_astro-gram-color-text:var\(--color-text\)/);
+      expect(styles).toMatch(
+        /:where\(\.gram-recipe>\*\)\{[^}]*--color-text:var\(--astro-gram-text-color,var\(--_astro-gram-color-text\)\)/,
+      );
+    },
+  );
+
   it('keeps recipe pages structurally accessible', async () => {
     for (const id of recipeIds.flatMap((recipe) => [`recettes/${recipe}`, `natif/${recipe}`])) {
       const html = await page(`${id}/index.html`);
