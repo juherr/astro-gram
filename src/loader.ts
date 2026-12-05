@@ -1,5 +1,6 @@
-import { relative, resolve, sep } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildReverseDependencyIndex, transitiveDependents, type DependencyEdge } from '@gram-lang/modules';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
 import type { Loader, LoaderContext } from 'astro/loaders';
@@ -45,40 +46,67 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const baseLabel = toPosix(relative(root, baseDir));
       const prefix = baseLabel === '' ? '' : `${baseLabel}/`;
 
-      const sync = async (): Promise<GramDiagnostic[]> => {
-        const files = (await glob(patterns, { cwd: baseDir, expandDirectories: false })).sort();
+      /** Per recipe file (relative to `baseDir`): every file its last compilation read or tried to read. */
+      const dependencies = new Map<string, ReadonlySet<string>>();
+
+      const listRecipes = async (): Promise<Set<string>> =>
+        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false }));
+
+      const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
-        const seen = new Set<string>();
-
-        for (const file of files) {
-          const id = file.replace(/\.gram$/, '');
-          seen.add(id);
-          const diagnostics = await syncFile(context, options, { baseDir, file, id, prefix });
-          errors.push(...diagnostics.filter((d) => d.severity === 'error'));
-        }
-
-        for (const id of context.store.keys()) {
-          if (!seen.has(id)) context.store.delete(id);
+        for (const file of [...files].sort()) {
+          const result = await syncFile(context, options, { baseDir, file, id: toId(file), prefix });
+          dependencies.set(file, result.watched);
+          errors.push(...result.diagnostics.filter((d) => d.severity === 'error'));
         }
         return errors;
       };
 
-      const errors = await sync();
-      if (errors.length > 0) throw new GramLoadError(errors, prefix);
+      /** Deletes the entries, and forgets the dependencies, of recipes whose file is gone. */
+      const removeStale = (recipes: ReadonlySet<string>) => {
+        const ids = new Set([...recipes].map(toId));
+        for (const id of context.store.keys()) {
+          if (!ids.has(id)) context.store.delete(id);
+        }
+        for (const file of dependencies.keys()) {
+          if (!recipes.has(file)) dependencies.delete(file);
+        }
+      };
 
-      if (!context.watcher) return;
+      const recipes = await listRecipes();
+      const errors = await compileRecipes(recipes);
+      removeStale(recipes);
+
+      // `watcher` is only set by `astro dev`: a build or a sync fails on any invalid
+      // recipe, the dev server logs the located errors (above) and keeps running.
+      if (!context.watcher) {
+        if (errors.length > 0) throw new GramLoadError(errors, prefix);
+        return;
+      }
+      if (errors.length > 0) {
+        context.logger.warn(`${countRecipes(errors)} could not be compiled and will be loaded once fixed`);
+      }
+
       context.watcher.add(baseDir);
-      // Any change may affect recipes that import the changed file: re-sync all,
-      // and let the digests skip the entries whose sources did not change.
+      // A change recompiles the changed recipe and every recipe that (transitively)
+      // imports the changed file; the queue serialises the reloads.
       let queue = Promise.resolve();
       const onChange = (path: string) => {
-        if (!path.endsWith('.gram') || relative(baseDir, path).startsWith('..')) return;
+        const file = toPosix(relative(baseDir, path));
+        if (!file.endsWith('.gram') || file.startsWith('../') || isAbsolute(file)) return;
+        const label = toPosix(relative(root, path));
         queue = queue.then(async () => {
           try {
-            const reloadErrors = await sync();
-            if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${toPosix(relative(root, path))}`);
+            const current = await listRecipes();
+            const index = buildReverseDependencyIndex(dependencyEdges(dependencies));
+            const affected = new Set([...transitiveDependents(index, file)].filter((f) => current.has(f)));
+            if (current.has(file)) affected.add(file);
+            removeStale(current);
+            const reloadErrors = await compileRecipes(affected);
+            if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${label}`);
+            else context.logger.warn(`${countRecipes(reloadErrors)} could not be reloaded after a change to ${label}`);
           } catch (error) {
-            context.logger.error(`Failed to reload Gram recipes: ${(error as Error).message}`);
+            context.logger.error(`Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`);
           }
         });
       };
@@ -96,12 +124,24 @@ interface FileToSync {
   prefix: string;
 }
 
+interface SyncedFile {
+  diagnostics: GramDiagnostic[];
+  /** Paths, relative to the base directory, whose change must recompile this file. */
+  watched: ReadonlySet<string>;
+}
+
+/**
+ * Compiles one recipe and stores it. An invalid recipe logs its located errors
+ * and leaves the store untouched: like Astro's glob loader, a failed reload keeps
+ * the last valid version of the entry.
+ */
 async function syncFile(
   context: LoaderContext,
   options: GramLoaderOptions,
   { baseDir, file, id, prefix }: FileToSync,
-): Promise<GramDiagnostic[]> {
-  const { recipe, diagnostics, dependencies } = await compileGramFile(resolve(baseDir, file), { root: baseDir });
+): Promise<SyncedFile> {
+  const { recipe, diagnostics, dependencies, missing } = await compileGramFile(resolve(baseDir, file), { root: baseDir });
+  const result = { diagnostics, watched: new Set([file, ...dependencies.map((d) => d.path), ...missing]) };
 
   for (const diagnostic of diagnostics) {
     const message = formatDiagnostic(diagnostic, prefix);
@@ -109,7 +149,7 @@ async function syncFile(
     else if (diagnostic.severity === 'warning') context.logger.warn(message);
     else context.logger.info(message);
   }
-  if (hasError(diagnostics)) return diagnostics;
+  if (hasError(diagnostics)) return result;
 
   const lang = recipeLanguage(recipe) ?? options.locale ?? 'en';
   const digest = context.generateDigest({
@@ -123,7 +163,7 @@ async function syncFile(
   });
   const filePath = `${prefix}${file}`;
   const existing = context.store.get(id);
-  if (existing?.digest === digest && existing.filePath === filePath) return diagnostics;
+  if (existing?.digest === digest && existing.filePath === filePath) return result;
 
   const data = await context.parseData({ id, data: recipe as unknown as Record<string, unknown>, filePath });
   context.store.set({
@@ -133,7 +173,25 @@ async function syncFile(
     digest,
     rendered: { html: toHTML(recipe, { ...options.renderer, lang }), metadata: {} },
   });
-  return diagnostics;
+  return result;
+}
+
+/** One edge per recipe and file it reads; the sets already hold the transitive imports. */
+function* dependencyEdges(dependencies: ReadonlyMap<string, ReadonlySet<string>>): Generator<DependencyEdge> {
+  for (const [from, files] of dependencies) {
+    for (const to of files) {
+      if (to !== from) yield { from, to };
+    }
+  }
+}
+
+function toId(file: string): string {
+  return file.replace(/\.gram$/, '');
+}
+
+function countRecipes(errors: readonly GramDiagnostic[]): string {
+  const count = new Set(errors.map((d) => d.file)).size;
+  return `${count} Gram recipe${count > 1 ? 's' : ''}`;
 }
 
 function recipeLanguage(recipe: GramRecipeData): string | undefined {

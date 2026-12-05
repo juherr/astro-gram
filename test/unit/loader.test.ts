@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { appendFile, cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LoaderContext } from 'astro/loaders';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gramLoader } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
-import { exampleRoot, fixturesDir, repoRoot } from '../helpers.ts';
+import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
 
 interface StoredEntry {
   id: string;
@@ -125,6 +129,156 @@ describe('gramLoader', () => {
     await gramLoader({ base: './src/content/recipes', pattern: '_preparations/*.gram' }).load(context);
 
     expect([...entries.keys()].sort()).toEqual(['_preparations/brownie', '_preparations/cookie']);
+  });
+});
+
+class FakeWatcher extends EventEmitter {
+  readonly watched: string[] = [];
+  add(path: string): this {
+    this.watched.push(path);
+    return this;
+  }
+}
+
+describe('gramLoader in dev', () => {
+  let root: string;
+  let recipes: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-dev-'));
+    recipes = join(root, 'recipes');
+    await cp(recipesDir, recipes, { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function startDev() {
+    const watcher = new FakeWatcher();
+    const fake = createContext(root);
+    (fake.context as { watcher?: unknown }).watcher = watcher;
+    await gramLoader({ base: './recipes' }).load(fake.context);
+    let reloads = 0;
+    /** Emits a watcher event and resolves once the loader has processed it. */
+    const emit = async (event: 'add' | 'change' | 'unlink', file: string) => {
+      reloads += 1;
+      const expected = reloads;
+      watcher.emit(event, join(recipes, file));
+      await vi.waitFor(() => {
+        expect(fake.logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(expected);
+      });
+    };
+    return { ...fake, watcher, emit, compiles: () => fake.digestInputs.length };
+  }
+
+  it('does not fail on an invalid recipe at startup and loads the others', async () => {
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'broken.gram'));
+
+    const { entries, logs, watcher } = await startDev();
+
+    expect([...entries.keys()].sort()).toEqual(['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute']);
+    expect(logs).toContainEqual({ level: 'error', message: expect.stringMatching(/^recipes\/broken\.gram:6:19 error MODULE_PARSE_ERROR/) });
+    expect(watcher.watched).toEqual([recipes]);
+  });
+
+  it('recompiles only the recipes that depend on a changed partial', async () => {
+    const { compiles, emit, entries } = await startDev();
+    const before = compiles();
+    const brookie = entries.get('brookie');
+
+    await appendFile(join(recipes, '_preparations/cookie.gram'), '\n');
+    await emit('change', '_preparations/cookie.gram');
+
+    expect(compiles() - before).toBe(1);
+    expect(entries.get('brookie')?.digest).not.toBe(brookie?.digest);
+  });
+
+  it('recompiles only a changed recipe', async () => {
+    const { compiles, emit } = await startDev();
+    const before = compiles();
+
+    await appendFile(join(recipes, 'crepes.gram'), '\n');
+    await emit('change', 'crepes.gram');
+
+    expect(compiles() - before).toBe(1);
+  });
+
+  it('compiles only an added recipe', async () => {
+    const { compiles, emit, entries } = await startDev();
+    const before = compiles();
+
+    await cp(join(recipes, 'crepes.gram'), join(recipes, 'galette.gram'));
+    await emit('add', 'galette.gram');
+
+    expect(compiles() - before).toBe(1);
+    expect(entries.get('galette')?.filePath).toBe('recipes/galette.gram');
+  });
+
+  it('deletes the entry of an unlinked recipe without recompiling the others', async () => {
+    const { compiles, emit, entries } = await startDev();
+    const before = compiles();
+
+    await rm(join(recipes, 'crepes.gram'));
+    await emit('unlink', 'crepes.gram');
+
+    expect(entries.has('crepes')).toBe(false);
+    expect(entries.size).toBe(3);
+    expect(compiles() - before).toBe(0);
+  });
+
+  it('reports the dependents of an unlinked partial without failing, and recompiles them once it is back', async () => {
+    const { compiles, emit, entries, logs } = await startDev();
+    const partial = join(recipes, '_preparations/cookie.gram');
+    const source = await readFile(partial, 'utf-8');
+    const before = compiles();
+
+    await rm(partial);
+    await emit('unlink', '_preparations/cookie.gram');
+
+    expect(logs).toContainEqual({ level: 'error', message: expect.stringMatching(/^recipes\/brookie\.gram.* error /) });
+    expect(compiles() - before).toBe(0);
+    // Like Astro's glob loader, a failed reload keeps the last valid version.
+    expect(entries.has('brookie')).toBe(true);
+
+    await writeFile(partial, source);
+    await emit('add', '_preparations/cookie.gram');
+
+    expect(compiles() - before).toBe(1);
+  });
+
+  it('keeps the last valid version of a recipe that becomes invalid, and logs the error', async () => {
+    const { emit, entries, logs } = await startDev();
+    const crepes = entries.get('crepes');
+
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    await emit('change', 'crepes.gram');
+
+    expect(logs).toContainEqual({ level: 'error', message: expect.stringMatching(/^recipes\/crepes\.gram:6:19 error MODULE_PARSE_ERROR/) });
+    expect(entries.get('crepes')).toBe(crepes);
+  });
+
+  it('handles a rename as an unlink followed by an add', async () => {
+    const { emit, entries } = await startDev();
+
+    await rename(join(recipes, 'crepes.gram'), join(recipes, 'crepes-sucrees.gram'));
+    await emit('unlink', 'crepes.gram');
+    await emit('add', 'crepes-sucrees.gram');
+
+    expect(entries.has('crepes')).toBe(false);
+    expect(entries.get('crepes-sucrees')?.filePath).toBe('recipes/crepes-sucrees.gram');
+  });
+
+  it('ignores files outside the base directory or that are not Gram files', async () => {
+    const { compiles, watcher, logs } = await startDev();
+    const before = compiles();
+
+    watcher.emit('change', join(root, 'elsewhere.gram'));
+    watcher.emit('change', join(recipes, 'notes.md'));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(compiles() - before).toBe(0);
+    expect(logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(0);
   });
 });
 
