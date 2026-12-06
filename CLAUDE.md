@@ -9,29 +9,32 @@ behind decisions (Gram packages, structured data, licensing).
 
 ## Commands
 
-Tooling comes from `mise.toml` (Node 26); `package.json` `engines` accepts Node ≥ 22.23.4, and CI
-runs the tests on that floor too.
+Tooling comes from `mise.toml` (Node 26, and Bun as the package manager); `package.json`
+`engines` accepts Node ≥ 22.23.4, and CI runs the tests on that floor too. Bun only installs
+and runs scripts: the tools (vitest, astro, tsc, playwright) still run on Node. Write
+`bun run test`, never `bun test`, which starts Bun's own test runner. The packaged-build test
+still installs its consumer site with npm, as a site would.
 
 ```bash
-mise install && npm install
-npm run verify              # typecheck + all tests: what CI runs
-npm run typecheck           # tsc --noEmit, astro check (src/ components), then on examples/basic
-npm run test:unit           # vitest project "unit" (test/unit)
-npm run test:components     # vitest project "components": .astro components via the container API
-npm run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
-ASTRO_GRAM_FLOOR=1 npx vitest run test/integration/packaged-build.test.ts
+mise install && bun install
+bun run verify              # typecheck + all tests: what CI runs
+bun run typecheck           # tsc --noEmit, astro check (src/ components), then on examples/basic
+bun run test:unit           # vitest project "unit" (test/unit)
+bun run test:components     # vitest project "components": .astro components via the container API
+bun run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
+ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
-npx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
-npx playwright install chromium   # once, for the browser tests
-npm run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
+bunx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
+bunx playwright install chromium   # once, for the browser tests
+bun run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
                             # not in verify; CI runs it as the `e2e` job
-ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.ts
                             # opt-in: builds a folder-per-recipe corpus in a temp site; fails on
                             # astro-gram defects, reports source defects to ASTRO_GRAM_CORPUS_REPORT
                             # (default: os.tmpdir()); skipped when the variable is unset or empty,
                             # so in CI; fails when it is not a directory or leaves nothing to build
-npm run example:dev         # example site on http://localhost:4321
-npm run example:build
+bun run example:dev         # example site on http://localhost:4321
+bun run example:build
 uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `reuse` job
 ```
 
@@ -79,7 +82,7 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   official Gram packages. No intermediate recipe model.
 - **Shipped as TypeScript and `.astro` sources, no build step** (like Starlight). Relative imports
   carry the `.ts` extension (`allowImportingTsExtensions`); `tsc` does not see `.astro` files,
-  hence `src/env.d.ts`. `npm run typecheck` type-checks the components with `astro check` at the
+  hence `src/env.d.ts`. `bun run typecheck` type-checks the components with `astro check` at the
   repository root (`src/**/*.astro`), then again as the example site uses them.
 - **Structured data never invents**: missing fields stay missing; computed Gram durations are
   published only on opt-in (`docs/research.md` §3).

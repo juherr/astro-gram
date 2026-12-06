@@ -3,9 +3,9 @@
 # When several tables match a file, the last one wins.
 version = 1
 
-# Documentation and JSON files (which cannot hold comments).
+# Documentation, JSON files and the lockfile (which cannot hold comments).
 [[annotations]]
-path = ["**/*.md", "**/*.json"]
+path = ["**/*.md", "**/*.json", "bun.lock"]
 SPDX-FileCopyrightText = "2026 Julien Herr"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 

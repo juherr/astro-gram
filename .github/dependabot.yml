@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Weekly version updates. The root `npm` entry also covers the workspace
-# packages (examples/basic): Dependabot reads the root `workspaces` field and
-# updates the single root package-lock.json.
+# Weekly version updates. The workspace packages (examples/basic) share the
+# single root bun.lock. Dependabot's `bun` ecosystem opens version updates
+# only, not security updates (GitHub docs, supported package managers).
 version: 2
 updates:
-  - package-ecosystem: npm
+  - package-ecosystem: bun
     directory: /
     schedule:
       interval: weekly

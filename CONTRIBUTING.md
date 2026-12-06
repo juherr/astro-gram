@@ -5,8 +5,8 @@
 Set up the tools and run the checks CI runs before opening a pull request:
 
 ```bash
-mise install && npm install
-npm run verify      # typecheck and all tests
+mise install && bun install
+bun run verify      # typecheck and all tests
 uvx reuse lint      # licensing metadata
 ```
 

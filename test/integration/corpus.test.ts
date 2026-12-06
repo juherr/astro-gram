@@ -7,7 +7,7 @@
  * per recipe (`<name>/recipe.gram`), such as the output of a migration. It is
  * skipped unless `ASTRO_GRAM_CORPUS` names the directory of recipes:
  *
- *   ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+ *   ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.ts
  *
  * The check itself is `checkCorpus()` (`test/corpus-check.ts`). The report is
  * written as JSON and Markdown to `ASTRO_GRAM_CORPUS_REPORT` (default: a file
