@@ -6,13 +6,17 @@
  * built. Findings fall into two groups:
  *
  * - integration defects, astro-gram's fault: build or render errors, structured
- *   data failing Google's rules, duplicate ids, images left unresolved.
+ *   data failing Google's rules, duplicate ids, a resolved image missing from
+ *   the page (`image-unresolved`) or from its structured data
+ *   (`json-ld-image-missing`).
  * - conversion defects, the source's fault: Gram diagnostics, missing or
  *   misnamed convention keys, non-ISO dates, recipes without ingredients or
- *   steps.
+ *   steps, no `image` (`image-missing`), an `image` whose file is absent
+ *   (`image-file-missing`) or that astro-gram refuses (`image-invalid`).
  *
- * Recipes whose Gram compilation fails are conversion defects, and are left out
- * of the build so that one of them does not hide the others. A corpus that is
+ * Recipes whose Gram compilation fails or whose `image` astro-gram refuses are
+ * conversion defects, and are left out of the build so that one of them does
+ * not hide the others. A corpus that is
  * not a directory, or that leaves no recipe to build, is an error.
  */
 import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
@@ -23,6 +27,7 @@ import { build } from 'astro';
 import { glob } from 'tinyglobby';
 import { compileGramFile, type GramRecipeData } from '../src/compile.ts';
 import { readGramConfig } from '../src/config.ts';
+import { recipeImage } from '../src/image.ts';
 import { DEFAULT_PATTERN } from '../src/loader.ts';
 import { IMAGE_ALT_KEY, IMAGE_KEY, recipeMetadata, SLUG_KEY } from '../src/meta.ts';
 import { repoRoot } from './helpers.ts';
@@ -205,11 +210,19 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
         excluded.push(file);
         continue;
       }
+      // astro-gram's own reading of `image`: a recipe it refuses would fail the whole build.
+      const image = await recipeImage(recipe, join(recipesDir, file), file, await readFile(join(recipesDir, file), 'utf-8'));
+      if (image.diagnostic !== undefined) {
+        const kind = image.diagnostic.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' ? 'image-file-missing' : 'image-invalid';
+        add(conversion, kind, { id, detail: `${image.diagnostic.code} ${image.diagnostic.message}` });
+        excluded.push(file);
+        continue;
+      }
       checkConventions(conversion, id, recipe);
       const owner = ids.get(id);
       if (owner !== undefined) add(integration, 'duplicate-id', { id, detail: `${owner} and ${file}` });
       ids.set(id, file);
-      expected.push({ id, hasImage: recipe.meta?.[IMAGE_KEY] !== undefined });
+      expected.push({ id, hasImage: image.src !== undefined });
     }
     if (expected.length === 0) {
       throw new Error(`No recipe to build in ${corpusDir}: ${files.length} found, ${excluded.length} excluded.`);
@@ -234,11 +247,14 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
       built += 1;
       if (!html.includes('<article class="gram-recipe">')) add(integration, 'render-error', { id });
       if (hasImage && !/<img\b/.test(html)) add(integration, 'image-unresolved', { id });
-      const issues = await validator.validate({ jsonld: { Recipe: [jsonLdOf(html)] } });
+      const jsonLd = jsonLdOf(html);
+      if (hasImage && jsonLd.image === undefined) add(integration, 'json-ld-image-missing', { id });
+      const issues = await validator.validate({ jsonld: { Recipe: [jsonLd] } });
       for (const issue of issues) {
         // A recipe without a photo misses Google's required `image`: the source has none to give.
+        // With one, its absence from the structured data is reported above.
         if (/^Required attribute "image"/.test(issue.issueMessage) || (issue.severity !== 'ERROR' && /^Missing field/.test(issue.issueMessage))) {
-          if (issue.severity === 'ERROR') add(conversion, 'image-missing', { id });
+          if (issue.severity === 'ERROR' && !hasImage) add(conversion, 'image-missing', { id });
           continue;
         }
         add(integration, issue.severity === 'ERROR' ? 'json-ld-error' : 'json-ld-malformed', { id, detail: issue.issueMessage });

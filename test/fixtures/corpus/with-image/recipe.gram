@@ -1,0 +1,7 @@
+---
+title: 'Toast'
+description: 'Bread, toasted'
+image: ./photo.jpg
+image_alt: 'A slice of toast'
+---
+[Toast] @bread{2 slices} for ~{3 minutes}.
