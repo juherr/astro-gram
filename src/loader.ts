@@ -14,7 +14,7 @@ import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import { errorDiagnostic, formatDiagnostic, frontmatterLine, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
-import { SLUG_KEY } from './meta.ts';
+import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
@@ -146,10 +146,13 @@ export function gramLoader(options: GramLoaderOptions): Loader {
 
       /** The project's `.gram/config.yaml`: `base` is the Gram project root, as `gram` run from it sees it. */
       let config: GramProjectConfig = { diagnostics: [] };
+      /** The `locale` option cannot change while the loader runs: checked once, reported on every load. */
+      const optionErrors = localeErrors(options.locale);
       const readConfig = async (): Promise<GramDiagnostic[]> => {
         config = await readGramConfig(baseDir);
-        logDiagnostics(context, config.diagnostics, prefix);
-        return config.diagnostics;
+        const errors = [...optionErrors, ...config.diagnostics];
+        logDiagnostics(context, errors, prefix);
+        return errors;
       };
 
       const listRecipes = async (): Promise<Set<string>> =>
@@ -332,7 +335,27 @@ async function syncFile(
     }
     id = recipeId(recipe, file);
   }
-  const owner = hasError(diagnostics) ? undefined : owners.get(id);
+
+  // The components read the same default through `resolveLang()`, so both render in one language.
+  const locale = options.locale ?? 'en';
+  const stored: GramRecipeData = { ...recipe, astroGram: { lang: locale, id } };
+  const lang = resolveLang(stored);
+  // The renderer throws a RangeError on a tag `Intl` rejects (`fr_FR`), whatever the recipe
+  // (gram#399): refuse it here, located, rather than let `toHTML()` fail unlocated.
+  const langRejected = !isLanguageTag(lang);
+  // A recipe without its own `language` falls back to the `locale` option, reported once by `load()`.
+  if (langRejected && recipeMetadata(recipe).language !== undefined) {
+    const line = frontmatterLine(source, 'language');
+    diagnostics.push(
+      errorDiagnostic(
+        'ASTRO_GRAM_INVALID_LANGUAGE',
+        `The \`language\` frontmatter key "${lang}" is not a BCP 47 language tag; write it like \`fr-FR\`.`,
+        line === undefined ? { file } : { file, line, column: 1 },
+      ),
+    );
+  }
+  // A refused recipe is not loaded, so its id clashes with no one (it registers none either).
+  const owner = hasError(diagnostics) || langRejected ? undefined : owners.get(id);
   const duplicate = owner !== undefined && owner !== file;
   if (duplicate) {
     const remedy = generateId ? 'make `generateId` return another id for one of them' : 'give one of them another `slug`';
@@ -344,16 +367,12 @@ async function syncFile(
   }
 
   logDiagnostics(context, diagnostics, prefix);
-  if (hasError(diagnostics)) return { diagnostics, watched, duplicate, id: undefined };
+  if (hasError(diagnostics) || langRejected) return { diagnostics, watched, duplicate, id: undefined };
   const result = { diagnostics, watched, duplicate, id };
 
   // Like the glob loader, an entry whose id changed leaves its previous id.
   if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
 
-  // The components read the same default through `resolveLang()`, so both render in one language.
-  const locale = options.locale ?? 'en';
-  const stored: GramRecipeData = { ...recipe, astroGram: { lang: locale, id } };
-  const lang = resolveLang(stored);
   // What the rendered HTML and the data handed to the schema depend on.
   const inputDigest = context.generateDigest({
     version: LOADER_VERSION,
@@ -443,6 +462,34 @@ function invalidSlug(slug: unknown): string | undefined {
     return 'holds an empty, `.` or `..` segment';
   }
   return undefined;
+}
+
+/**
+ * Whether the renderer can take `tag` as its `lang`: `Intl` accepts it. An empty
+ * tag is let through, as the renderer renders it.
+ */
+function isLanguageTag(tag: string): boolean {
+  if (tag === '') return true;
+  try {
+    Intl.getCanonicalLocales(tag);
+    return true;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
+
+/** The error on a `locale` option the renderer would reject, located at the base directory. */
+function localeErrors(locale: string | undefined): GramDiagnostic[] {
+  if (locale === undefined || isLanguageTag(locale)) return [];
+  return [
+    errorDiagnostic(
+      'ASTRO_GRAM_INVALID_LANGUAGE',
+      `The \`locale\` option "${locale}" is not a BCP 47 language tag; write it like \`fr-FR\`. ` +
+        'Recipes without their own `language` are not loaded.',
+      { file: '' },
+    ),
+  ];
 }
 
 function countFiles(errors: readonly GramDiagnostic[]): string {

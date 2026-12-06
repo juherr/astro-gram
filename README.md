@@ -134,6 +134,12 @@ the same id fail `astro build` with an
 `ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
 path order, and loads the other one once the conflict is gone.
 
+A recipe `language` or a `locale` that is not a BCP 47 tag (`fr_FR` for `fr-FR`), which the
+renderer cannot use ([gram#399](https://git.gram-lang.org/gram-lang/gram/issues/399)), fails
+`astro build` with an `ASTRO_GRAM_INVALID_LANGUAGE` error: at the line of the key, or once for
+the option. `astro dev` logs it and keeps the previous entry; with an invalid `locale`, recipes
+without their own `language` are not loaded.
+
 For a folder per recipe (`recipes/brookie/recipe.gram`, next to its pictures), `generateId`
 names each entry after its folder:
 
