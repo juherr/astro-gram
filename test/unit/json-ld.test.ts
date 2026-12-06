@@ -143,6 +143,59 @@ describe('recipeToJsonLd durations', () => {
   });
 });
 
+describe('recipeToJsonLd vocabulary', () => {
+  /**
+   * Every Schema.org property recipeToJsonLd can emit. A new one needs a
+   * deliberate edit here, checked against https://schema.org/Recipe.
+   */
+  const VOCABULARY = [
+    '@context',
+    '@type',
+    'name',
+    'description',
+    'image',
+    'url',
+    'inLanguage',
+    'author',
+    'datePublished',
+    'dateModified',
+    'keywords',
+    'recipeCategory',
+    'recipeCuisine',
+    'isBasedOn',
+    'recipeYield',
+    'prepTime',
+    'cookTime',
+    'totalTime',
+    'recipeIngredient',
+    'recipeInstructions',
+  ].sort();
+
+  it('emits every known property for a recipe and options that fill them all', async () => {
+    const recipe = await load(recipesDir, 'brookie.gram');
+    const full = {
+      ...recipe,
+      meta: { ...recipe.meta, cuisine: 'française', source: 'https://example.com/source', prep_time: '20 min', cook_time: '25 min', total_time: '2 h' },
+    };
+
+    const jsonLd = recipeToJsonLd(full, {
+      url: 'https://example.com/recettes/brookie/',
+      image: 'https://example.com/brookie.jpg',
+      datePublished: '2026-12-06',
+      dateModified: new Date(Date.UTC(2026, 11, 7)),
+      durations: 'computed',
+    });
+
+    expect(Object.keys(jsonLd).sort()).toEqual(VOCABULARY);
+  });
+
+  it('emits only known properties for a sparse recipe', async () => {
+    const keys = Object.keys(recipeToJsonLd(await load(recipesDir, 'salade-minute.gram')));
+
+    expect(keys.filter((key) => !VOCABULARY.includes(key))).toEqual([]);
+  });
+});
+
 describe('recipeToJsonLd dates', () => {
   const salade = () => load(recipesDir, 'salade-minute.gram');
 
