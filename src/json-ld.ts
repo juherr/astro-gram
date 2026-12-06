@@ -1,6 +1,7 @@
 import type { ProcessedStep, StepToken } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
+import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
 
 export type { GramRecipeData } from './compile.ts';
@@ -91,14 +92,9 @@ export function durationIssues(recipe: GramRecipeData): MetadataIssue[] {
   return recipeMetadata(recipe).issues.filter((issue) => keys.includes(issue.key));
 }
 
-/** A calendar date, optionally followed by a time and a `Z` or `±hh:mm` offset. */
-const ISO_DATE =
-  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))?)?$/;
-
 /**
  * A publication date as ISO 8601: a `Date` as `toISOString()`, a string as
- * written once checked. Schema.org validators read dates with `new Date()`,
- * which accepts `Dec 6 2026`, so the check is ours.
+ * written once checked by `isIsoDate`.
  */
 function isoDate(option: string, value: string | Date | undefined): string | undefined {
   if (value === undefined || value === '') return undefined;
@@ -110,27 +106,6 @@ function isoDate(option: string, value: string | Date | undefined): string | und
     throw invalidDate(option, value, 'is not an ISO 8601 date (2026-12-06) or date-time (2026-12-06T08:30:00+01:00)');
   }
   return value;
-}
-
-function isIsoDate(value: string): boolean {
-  const match = ISO_DATE.exec(value);
-  if (!match) return false;
-  // Absent time and offset parts read as 0.
-  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, offsetHour = 0, offsetMinute = 0] = match
-    .slice(1)
-    .map((part) => Number(part ?? 0));
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return (
-    days !== undefined &&
-    day >= 1 &&
-    day <= days &&
-    hour <= 23 &&
-    minute <= 59 &&
-    second <= 59 &&
-    offsetHour <= 23 &&
-    offsetMinute <= 59
-  );
 }
 
 function invalidDate(option: string, value: string, reason: string): Error {
