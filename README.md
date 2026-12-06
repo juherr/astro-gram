@@ -787,6 +787,20 @@ npm run test:e2e                  # builds the example, then runs Playwright
 npx playwright test --ui          # iterate on a test (after one example build)
 ```
 
+`test/integration/corpus.test.ts` checks astro-gram against a corpus of real recipes laid out one
+folder per recipe (`<name>/recipe.gram`), such as the output of a migration. It is skipped unless
+`ASTRO_GRAM_CORPUS` names the directory of recipes. The corpus is copied into a temporary site,
+built with `generateId` naming each entry after its folder, and its findings are written as JSON
+and Markdown to `ASTRO_GRAM_CORPUS_REPORT` (default: `astro-gram-corpus-report.json` in the OS
+temporary directory). The test fails on astro-gram's defects (build or render errors, structured
+data failing Google's rules, duplicate ids, unresolved images) and only reports the source's
+(Gram diagnostics, missing or misnamed convention keys, non-ISO dates, recipes without
+ingredients or steps).
+
+```bash
+ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+```
+
 ## Licensing
 
 Every `@gram-lang/*` package is GPL-3.0-or-later. astro-gram imports them, and sites built with

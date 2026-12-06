@@ -25,6 +25,10 @@ npx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single 
 npx playwright install chromium   # once, for the browser tests
 npm run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
                             # not in verify; CI runs it as the `e2e` job
+ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+                            # opt-in: builds a folder-per-recipe corpus in a temp site; fails on
+                            # astro-gram defects, reports source defects to ASTRO_GRAM_CORPUS_REPORT
+                            # (default: os.tmpdir()); skipped without the variable, so in CI
 npm run example:dev         # example site on http://localhost:4321
 npm run example:build
 ```

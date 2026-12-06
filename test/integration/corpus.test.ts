@@ -1,0 +1,251 @@
+/**
+ * An opt-in check of astro-gram against a corpus of real recipes, one folder
+ * per recipe (`<name>/recipe.gram`), such as the output of a migration. It is
+ * skipped unless `ASTRO_GRAM_CORPUS` names the directory of recipes:
+ *
+ *   ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+ *
+ * The corpus is copied into a temporary Astro site outside the repository and
+ * built. Findings fall into two groups, written as JSON and Markdown to
+ * `ASTRO_GRAM_CORPUS_REPORT` (default: a file in the OS temporary directory):
+ *
+ * - integration defects, astro-gram's fault: build or render errors, structured
+ *   data failing Google's rules, duplicate ids, images left unresolved. The test
+ *   fails on any of them.
+ * - conversion defects, the source's fault: Gram diagnostics, missing or
+ *   misnamed convention keys, non-ISO dates, recipes without ingredients or
+ *   steps. They are reported, not failed.
+ *
+ * Recipes whose Gram compilation fails are conversion defects, and are left out
+ * of the build so that one of them does not hide the others.
+ */
+import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import Validator from '@adobe/structured-data-validator';
+import { build } from 'astro';
+import { glob } from 'tinyglobby';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { readGramConfig } from '../../src/config.ts';
+import { DEFAULT_PATTERN } from '../../src/loader.ts';
+import { IMAGE_ALT_KEY, IMAGE_KEY, recipeMetadata, SLUG_KEY } from '../../src/meta.ts';
+import { repoRoot } from '../helpers.ts';
+
+const corpus = process.env.ASTRO_GRAM_CORPUS;
+const corpusExists = corpus !== undefined && corpus !== '' && (await stat(corpus).catch(() => undefined))?.isDirectory() === true;
+const reportPath = process.env.ASTRO_GRAM_CORPUS_REPORT || join(tmpdir(), 'astro-gram-corpus-report.json');
+
+const RECIPE_FILE = 'recipe.gram';
+/** The id of a folder-per-recipe layout: the folder, as the site's `generateId` gives it. */
+const folderId = (entry: string) => entry.replace(new RegExp(`/${RECIPE_FILE.replace('.', '\\.')}$`), '');
+
+type Finding = { id: string; detail?: string };
+type Findings = Record<string, Finding[]>;
+
+interface Report {
+  corpus: string;
+  durationMs: number;
+  recipes: number;
+  built: number;
+  integration: Findings;
+  conversion: Findings;
+}
+
+const integration: Findings = {};
+const conversion: Findings = {};
+const add = (group: Findings, kind: string, finding: Finding) => (group[kind] ??= []).push(finding);
+
+/** An ISO 8601 date, or date and time: what `datePublished` and `dateModified` take. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+function isIsoDate(value: unknown): boolean {
+  if (value instanceof Date) return !Number.isNaN(value.getTime());
+  return typeof value === 'string' && ISO_DATE.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+/** The source's own defects, read from the compiled model and its frontmatter. */
+function checkConventions(id: string, recipe: GramRecipeData): void {
+  const meta = (recipe.meta ?? {}) as Record<string, unknown>;
+  const keys = Object.keys(meta);
+  const imageLike = keys.filter((key) => /image|photo|picture|cover/i.test(key) && key !== IMAGE_KEY && key !== IMAGE_ALT_KEY);
+  if (meta[IMAGE_KEY] === undefined && imageLike.length > 0) {
+    add(conversion, 'image-key-misnamed', { id, detail: imageLike.join(', ') });
+  }
+  if (meta[IMAGE_KEY] !== undefined && meta[IMAGE_ALT_KEY] === undefined) add(conversion, 'image-alt-missing', { id });
+  if (typeof meta[SLUG_KEY] === 'string' && meta[SLUG_KEY].includes('/')) add(conversion, 'slug-with-slash', { id });
+  for (const key of ['published', 'updated']) {
+    if (meta[key] !== undefined && !isIsoDate(meta[key])) add(conversion, 'date-not-iso', { id, detail: key });
+  }
+  for (const issue of recipeMetadata(recipe).issues) {
+    add(conversion, 'metadata-unreadable', { id, detail: `${issue.key}: ${issue.reason}` });
+  }
+  const sections = recipe.sections ?? [];
+  if ((recipe.shopping_list ?? []).length === 0) add(conversion, 'no-ingredients', { id });
+  if (!sections.some((section) => (section.steps ?? []).length > 0)) add(conversion, 'no-steps', { id });
+}
+
+/** A temporary Astro site that resolves `astro` and `astro-gram` through the repository's node_modules. */
+async function createSite(siteDir: string, excluded: readonly string[]): Promise<void> {
+  const write = async (path: string, content: string) => {
+    await mkdir(dirname(join(siteDir, path)), { recursive: true });
+    await writeFile(join(siteDir, path), content);
+  };
+  await symlink(join(repoRoot, 'node_modules'), join(siteDir, 'node_modules'), 'dir');
+  await write('package.json', JSON.stringify({ name: 'astro-gram-corpus', private: true, type: 'module' }));
+  await write('astro.config.mjs', "import { defineConfig } from 'astro/config';\n\nexport default defineConfig({ site: 'https://example.com' });\n");
+  const pattern = [...DEFAULT_PATTERN, ...excluded.map((file) => `!${file}`)];
+  await write(
+    'src/content.config.ts',
+    `import { defineCollection } from 'astro:content';
+import { gramLoader, gramSchema } from 'astro-gram/loader';
+
+export const collections = {
+  recipes: defineCollection({
+    loader: gramLoader({
+      base: './src/content/recipes',
+      pattern: ${JSON.stringify(pattern)},
+      generateId: ({ entry }) => entry.replace(/\\/recipe\\.gram$/, ''),
+    }),
+    schema: gramSchema,
+  }),
+};
+`,
+  );
+  await write(
+    'src/pages/[...id].astro',
+    `---
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import { GramJsonLd, GramRecipe } from 'astro-gram/components';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+const image = recipe.data.image;
+const alt = String(recipe.data.meta?.image_alt ?? '');
+---
+
+<html lang="fr">
+  <head>
+    <title>{recipe.data.title}</title>
+    <GramJsonLd recipe={recipe.data} url={new URL(Astro.url.pathname, Astro.site).href} image={image} />
+  </head>
+  <body>
+    {image !== undefined && (typeof image === 'string' ? <img src={image} alt={alt} /> : <Image src={image} alt={alt} />)}
+    <GramRecipe recipe={recipe.data} />
+  </body>
+</html>
+`,
+  );
+}
+
+const jsonLdOf = (html: string) =>
+  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
+
+async function writeReport(report: Report): Promise<void> {
+  await mkdir(dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  const section = (title: string, findings: Findings) => {
+    const kinds = Object.entries(findings).sort(([a], [b]) => a.localeCompare(b));
+    if (kinds.length === 0) return [`## ${title}`, '', 'None.', ''];
+    return [
+      `## ${title}`,
+      '',
+      '| Kind | Count | Recipes |',
+      '|---|---|---|',
+      ...kinds.map(([kind, list]) => `| ${kind} | ${list.length} | ${[...new Set(list.map((f) => f.id))].join(', ')} |`),
+      '',
+    ];
+  };
+  const markdown = [
+    '# astro-gram corpus report',
+    '',
+    `${report.recipes} recipes, ${report.built} built, in ${(report.durationMs / 1000).toFixed(1)} s.`,
+    '',
+    ...section('Integration defects (astro-gram)', report.integration),
+    ...section('Conversion defects (source)', report.conversion),
+  ].join('\n');
+  await writeFile(reportPath.replace(/\.json$/, '') + '.md', markdown);
+}
+
+describe.skipIf(!corpusExists)('migrated recipe corpus', () => {
+  let workDir = '';
+  let report: Report;
+
+  beforeAll(async () => {
+    const started = Date.now();
+    workDir = await mkdtemp(join(tmpdir(), 'astro-gram-corpus-'));
+    const siteDir = join(workDir, 'site');
+    const recipesDir = join(siteDir, 'src/content/recipes');
+    await cp(corpus!, recipesDir, { recursive: true, filter: (source) => basename(source) !== '.DS_Store' });
+
+    // The same files the loader reads, with the same ids.
+    const files = (await glob([...DEFAULT_PATTERN], { cwd: recipesDir })).sort();
+    const config = await readGramConfig(recipesDir);
+    const excluded: string[] = [];
+    const ids = new Map<string, string>();
+    const expected: { id: string; hasImage: boolean }[] = [];
+    for (const file of files) {
+      const id = folderId(file);
+      const { recipe, diagnostics } = await compileGramFile(join(recipesDir, file), { root: recipesDir, paths: config.paths });
+      for (const d of diagnostics) {
+        add(conversion, `gram-${d.severity}`, { id, detail: `${d.line ?? ''}:${d.column ?? ''} ${d.code ?? ''} ${d.message}`.trim() });
+      }
+      if (diagnostics.some((d) => d.severity === 'error')) {
+        excluded.push(file);
+        continue;
+      }
+      checkConventions(id, recipe);
+      const owner = ids.get(id);
+      if (owner !== undefined) add(integration, 'duplicate-id', { id, detail: `${owner} and ${file}` });
+      ids.set(id, file);
+      expected.push({ id, hasImage: recipe.meta?.[IMAGE_KEY] !== undefined });
+    }
+
+    await createSite(siteDir, excluded);
+    let built = 0;
+    try {
+      await build({ root: siteDir, logLevel: 'error' });
+    } catch (error) {
+      add(integration, 'build-error', { id: '(site)', detail: error instanceof Error ? error.message : String(error) });
+    }
+
+    // Offline: without a Schema.org vocabulary, the validator applies only its Google rich result rules.
+    const validator = new Validator();
+    for (const { id, hasImage } of expected) {
+      const html = await readFile(join(siteDir, 'dist', id, 'index.html'), 'utf-8').catch(() => undefined);
+      if (html === undefined) {
+        add(integration, 'page-missing', { id });
+        continue;
+      }
+      built += 1;
+      if (!html.includes('<article class="gram-recipe">')) add(integration, 'render-error', { id });
+      if (hasImage && !/<img\b/.test(html)) add(integration, 'image-unresolved', { id });
+      const issues = await validator.validate({ jsonld: { Recipe: [jsonLdOf(html)] } });
+      for (const issue of issues) {
+        // A recipe without a photo misses Google's required `image`: the source has none to give.
+        if (/^Required attribute "image"/.test(issue.issueMessage) || (issue.severity !== 'ERROR' && /^Missing field/.test(issue.issueMessage))) {
+          if (issue.severity === 'ERROR') add(conversion, 'image-missing', { id });
+          continue;
+        }
+        add(integration, issue.severity === 'ERROR' ? 'json-ld-error' : 'json-ld-malformed', { id, detail: issue.issueMessage });
+      }
+    }
+
+    report = { corpus: corpus!, durationMs: Date.now() - started, recipes: files.length, built, integration, conversion };
+    await writeReport(report);
+    // Not `console.log`: Vitest only shows a passing test's console output on failure.
+    process.stdout.write(`astro-gram corpus report: ${reportPath}\n`);
+  }, 1_800_000);
+
+  afterAll(async () => {
+    if (workDir) await rm(workDir, { recursive: true, force: true });
+  });
+
+  it('builds every recipe that compiles, with no integration defect', () => {
+    expect(report.integration).toEqual({});
+  });
+});
