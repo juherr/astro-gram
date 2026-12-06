@@ -4,16 +4,16 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: M0 proof of concept.** Not published to npm. The license is not decided yet,
+> **Status: pre-release.** Not published to npm. The license is not decided yet,
 > because Gram is GPL-3.0-or-later (see [Licensing](#licensing)).
 
-## Features (M0)
+## Features
 
 - `gramLoader()`: an Astro content loader that discovers `.gram` files, composes their `@use`
   imports and compiles them with the official pipeline.
 - Each entry's `data` is the official compiled model (`@gram-lang/kitchen`), plus the recipe's
   `image` resolved by Astro's image pipeline (see [Images](#images)) and `astroGram.lang`, the
-  loader's default language (its `locale`), and its rendered
+  loader's default language (its `locale`), and `astroGram.id`, the entry id; its rendered
   content is the official HTML view (`@gram-lang/renderer`), so `render(entry)` works as it
   does for Markdown.
 - Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
@@ -105,6 +105,7 @@ Or, like Markdown:
 ---
 import 'astro-gram/styles.css';
 import { render } from 'astro:content';
+const { recipe } = Astro.props; // a collection entry, as above
 const { Content } = await render(recipe);
 ---
 <Content />
@@ -246,7 +247,8 @@ place, so it is published only with `durations="computed"`, as `totalTime`, and 
 leaves the stored model unchanged: `portions` as a number (only when the whole value is one),
 `author`, `tags` and `source` as string arrays (a single value is never split on commas),
 `title`, `description`, `language`, `category`, `cuisine`, `makes`, `image` and `imageAlt`
-(`image_alt`) as strings, and the authored `durations` in minutes. Values it cannot read are
+(`image_alt`) as strings, `yield` (`portions`, then `makes`, as written), and the authored
+`durations` in minutes. Values it cannot read are
 listed in `issues` rather than guessed, as is a `prep_time` or `cook_time` written without the
 other (`unpaired`).
 
@@ -578,9 +580,10 @@ from Wikimedia Commons, released under CC0.
                   @gram-lang/kitchen  compile
                   → compiled model + located diagnostics + dependency sources
             ──► gramLoader()                 src/loader.ts
-                  Astro content store: data = compiled model + astroGram.lang,
+                  Astro content store: data = compiled model + astroGram
+                  (lang, id) + image,
                   rendered.html = @gram-lang/renderer toHTML (skipped when the
-                  sources are unchanged), digest = all sources + parsed data
+                  inputs are unchanged), digest = sources, Gram versions, options + data
             ──► components                   src/components/*.astro
                   GramRecipe (official HTML), GramJsonLd (src/json-ld.ts),
                   GramMetrics, GramIngredients, GramSteps (src/view.ts)
@@ -645,6 +648,12 @@ would leave the collection, but it does not sanitize what an author writes.
   the loader only watches whether the file exists.
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
   `astro-gram/styles.css` hides it.
+- No client-side interactivity: astro-gram ships no script (only `GramJsonLd`'s structured
+  data), so there is no portion scaling, no ingredient checklist and no running timer, in
+  either view (planned in M3, see the roadmap).
+- Recipes come only from `.gram` files on disk under `base`; no other source (a CMS, an API, a
+  Git snapshot) is supported.
+- No dedicated component embeds a collection entry by id in an MDX article (planned in M4).
 - No ingredient database, so no nutrition or mass analysis.
 - Gram's UI strings have no label for `makes` nor for a cook time, so `GramMetrics` uses
   astro-gram's own, in English and French only; a site in another language labels them with
@@ -658,7 +667,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream pro
 mise install         # Node 26, from mise.toml
 npm install
 npm run typecheck    # tsc, then astro check on src/ components and on the example
-npm test             # unit tests + a full build of the example site
+npm test             # unit, component and integration tests (Astro builds of the example)
 ```
 
 Browser tests (Playwright, Chromium only for now) live in `test/e2e/` and run against the built
