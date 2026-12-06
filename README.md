@@ -38,6 +38,7 @@ packages.
 | Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on exactly Node 22.23.4 (`engines-floor` job) |
 | Astro | peer dependency `^7.4.0` | the lockfile's version and, in the packaged-build test, the latest 7.x; exactly 7.4.0 (`dependencies-floor` job) |
 | Gram (`@gram-lang/*`) | dependencies `^1.6.2` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.6.2 (`dependencies-floor` job) |
+| Package manager of the site | npm, Bun, pnpm | the packaged-build test installs the tarball with each (npm bundled with Node, Bun and pnpm at their `mise.toml` versions) and builds the site; pnpm in its default, strict layout, which the test asserts; the `dependencies-floor` job with npm only |
 
 The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` on Node 22.23.4 with
 `ASTRO_GRAM_FLOOR=1`, so the lowest Node, Astro and Gram versions are tested together: the `npm pack` tarball is installed in a consumer site pinned to the lowest
@@ -55,11 +56,28 @@ Update policy:
   `generator`, `@gram-lang/kitchen@<version>`) and the renderer's version: after a
   Gram upgrade, the next build recompiles and re-renders every recipe, even unchanged ones.
 
-## Usage
+## Installation
+
+With npm, Bun or pnpm:
 
 ```bash
-npm install astro-gram   # not published yet: use a local checkout
+npm install astro-gram
+bun add astro-gram
+pnpm add astro-gram
 ```
+
+`astro` is a peer dependency (`^7.4`): an Astro site already has it, otherwise install it
+alongside. Node.js ≥ 22.23.4 (see [Requirements](#requirements)). pnpm needs no hoisting setting:
+the `@gram-lang/*` packages resolve from astro-gram's own dependencies.
+
+The two stylesheets are opt-in imports:
+
+- `import 'astro-gram/styles.css'` styles the default view, what `GramRecipe` and
+  `render(entry)` output; it wraps Gram's `gram.css` (see [Theming](#theming)).
+- `import 'astro-gram/components.css'` is optional: minimal defaults for the native components
+  (see [Styles of the native components](#styles-of-the-native-components)).
+
+## Usage
 
 `src/content.config.ts`:
 
