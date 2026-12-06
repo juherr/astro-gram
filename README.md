@@ -35,12 +35,12 @@ packages.
 
 | Dependency | Supported range | Tested in CI |
 |---|---|---|
-| Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on Node 22.23 (`engines-floor` job) |
+| Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on exactly Node 22.23.4 (`engines-floor` job) |
 | Astro | peer dependency `^7.4.0` | the lockfile's version and, in the packaged-build test, the latest 7.x; exactly 7.4.0 (`dependencies-floor` job) |
 | Gram (`@gram-lang/*`) | dependencies `^1.6.2` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.6.2 (`dependencies-floor` job) |
 
-The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` with
-`ASTRO_GRAM_FLOOR=1`: the `npm pack` tarball is installed in a consumer site pinned to the lowest
+The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` on Node 22.23.4 with
+`ASTRO_GRAM_FLOOR=1`, so the lowest Node, Astro and Gram versions are tested together: the `npm pack` tarball is installed in a consumer site pinned to the lowest
 versions `package.json` declares (npm `overrides` pin the `@gram-lang/*` packages astro-gram pulls
 in), the test asserts that no other version was installed, then builds the site.
 
