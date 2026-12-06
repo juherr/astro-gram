@@ -80,8 +80,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - **Absolute build paths never reach stored entries**: model `uri`s are relativized; stored paths
   are POSIX (`paths.ts`).
 - astro-gram frontmatter conventions (`image`, `image_alt`, `prep_time`, `cook_time`,
-  `total_time`, `slug`) are snake_case; files and folders starting with `_` are importable modules,
-  not recipes.
+  `total_time`, `slug`, `published`, `updated`) are snake_case; files and folders starting with
+  `_` are importable modules, not recipes.
 - Licensing is undecided (Gram is GPL-3.0-or-later): the package stays `private`, with no license
   file.
 
