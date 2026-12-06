@@ -122,6 +122,17 @@ would present estimates as authored data. astro-gram's policy:
   official recipe view, when no readable `total_time` is authored. Prep and cook times are never
   computed.
 
+**Validation (issue #9, 2026-12-06).** `@adobe/structured-data-validator` 1.7.1 runs its Google
+rich result rules without any vocabulary; given the Schema.org one
+(`schemaorg-current-https.jsonld`, 1.5 MB, CC BY-SA 3.0, passed to its constructor) it only adds
+"property not supported" warnings, for about 2 ms more per recipe. No snapshot is vendored:
+instead a unit test pins the set of properties `recipeToJsonLd` can emit, so a new one needs a
+deliberate edit checked against <https://schema.org/Recipe>. The validator checks a `date` with
+`new Date(x)` (`src/types/base.js`), which accepts non-ISO strings such as `Dec 6 2026`, so
+`datePublished` and `dateModified` get our own ISO 8601 check (`ASTRO_GRAM_INVALID_DATE`).
+Schema.org validity and rich result eligibility are distinct: a valid `Recipe` without an `image`
+is still not eligible, which `richResultGaps()` reports.
+
 ## 4. Licensing assessment
 
 Not legal advice; a decision for the maintainer.

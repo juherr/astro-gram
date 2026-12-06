@@ -205,7 +205,7 @@ path or another scheme.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string, or `Date`), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
@@ -214,6 +214,10 @@ The renderer prints every frontmatter key Gram does not know in the recipe's byl
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
 `image_alt`, `prep_time`, `cook_time`, `total_time`, `slug`); any other unknown key is still
 shown. The stored `data.meta` keeps them all.
+
+Pass `GramJsonLd` the same image source as the page's `<Image>` or `<img>` (the entry's
+`data.image` for both, as the example does), so the photo the structured data publishes is the
+one the page shows.
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —

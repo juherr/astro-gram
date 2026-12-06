@@ -143,6 +143,132 @@ describe('recipeToJsonLd durations', () => {
   });
 });
 
+describe('recipeToJsonLd vocabulary', () => {
+  /**
+   * Every Schema.org property recipeToJsonLd can emit. A new one needs a
+   * deliberate edit here, checked against https://schema.org/Recipe.
+   */
+  const VOCABULARY = [
+    '@context',
+    '@type',
+    'name',
+    'description',
+    'image',
+    'url',
+    'inLanguage',
+    'author',
+    'datePublished',
+    'dateModified',
+    'keywords',
+    'recipeCategory',
+    'recipeCuisine',
+    'isBasedOn',
+    'recipeYield',
+    'prepTime',
+    'cookTime',
+    'totalTime',
+    'recipeIngredient',
+    'recipeInstructions',
+  ].sort();
+
+  it('emits every known property for a recipe and options that fill them all', async () => {
+    const recipe = await load(recipesDir, 'brookie.gram');
+    const full = {
+      ...recipe,
+      meta: { ...recipe.meta, cuisine: 'française', source: 'https://example.com/source', prep_time: '20 min', cook_time: '25 min', total_time: '2 h' },
+    };
+
+    const jsonLd = recipeToJsonLd(full, {
+      url: 'https://example.com/recettes/brookie/',
+      image: 'https://example.com/brookie.jpg',
+      datePublished: '2026-12-06',
+      dateModified: new Date(Date.UTC(2026, 11, 7)),
+      durations: 'computed',
+    });
+
+    expect(Object.keys(jsonLd).sort()).toEqual(VOCABULARY);
+  });
+
+  it('emits only known properties for a sparse recipe', async () => {
+    const keys = Object.keys(recipeToJsonLd(await load(recipesDir, 'salade-minute.gram')));
+
+    expect(keys.filter((key) => !VOCABULARY.includes(key))).toEqual([]);
+  });
+});
+
+describe('recipeToJsonLd dates', () => {
+  const salade = () => load(recipesDir, 'salade-minute.gram');
+
+  it.each([
+    ['a calendar date', '2026-12-06'],
+    ['a date-time', '2026-12-06T08:30'],
+    ['a date-time with seconds and a fraction', '2026-12-06T08:30:15.250'],
+    ['a UTC date-time', '2026-12-06T08:30:00Z'],
+    ['a date-time with an offset', '2026-12-06T08:30:00+01:00'],
+    ['a leap day', '2024-02-29'],
+  ])('publishes %s as written', async (_, date) => {
+    const jsonLd = recipeToJsonLd(await salade(), { datePublished: date, dateModified: date });
+
+    expect(jsonLd).toMatchObject({ datePublished: date, dateModified: date });
+  });
+
+  it('publishes a Date as an ISO 8601 date-time', async () => {
+    const jsonLd = recipeToJsonLd(await salade(), {
+      datePublished: new Date(Date.UTC(2026, 11, 6, 8, 30)),
+      dateModified: new Date('2026-12-07T10:00:00+01:00'),
+    });
+
+    expect(jsonLd).toMatchObject({ datePublished: '2026-12-06T08:30:00.000Z', dateModified: '2026-12-07T09:00:00.000Z' });
+  });
+
+  it('leaves an empty date out, like any empty option', async () => {
+    const jsonLd = recipeToJsonLd(await salade(), { datePublished: '', dateModified: '' });
+
+    expect(jsonLd).not.toHaveProperty('datePublished');
+    expect(jsonLd).not.toHaveProperty('dateModified');
+  });
+
+  it.each([
+    ['a written-out date', 'Dec 6 2026'],
+    ['slashes', '2026/12/06'],
+    ['a day-first date', '06-12-2026'],
+    ['a date that does not exist', '2026-02-30'],
+    ['a non-leap February 29', '2025-02-29'],
+    ['month 13', '2026-13-01'],
+    ['day zero', '2026-12-00'],
+    ['hour 24', '2026-12-06T24:00'],
+    ['minute 60', '2026-12-06T08:60'],
+    ['an offset without a colon', '2026-12-06T08:30+0100'],
+    ['an offset beyond 23 hours', '2026-12-06T08:30+24:00'],
+    ['a time without a date', 'T08:30'],
+    ['surrounding spaces', ' 2026-12-06'],
+  ])('refuses %s', async (_, date) => {
+    const recipe = await salade();
+    const quoted = date.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    expect(() => recipeToJsonLd(recipe, { datePublished: date })).toThrow(
+      new RegExp(`ASTRO_GRAM_INVALID_DATE: datePublished "${quoted}" is not an ISO 8601 date`),
+    );
+    expect(() => recipeToJsonLd(recipe, { dateModified: date })).toThrow(/dateModified "/);
+  });
+
+  it('refuses an invalid Date', async () => {
+    const recipe = await salade();
+
+    expect(() => recipeToJsonLd(recipe, { dateModified: new Date('not a date') })).toThrow(
+      /ASTRO_GRAM_INVALID_DATE: dateModified "Invalid Date" is not a valid date/,
+    );
+  });
+
+  it('gives the error the ASTRO_GRAM_INVALID_DATE code', async () => {
+    const recipe = await salade();
+
+    expect(() => recipeToJsonLd(recipe, { datePublished: '2026/12/06' })).toThrow(
+      expect.objectContaining({ code: 'ASTRO_GRAM_INVALID_DATE' }),
+    );
+  });
+});
+
 describe('durationIssues', () => {
   it('lists the authored durations left out of the structured data', async () => {
     const recipe = await load(recipesDir, 'salade-minute.gram');

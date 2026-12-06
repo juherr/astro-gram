@@ -14,10 +14,14 @@ export interface RecipeJsonLdOptions {
   url?: string;
   /** Absolute URL(s) of the recipe photo(s). Google requires an image for recipe rich results. */
   image?: string | readonly string[];
-  /** ISO 8601 date. */
-  datePublished?: string;
-  /** ISO 8601 date. */
-  dateModified?: string;
+  /**
+   * ISO 8601 date (`2026-12-06`) or date-time (`2026-12-06T08:30:00+01:00`),
+   * or a `Date`, published as `toISOString()`. Any other value throws an
+   * `ASTRO_GRAM_INVALID_DATE` error; an empty string is left out.
+   */
+  datePublished?: string | Date;
+  /** Same format as `datePublished`. */
+  dateModified?: string | Date;
   /**
    * `authored` (default): only the durations the author wrote (`prep_time`,
    * `cook_time`, `total_time`). `computed`: also `totalTime` from Gram's
@@ -52,8 +56,8 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
     'author',
     meta.author?.map((name) => ({ '@type': 'Person', name })),
   );
-  assign(jsonLd, 'datePublished', options.datePublished);
-  assign(jsonLd, 'dateModified', options.dateModified);
+  assign(jsonLd, 'datePublished', isoDate('datePublished', options.datePublished));
+  assign(jsonLd, 'dateModified', isoDate('dateModified', options.dateModified));
   assign(jsonLd, 'keywords', meta.tags?.join(', '));
   assign(jsonLd, 'recipeCategory', meta.category);
   assign(jsonLd, 'recipeCuisine', meta.cuisine);
@@ -85,6 +89,53 @@ export function richResultGaps(jsonLd: RecipeJsonLd): string[] {
 export function durationIssues(recipe: GramRecipeData): MetadataIssue[] {
   const keys: readonly string[] = Object.values(DURATION_KEYS);
   return recipeMetadata(recipe).issues.filter((issue) => keys.includes(issue.key));
+}
+
+/** A calendar date, optionally followed by a time and a `Z` or `±hh:mm` offset. */
+const ISO_DATE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))?)?$/;
+
+/**
+ * A publication date as ISO 8601: a `Date` as `toISOString()`, a string as
+ * written once checked. Schema.org validators read dates with `new Date()`,
+ * which accepts `Dec 6 2026`, so the check is ours.
+ */
+function isoDate(option: string, value: string | Date | undefined): string | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) throw invalidDate(option, String(value), 'is not a valid date');
+    return value.toISOString();
+  }
+  if (!isIsoDate(value)) {
+    throw invalidDate(option, value, 'is not an ISO 8601 date (2026-12-06) or date-time (2026-12-06T08:30:00+01:00)');
+  }
+  return value;
+}
+
+function isIsoDate(value: string): boolean {
+  const match = ISO_DATE.exec(value);
+  if (!match) return false;
+  // Absent time and offset parts read as 0.
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, offsetHour = 0, offsetMinute = 0] = match
+    .slice(1)
+    .map((part) => Number(part ?? 0));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return (
+    days !== undefined &&
+    day >= 1 &&
+    day <= days &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59 &&
+    offsetHour <= 23 &&
+    offsetMinute <= 59
+  );
+}
+
+function invalidDate(option: string, value: string, reason: string): Error {
+  const code = 'ASTRO_GRAM_INVALID_DATE';
+  return Object.assign(new Error(`${code}: ${option} "${value}" ${reason}.`), { code });
 }
 
 /** Minutes as an ISO 8601 duration (`PT1H30M`), to the second, days written as hours. */

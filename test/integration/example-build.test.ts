@@ -4,7 +4,8 @@ import Validator from '@adobe/structured-data-validator';
 import { build } from 'astro';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { a11yFindings } from '../a11y.ts';
-import { exampleRoot, repoRoot } from '../helpers.ts';
+import { compileGramFile } from '../../src/compile.ts';
+import { exampleRoot, recipesDir, repoRoot } from '../helpers.ts';
 
 const dist = join(exampleRoot, 'dist');
 const recipeIds = ['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute'];
@@ -24,6 +25,54 @@ const stylesOf = async (path: string) => {
 };
 const jsonLdOf =(html: string) =>
   JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+/**
+ * Whitespace (no-break spaces and the renderer's U+2060 word joiners
+ * included) collapsed, and no space left before punctuation.
+ */
+const normalize = (text: string) =>
+  text
+    .replace(/[\s⁠]+/g, ' ')
+    .replace(/ ([.,;:!?])/g, '$1')
+    .trim();
+/** The text a reader sees in an HTML fragment: tags removed, entities decoded, whitespace normalized. */
+const visibleText = (html: string) =>
+  normalize(
+    html
+      .replace(/<(script|style)\b[^>]*>.*?<\/\1>/gs, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (entity, name: string) => {
+        if (name[0] !== '#') return entities[name.toLowerCase()] ?? entity;
+        return String.fromCodePoint(name[1]?.toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1)));
+      }),
+  );
+/** The `text` of every `HowToStep`, in order, in sections or not. */
+const stepTexts = (instructions: unknown): string[] =>
+  ((instructions ?? []) as { text?: string; itemListElement?: unknown }[]).flatMap((item) =>
+    item.itemListElement ? stepTexts(item.itemListElement) : item.text === undefined ? [] : [item.text],
+  );
+/**
+ * The visible text of each step, in order: the `<li>`s of the renderer's
+ * `ol.steps` lists, or of the native `ol.astro-gram-steps-list` ones.
+ * Step comments are left out of the structured data on purpose (`tokenText`
+ * in src/json-ld.ts drops `comment` tokens), so their note reference marks
+ * (`sup.footnote-ref`, `sup.astro-gram-step-note-ref`) are ignored.
+ */
+const visibleSteps = (html: string) =>
+  [...html.matchAll(/<ol class="(?:steps|astro-gram-steps-list)"[^>]*>(.*?)<\/ol>/gs)].flatMap(([, list]) =>
+    [...list!.matchAll(/<li\b[^>]*>(.*?)<\/li>/gs)].map(([, step]) =>
+      visibleText(step!.replace(/<sup class="(?:footnote-ref|astro-gram-step-note-ref)">.*?<\/sup>/gs, ' ')),
+    ),
+  );
+/**
+ * The ingredient area of a page, up to its first step list: the renderer's
+ * shopping list, or the native `section.astro-gram-ingredients`.
+ */
+const ingredientArea = (html: string) => {
+  const start = html.search(/<details class="[^"]*\bshopping-list\b|<section class="astro-gram-ingredients"/);
+  const end = html.search(/<ol class="(?:steps|astro-gram-steps-list)"/);
+  return start < 0 || end < start ? '' : visibleText(html.slice(start, end));
+};
 /** Recipes whose frontmatter has an `image`: a local file for crepes, a remote URL for salade-minute. */
 const illustrated = ['crepes', 'salade-minute'];
 
@@ -176,6 +225,48 @@ describe('example site build', () => {
 
     expect(crepes.image).toEqual([expect.stringMatching(/^https:\/\/example\.com\/_astro\/crepes\.[^/]+\.webp$/)]);
     expect(salade.image).toEqual(['https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Salad_bowl%2C_Kiedrich.jpg/1280px-Salad_bowl%2C_Kiedrich.jpg']);
+  });
+
+  it.each(illustrated)('publishes the image shown on the %s page in the structured data', async (id) => {
+    const html = await page(`recettes/${id}/index.html`);
+    const src = html.match(/<img\b[^>]*\bsrc="([^"]+)"/)?.[1];
+
+    expect(src, `visible image of ${id}`).toBeDefined();
+    expect((jsonLdOf(html).image as string[])[0]).toBe(new URL(src!.replaceAll('&amp;', '&'), 'https://example.com').href);
+  });
+
+  describe.each(recipeIds)('structured data of %s', (id) => {
+    const paths = [`recettes/${id}`, `rendu/${id}`, `natif/${id}`];
+
+    it.each(paths)('publishes the steps shown on %s, in order', async (path) => {
+      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      // Both the renderer and the native components show each ingredient's
+      // quantity in parentheses after its name (`beurre (150 g)`), which the
+      // structured data leaves out. Removing those groups mirrors the current
+      // Gram rendering: follow it if that rendering changes.
+      const shown = visibleSteps(await page(`${path}/index.html`)).map((step) => normalize(step.replace(/\([^()]*\)/g, ' ')));
+
+      expect(shown).toEqual(stepTexts(jsonLd.recipeInstructions).map(normalize));
+    });
+
+    it.each(paths)('publishes only ingredients named on %s', async (path) => {
+      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
+      const names = recipe.shopping_list.map((item) => String(item.name ?? item.id ?? ''));
+      const area = ingredientArea(await page(`${path}/index.html`));
+      // Only names are compared, not quantities: the renderer's shopping list
+      // writes the name first and leaves counts out (`œufs`, not `3 œufs`),
+      // and the native page lists quantities per section where the structured
+      // data gives the shopping list total (`80 g farine` against `280 g farine`).
+      const published = (jsonLd.recipeIngredient as string[]).map((ingredient) => {
+        const name = names.filter((n) => ingredient === n || ingredient.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
+        return { ingredient, name };
+      });
+
+      expect(published.filter(({ name }) => name === undefined)).toEqual([]);
+      expect(area).not.toBe('');
+      expect(published.filter(({ name }) => !area.includes(normalize(name!)))).toEqual([]);
+    });
   });
 
   it('passes the Google recipe rich result rules, with no error for illustrated recipes', async () => {
