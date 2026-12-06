@@ -12,3 +12,5 @@ playwright-report/
 .serena/
 .remember/
 .context/
+# Sites the integration tests build in a temporary directory
+test/fixtures/.schema-cache-*/
