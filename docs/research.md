@@ -153,12 +153,36 @@ Not legal advice; a decision for the maintainer.
   astro-gram's own components and CSS and depend only on the compiler packages (still GPL).
 - The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) take the third path for
   the markup: they write their own HTML, so a page built only with them carries none of the
-  renderer's markup templates, icons or `gram.css`. Their text is program output (amounts,
-  durations and labels formatted by the GPL helpers and dictionaries at build time). astro-gram
+  renderer's markup templates, icons or `gram.css` (but see the next point). Their text is
+  program output (amounts, durations and labels formatted by the GPL helpers and dictionaries at
+  build time). astro-gram
   still imports the GPL packages at build time to compile and format, so the combined-work
   analysis above is unchanged; only what is copied into built sites shrinks, as long as
   `GramRecipe` and `gram.css` are not used.
-- Until decided: no `LICENSE` file, `"private": true` in `package.json`, nothing published.
+- That holds only when no page of the site imports `astro-gram/styles.css` or `GramRecipe`:
+  Astro can bundle the stylesheets together. Measured in `examples/basic`: the native pages
+  (`natif/*`, `deux-fois`) import only `astro-gram/components.css`, yet link the single built
+  stylesheet that also holds `gram.css`, because the `rendu/*` pages import `styles.css`.
+
+**Decision (2026-12-06).** astro-gram is licensed **GPL-3.0-or-later**, consistent with its direct
+dependencies on the official Gram packages, and the repository follows the REUSE specification
+(SPDX headers, `REUSE.toml`, `LICENSES/`; example recipes and test fixtures are CC0-1.0). The aim
+is to keep Gram's copyleft while letting generated sites and recipe content be distributed under
+terms their authors choose, commercial and proprietary included.
+
+- A proposal to Gram's maintainers
+  ([gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413)), for the whole Gram ecosystem rather than an exception for
+  astro-gram: an explicit exception for generated output (HTML and other rendered formats), a
+  permissive license (preferably MIT) for `gram.css` and the browser-facing assets, and
+  optionally a linking exception for integrations using Gram's public APIs.
+- The official compiler and renderer are not replaced solely for licensing reasons.
+- If upstream grants no additional permission, investigate an independently authored static
+  rendering path, and compliant redistribution of the GPL-covered assets. A notice in a
+  `/*! … */` comment survives the build into the built stylesheet (measured); plain `/* … */`
+  comments do not.
+- The package stays `"private": true` until the output and asset concerns are resolved or
+  mitigated ([#11](https://github.com/juherr/astro-gram/issues/11)); the decision is recorded on
+  [#1](https://github.com/juherr/astro-gram/issues/1).
 
 ## 5. Recommendations
 

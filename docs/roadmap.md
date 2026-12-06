@@ -7,8 +7,8 @@ and what was done. Priority: P1 blocks the first public release, P2 is needed fo
 Saveurs, P3 is later.
 
 After M0, licensing was planned first, because it decided whether M2 would build on the official
-renderer and `gram.css` or on astro-gram's own markup. It is still open ([#1]); M2 shipped both
-(`GramRecipe` and the native components).
+renderer and `gram.css` or on astro-gram's own markup. M2 shipped both (`GramRecipe` and the
+native components), and the license is now decided: GPL-3.0-or-later ([#1]).
 
 ## M0 — Research and functional POC
 
@@ -18,7 +18,7 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
 | Priority | Issue | Body |
 |---|---|---|
-| P1 | Decide the project license ([#1]) | GPL-3.0-or-later vs. an upstream exception; see `docs/research.md` §4. Blocks publishing. |
+| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. Remaining before the first public release: the upstream discussion ([gram#413]: output exception, permissive license for `gram.css` and browser assets), and resolving or mitigating the output and asset concerns. |
 | P1 | Recompile only dependents on change in dev | **Done.** A change recompiles the changed recipe and its dependents (`buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules`) instead of re-syncing the whole base directory. |
 | P1 | Keep the dev server alive on an invalid recipe at startup | **Done.** In dev, invalid recipes are logged and skipped; `astro build` and `astro sync` still fail on them. |
 | P1 | Test the published package shape | **Done.** `test/integration/packaged-build.test.ts` packs the library, installs the tarball in a fresh Astro project and builds it; the CI `engines-floor` job runs the tests on the lowest supported Node. |
@@ -48,6 +48,9 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 | P3 | Theme tokens ([#14]) | **Done.** One theming API for both views: `astro-gram/styles.css` sets Gram's text, strong text, muted text, background, border and font tokens inside the default view from the `--astro-gram-*` properties of the native components, falling back to Gram's own light or dark values. README *Theming* lists the mapping, dark mode for both views and the collisions of `gram.css`'s unprefixed tokens. |
 
 ## M3 — Progressive interactivity
+
+Before implementing any interactivity, audit the client-side dependencies and their licenses: a
+script taken from `@gram-lang/*` would ship GPL code to browsers ([#1]).
 
 | Priority | Issue | Body |
 |---|---|---|
@@ -136,3 +139,4 @@ belongs to `wordpress-to-gram`.
 [gram#407]: https://git.gram-lang.org/gram-lang/gram/issues/407
 [gram#408]: https://git.gram-lang.org/gram-lang/gram/issues/408
 [gram#409]: https://git.gram-lang.org/gram-lang/gram/issues/409
+[gram#413]: https://git.gram-lang.org/gram-lang/gram/issues/413

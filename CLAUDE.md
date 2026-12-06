@@ -32,6 +32,7 @@ ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.t
                             # so in CI; fails when it is not a directory or leaves nothing to build
 npm run example:dev         # example site on http://localhost:4321
 npm run example:build
+uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `reuse` job
 ```
 
 There is no linter or formatter configured, and no build step.
@@ -87,8 +88,15 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - astro-gram frontmatter conventions (`image`, `image_alt`, `prep_time`, `cook_time`,
   `total_time`, `slug`, `published`, `updated`) are snake_case; files and folders starting with
   `_` are importable modules, not recipes.
-- Licensing is undecided (Gram is GPL-3.0-or-later): the package stays `private`, with no license
-  file.
+- astro-gram is GPL-3.0-or-later (like Gram); the package stays `private` until the first public
+  release (#11), pending the upstream discussion on output and assets (README *Licensing*,
+  `docs/research.md` §4).
+- REUSE 3.3: every new file gets an SPDX header (copyright line and
+  `GPL-3.0-or-later`) or a `REUSE.toml` entry. `reuse annotate` skips
+  `.astro` files: write their header by hand as two `//` lines right after the opening `---`.
+  Markdown and JSON are covered by `REUSE.toml`; test fixtures and example recipes (with their
+  images) are CC0-1.0 and carry no header. `uvx reuse lint` checks it locally, and the `reuse`
+  job in CI. See `CONTRIBUTING.md`.
 
 ## Tests
 
