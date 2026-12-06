@@ -184,6 +184,31 @@ terms their authors choose, commercial and proprietary included.
   mitigated ([#11](https://github.com/juherr/astro-gram/issues/11)); the decision is recorded on
   [#1](https://github.com/juherr/astro-gram/issues/1).
 
+**Addendum (2026-12-06).** Gram closed
+[gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413) with
+[Gram PR #416](https://git.gram-lang.org/gram-lang/gram/pulls/416) (merge commit `f057d1f`). Gram
+stays GPL-3.0-or-later and adds a `LICENSE-EXCEPTIONS.md`:
+
+- a GPLv3 Section 7 exception: the output of running Gram (the packages it lists, the renderer's
+  `toHTML` included) on `.gram` recipe files is not covered by the GPL merely because Gram's
+  templates, markup, labels, inline styles or icons are copied into it;
+- the MIT License for the renderer's default stylesheets (`gram.css`, `gantt.css` and their
+  print and screen sources), each with a `/*! … */` MIT notice;
+- a notice that the embedded SVG icons derive from Phosphor Icons (MIT).
+
+No linking exception was added. The change is not released yet: npm's latest `@gram-lang/*` is
+1.6.3, and the exception applies from the release after it (1.6.4 and later, once published).
+astro-gram's floor is not raised for it. `@gram-lang/i18n` is not among the packages the
+exception names.
+
+astro-gram adopts the same model: a `LICENSE-EXCEPTIONS.md` with a Section 7 exception for the
+output it produces from `.gram` recipes (component and loader HTML, JSON-LD, stored entry data),
+worded after Gram's, and the MIT License for `styles.css` and `components.css`, whose `/*! … */`
+notices the build keeps (checked by `test/integration/example-build.test.ts`). The package keeps
+`"license": "GPL-3.0-or-later"` and ships `LICENSE-EXCEPTIONS.md` and `LICENSE-MIT`. It stays
+`"private": true` until its first public release
+([#11](https://github.com/juherr/astro-gram/issues/11)), which no longer waits on upstream.
+
 ## 5. Recommendations
 
 1. Keep the official pipeline and model as the only domain layer; no parser, scheduler or

@@ -88,13 +88,17 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - astro-gram frontmatter conventions (`image`, `image_alt`, `prep_time`, `cook_time`,
   `total_time`, `slug`, `published`, `updated`) are snake_case; files and folders starting with
   `_` are importable modules, not recipes.
-- astro-gram is GPL-3.0-or-later (like Gram); the package stays `private` until the first public
-  release (#11), pending the upstream discussion on output and assets (README *Licensing*,
-  `docs/research.md` §4).
+- astro-gram is GPL-3.0-or-later (like Gram), with a GPLv3 Section 7 output exception
+  (`LICENSE-EXCEPTIONS.md`); `src/styles.css` and `src/components.css` are MIT, with a `/*! … */`
+  notice the build keeps. The package stays `private` until the first public release (#11)
+  (README *Licensing*, `docs/research.md` §4).
 - REUSE 3.3: every new file gets an SPDX header (copyright line and
   `GPL-3.0-or-later`) or a `REUSE.toml` entry. `reuse annotate` skips
   `.astro` files: write their header by hand as two `//` lines right after the opening `---`.
-  Markdown and JSON are covered by `REUSE.toml`; test fixtures and example recipes (with their
+  Every `.ts` and `.astro` file under `src/` ends its header with a pointer to the Section 7
+  exception (`// See LICENSE-EXCEPTIONS.md for the additional permissions` /
+  `// granted under Section 7 of the GPLv3.`), which `test/unit/license-headers.test.ts` checks;
+  the MIT stylesheets do not carry it. Markdown and JSON are covered by `REUSE.toml`; test fixtures and example recipes (with their
   images) are CC0-1.0 and carry no header. `uvx reuse lint` checks it locally, and the `reuse`
   job in CI. See `CONTRIBUTING.md`.
 

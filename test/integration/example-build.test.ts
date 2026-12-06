@@ -144,6 +144,17 @@ describe('example site build', () => {
     expect(html).toMatch(/<link rel="stylesheet" href="\/_astro\/[^"]+\.css">/);
   });
 
+  it.each([
+    ['styles.css', 'rendu/crepes/index.html'],
+    ['components.css', 'natif/brookie/index.html'],
+  ])('keeps the MIT notice of astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+    const styles = await stylesOf(path);
+
+    expect(styles).toContain(
+      `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
+    );
+  });
+
   it('composes the native components on a page of their own, with ids from the entry', async () => {
     const html = await page('natif/brookie/index.html');
 

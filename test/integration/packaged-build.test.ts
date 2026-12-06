@@ -218,8 +218,25 @@ describe('packaged library', () => {
 
     expect(files).toEqual(expect.arrayContaining(['README.md', 'package.json', 'src/loader.ts', 'src/styles.css', 'src/components.css']));
     expect(files).toContain('src/components/GramRecipe.astro');
-    expect(files.filter((f) => !f.startsWith('src/') && !['README.md', 'package.json', 'LICENSE'].includes(f))).toEqual(
-      [],
+    expect(
+      files.filter(
+        (f) =>
+          !f.startsWith('src/') &&
+          !['README.md', 'package.json', 'LICENSE', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT'].includes(f),
+      ),
+    ).toEqual([]);
+  });
+
+  it('ships the output exception and the MIT text of the stylesheets', async () => {
+    const installed = join(projectDir, 'node_modules/astro-gram');
+
+    expect(packed.files.map((f) => f.path)).toEqual(expect.arrayContaining(['LICENSE-EXCEPTIONS.md', 'LICENSE-MIT']));
+    expect(await readFile(join(installed, 'LICENSE-EXCEPTIONS.md'), 'utf-8')).toContain('Section 7');
+    const mit = await readFile(join(installed, 'LICENSE-MIT'), 'utf-8');
+    const template = await readFile(join(repoRoot, 'LICENSES/MIT.txt'), 'utf-8');
+    expect(mit).toContain('Copyright (c) 2026 Julien Herr');
+    expect(mit).toBe(
+      template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2026 Julien Herr'),
     );
   });
 

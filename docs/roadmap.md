@@ -18,7 +18,7 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
 | Priority | Issue | Body |
 |---|---|---|
-| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. Remaining before the first public release: the upstream discussion ([gram#413]: output exception, permissive license for `gram.css` and browser assets), and resolving or mitigating the output and asset concerns. |
+| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. **Upstream answered:** Gram closed [gram#413] with [Gram PR #416] (output exception, MIT for `gram.css` and the renderer's stylesheets, Phosphor icons MIT), from the release after 1.6.3. astro-gram adopts the same model: `LICENSE-EXCEPTIONS.md` (output exception) and MIT for `styles.css` and `components.css`. The package stays private until the first public release ([#11]). |
 | P1 | Recompile only dependents on change in dev | **Done.** A change recompiles the changed recipe and its dependents (`buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules`) instead of re-syncing the whole base directory. |
 | P1 | Keep the dev server alive on an invalid recipe at startup | **Done.** In dev, invalid recipes are logged and skipped; `astro build` and `astro sync` still fail on them. |
 | P1 | Test the published package shape | **Done.** `test/integration/packaged-build.test.ts` packs the library, installs the tarball in a fresh Astro project and builds it; the CI `engines-floor` job runs the tests on the lowest supported Node. |
@@ -83,7 +83,7 @@ Tracked in [#8]; filed upstream on 2026-12-06 as [gram#399] to [gram#409].
 | Renderer option to omit script-dependent controls (copy button) on static pages ([gram#402]) | Avoid dead controls without CSS overrides. |
 | Report an ignored frontmatter block as a warning ([gram#400]) | A `---` block after a blank line or a `//` comment is read as step text: `meta` is empty and neither `gram build` nor the compile API reports it (`gram check` says only `MISSING_TITLE`; it already reports a comment *inside* the block). astro-gram emits `ASTRO_GRAM_FRONTMATTER_IGNORED` for both cases, at the line of the block ([#43]). |
 | Say which step durations are Gram's default ([gram#406]) | A step without a timer counts 2 minutes, and the compiled `tasks` cannot tell it from a step timed `~{2 min}`; Gram computes no cook time. Needed to publish Gram's computed times without inventing data; until then astro-gram publishes only its authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
-| Clarify the license of renderer output and `gram.css` | Every site built with the renderer redistributes them. |
+| Clarify the license of renderer output and `gram.css` | **Done** upstream: [gram#413], answered by [Gram PR #416] (output exception, MIT stylesheets), from the release after 1.6.3. |
 | Keep `modifiers` in `aggregateSectionIngredients` ([gram#401]) | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
 | Renderer option for the base heading level ([gram#404]) | The recipe view writes an `h1` title, then `h5` shopping list group titles (`.mep-group-title`) and `h3` sections: levels skip (axe `heading-order`, html-validate `heading-level`), and a site whose page already has an `h1` cannot place the recipe in its outline. A base level option, with levels following it without gaps, would fix both. |
 | Valid markup for the timing pill ([gram#403]) | Each `<span class="timing-pill">` holds a `<div class="timing-tooltip">`, flow content inside phrasing content (html-validate `element-permitted-content`); a `<span>` tooltip would do. |
@@ -141,3 +141,4 @@ belongs to `wordpress-to-gram`.
 [gram#408]: https://git.gram-lang.org/gram-lang/gram/issues/408
 [gram#409]: https://git.gram-lang.org/gram-lang/gram/issues/409
 [gram#413]: https://git.gram-lang.org/gram-lang/gram/issues/413
+[Gram PR #416]: https://git.gram-lang.org/gram-lang/gram/pulls/416

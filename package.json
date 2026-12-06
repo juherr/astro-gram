@@ -23,7 +23,9 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "src"
+    "src",
+    "LICENSE-EXCEPTIONS.md",
+    "LICENSE-MIT"
   ],
   "workspaces": [
     "examples/*"
