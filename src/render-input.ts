@@ -16,5 +16,5 @@ export const CONVENTION_KEYS: readonly string[] = [IMAGE_KEY, IMAGE_ALT_KEY, ...
 export function rendererInput(recipe: GramRecipeData): GramRecipeData {
   if (!recipe.meta) return recipe;
   const meta = Object.fromEntries(Object.entries(recipe.meta).filter(([key]) => !CONVENTION_KEYS.includes(key)));
-  return { ...recipe, meta } as GramRecipeData;
+  return { ...recipe, meta };
 }
