@@ -847,32 +847,57 @@ states its copyright and license in an SPDX header or in [`REUSE.toml`](REUSE.to
 `LICENSES/` holds the license texts. The example recipes, their images and the test fixtures are
 CC0-1.0. Contributors: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### Output exception and MIT stylesheets
+
+Like Gram, astro-gram adds a GPLv3 Section 7 exception, in
+[LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md): the output astro-gram produces from your `.gram`
+recipes (the HTML of its components and loader, the JSON-LD, the stored entry data) is not
+covered by the GPL merely because astro-gram's templates, markup or labels are copied into it.
+Its two stylesheets, `astro-gram/styles.css` and `astro-gram/components.css`, are MIT (see
+[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice, which the build keeps in the
+bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
+
 ### Third-party licenses and what a site redistributes
 
 The seven `@gram-lang/*` packages of astro-gram's production dependency tree are
-GPL-3.0-or-later. Their npm tarballs carry no license file; the text is in Gram's repository.
-astro-gram runs them at build time, to compile recipes, render them and format the native
-components' text.
+GPL-3.0-or-later. Their npm tarballs up to 1.6.3 carry no license file; the text is in Gram's
+repository. astro-gram runs them at build time, to compile recipes, render them and format the
+native components' text.
+
+Gram answered the licensing question astro-gram raised in
+[gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413) with
+[Gram PR #416](https://git.gram-lang.org/gram-lang/gram/pulls/416) (merge commit `f057d1f`),
+which ships from the release after 1.6.3 (1.6.4 and later, once published):
+
+- a GPLv3 Section 7 exception for the output of running Gram on your `.gram` recipes, HTML from
+  `toHTML` included;
+- the MIT License for the renderer's default stylesheets, `gram.css` included, each with a
+  `/*! … */` MIT notice;
+- a notice that the renderer's embedded SVG icons derive from
+  [Phosphor Icons](https://phosphoricons.com/) (MIT).
+
+Up to 1.6.3, none of this is in the published packages: their output and `gram.css` fall under
+the GPL alone.
 
 What a site built with astro-gram distributes:
 
 - `GramRecipe` (and `render(entry)`) output contains the renderer's markup templates and icons,
-  and `astro-gram/styles.css` imports `gram.css`. Both are GPL-covered material copied into the
-  built site.
-- The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup;
-  their text (amounts, durations, labels) comes from Gram's helpers and dictionaries at build
-  time.
+  and `astro-gram/styles.css` imports `gram.css`. From the release after 1.6.3, Gram's output
+  exception covers that HTML and `gram.css` is MIT; up to 1.6.3, both are GPL-covered material
+  copied into the built site.
+- The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup,
+  covered by astro-gram's output exception; their text (amounts, durations, labels) comes from
+  Gram's helpers and dictionaries at build time. `@gram-lang/i18n`, which holds those
+  dictionaries, is not among the packages Gram's exception names.
 - Astro may bundle `astro-gram/styles.css` and `astro-gram/components.css` into one stylesheet.
   In `examples/basic`, the native-component pages, which import only `components.css`, load the
   same stylesheet as the default view, `gram.css` included. A site that wants none of `gram.css`
   must not import `styles.css` or `GramRecipe` on any page.
-- The built CSS carries no license notice: `gram.css` has no header, and the build drops plain
-  comments.
+- The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. Up to 1.6.3, `gram.css`
+  has no header, and the build drops plain comments.
 
 Your recipes and your site's own code are yours: astro-gram claims no rights over them.
 
-This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. A proposal
-to Gram's maintainers is open as
-[gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413): an exception for generated output, a permissive license
-for `gram.css` and the browser-facing assets, and optionally a linking exception. Until it is
-answered, the package stays private and unpublished.
+This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. The package
+stays private and unpublished until its first public release
+([#11](https://github.com/juherr/astro-gram/issues/11)).

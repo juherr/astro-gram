@@ -41,6 +41,23 @@ file states its copyright and license.
 
   <!-- REUSE-IgnoreEnd -->
 
+- **`src/styles.css` and `src/components.css`** are MIT (see
+  [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md)), so sites may bundle them with their own CSS.
+  Their header is a `/*! … */` comment, which CSS minifiers keep in the built stylesheet; keep it
+  first in the file, in this form:
+
+  <!-- REUSE-IgnoreStart -->
+
+  ```css
+  /*!
+   * SPDX-FileCopyrightText: <year> <your name>
+   * SPDX-License-Identifier: MIT
+   * astro-gram/styles.css
+   */
+  ```
+
+  <!-- REUSE-IgnoreEnd -->
+
 - **Files without a header** (`.gram` recipes, images, JSON, Markdown) are covered by
   [`REUSE.toml`](REUSE.toml). Add an entry there for a new kind of headerless file.
 - **Example recipes, their images and test fixtures** (`examples/basic/src/content/`,
