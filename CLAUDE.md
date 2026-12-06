@@ -71,7 +71,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   official Gram packages. No intermediate recipe model.
 - **Shipped as TypeScript and `.astro` sources, no build step** (like Starlight). Relative imports
   carry the `.ts` extension (`allowImportingTsExtensions`); `tsc` does not see `.astro` files,
-  hence `src/env.d.ts`, so components are type-checked only through the example build.
+  hence `src/env.d.ts`. `npm run typecheck` type-checks the components with `astro check` at the
+  repository root (`src/**/*.astro`), then again as the example site uses them.
 - **Structured data never invents**: missing fields stay missing; computed Gram durations are
   published only on opt-in (`docs/research.md` §3).
 - **Absolute build paths never reach stored entries**: model `uri`s are relativized; stored paths
