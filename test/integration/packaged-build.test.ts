@@ -274,4 +274,17 @@ describe('packaged library', () => {
     expect(styles).toContain('.astro-gram-steps-list');
     expect(styles).toContain('@media print');
   });
+
+  // The MIT license of the stylesheets must reach the CSS a site serves,
+  // through the installed tarball and the site's bundler and minifier.
+  it.each([
+    ['styles.css', 'rendu/crepes/index.html'],
+    ['components.css', 'natif/crepes/index.html'],
+  ])('keeps the MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+    const styles = await stylesOf(path);
+
+    expect(styles).toContain(
+      `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
+    );
+  });
 });
