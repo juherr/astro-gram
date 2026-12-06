@@ -1,0 +1,6 @@
+---
+title: B
+---
+@use "./a.gram" as &a
+
+Stir @sugar{10 g} with &a{}.

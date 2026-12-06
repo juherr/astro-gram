@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -148,6 +148,18 @@ describe('gramLoader', () => {
     const loading = gramLoader({ base: './test/fixtures/invalid' }).load(context);
 
     await expect(loading).rejects.toThrow(/test\/fixtures\/invalid\/broken\.gram:6:19 error MODULE_PARSE_ERROR: .*Unclosed quantity/);
+    expect(entries.size).toBe(0);
+  });
+
+  it('fails on a circular import with its location and root-relative paths', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/cycle' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      'test/fixtures/cycle/b.gram:4:1 error MODULE_CYCLE: Circular module import detected: a.gram → b.gram → a.gram.',
+    );
+    await expect(loading).rejects.not.toThrow(repoRoot);
     expect(entries.size).toBe(0);
   });
 
@@ -629,6 +641,17 @@ describe('gramLoader images', () => {
     expect(entries.size).toBe(0);
   });
 
+  it('fails with the location of an `image` whose URL scheme is not http(s)', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/image-unsupported' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/image-unsupported\/script\.gram:4:1 error ASTRO_GRAM_IMAGE_UNSUPPORTED_URL: /,
+    );
+    expect(entries.size).toBe(0);
+  });
+
   it('puts the image in the digest', async () => {
     const { digestInputs } = await loadImages();
 
@@ -697,6 +720,113 @@ describe('gramLoader rendered HTML', () => {
       prep_time: '20 min',
       cook_time: '1 h',
       total_time: '1 h 20 min',
+    });
+  });
+});
+
+describe('gramLoader path confinement', () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-confine-'));
+    await mkdir(join(root, 'outside'));
+    await writeFile(join(root, 'outside/secret.gram'), '---\ntitle: Secret\n---\nAdd @salt{1 g}.\n');
+    await mkdir(join(root, 'recipes'));
+    await writeFile(join(root, 'recipes/crepes.gram'), '---\ntitle: Crêpes\n---\nMix @flour{250 g}.\n');
+    await symlink(join(root, 'outside'), join(root, 'recipes/linked'));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('fails the build on a recipe reached through a symlinked directory pointing outside the base', async () => {
+    const { context, entries } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes' }).load(context);
+
+    await expect(loading).rejects.toThrow(/recipes\/linked\/secret\.gram error ASTRO_GRAM_PATH_OUTSIDE_ROOT: /);
+    await expect(loading).rejects.not.toThrow(join(root, 'outside'));
+    expect([...entries.keys()]).toEqual(['crepes']);
+  });
+
+  it('logs the refused recipe in dev and loads the others', async () => {
+    const { context, entries, logs } = createContext(root);
+    (context as { watcher?: unknown }).watcher = new FakeWatcher();
+
+    await gramLoader({ base: './recipes' }).load(context);
+
+    expect([...entries.keys()]).toEqual(['crepes']);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/linked\/secret\.gram error ASTRO_GRAM_PATH_OUTSIDE_ROOT: /),
+    });
+  });
+});
+
+describe('gramLoader slug validation', () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-slug-'));
+    await mkdir(join(root, 'recipes'));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function loadWithSlug(slug: string, dev = false) {
+    await writeFile(join(root, 'recipes/crepes.gram'), `---\ntitle: Crêpes\nslug: ${slug}\n---\nMix @flour{250 g}.\n`);
+    const loaded = createContext(root);
+    if (dev) (loaded.context as { watcher?: unknown }).watcher = new FakeWatcher();
+    return { ...loaded, loading: gramLoader({ base: './recipes' }).load(loaded.context) };
+  }
+
+  it.each([
+    ['a sub-path', 'desserts/crepes', 'desserts/crepes'],
+    ['unicode', 'crêpes-sucrées', 'crêpes-sucrées'],
+    ['a number, which Gram keeps as text', '2024', '2024'],
+    ['dots inside a segment', 'crepes.v2/..final', 'crepes.v2/..final'],
+  ])('accepts %s', async (_, slug, id) => {
+    const { entries, loading } = await loadWithSlug(slug);
+
+    await loading;
+
+    expect([...entries.keys()]).toEqual([id]);
+  });
+
+  it.each([
+    ['a list', '[crepes, galettes]'],
+    ['an empty string', "''"],
+    ['a blank string', "'   '"],
+    ['an empty segment', 'desserts//crepes'],
+    ['a `.` segment', 'desserts/./crepes'],
+    ['a `..` segment', '../crepes'],
+    ['a trailing `..` segment', 'desserts/..'],
+    ['a leading slash', '/crepes'],
+    ['a trailing slash', 'crepes/'],
+    ['a backslash', 'desserts\\crepes'],
+    ['a control character', "'crepes\u0007'"],
+    ['a percent-encoded `..` segment', "'%2e%2e/crepes'"],
+    ['a query string', "'crepes?foo=bar'"],
+    ['a fragment', "'crepes#section'"],
+  ])('fails the build on %s, located at the `slug` key', async (_, slug) => {
+    const { entries, loading } = await loadWithSlug(slug);
+
+    await expect(loading).rejects.toThrow(/recipes\/crepes\.gram:3:1 error ASTRO_GRAM_INVALID_SLUG: /);
+    expect(entries.size).toBe(0);
+  });
+
+  it('logs an invalid slug in dev and skips the recipe', async () => {
+    const { entries, loading, logs } = await loadWithSlug('../crepes', true);
+
+    await loading;
+
+    expect(entries.size).toBe(0);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:3:1 error ASTRO_GRAM_INVALID_SLUG: /),
     });
   });
 });

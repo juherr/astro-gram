@@ -1,0 +1,6 @@
+---
+title: A
+---
+@use "./b.gram" as &b
+
+Mix @flour{100 g} with &b{}.

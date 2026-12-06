@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'astro/zod';
 import { parse, YAMLParseError } from 'yaml';
 import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
+import { isInside } from './paths.ts';
 
 /** Path of the Gram project configuration, relative to the project root. */
 export const GRAM_CONFIG_FILE = '.gram/config.yaml';
@@ -28,7 +29,21 @@ const ConfigSchema = z.looseObject({ paths: z.record(z.string(), z.string()).opt
 export async function readGramConfig(projectRoot: string): Promise<GramProjectConfig> {
   let contents: string;
   try {
-    contents = await readFile(join(projectRoot, GRAM_CONFIG_FILE), 'utf-8');
+    // Read through its real path, refused outside the root, like recipes and their modules (compile.ts).
+    const realRoot = await realpath(projectRoot).catch(() => projectRoot);
+    const real = await realpath(join(projectRoot, GRAM_CONFIG_FILE));
+    if (!isInside(realRoot, real)) {
+      return {
+        diagnostics: [
+          errorDiagnostic(
+            'ASTRO_GRAM_PATH_OUTSIDE_ROOT',
+            `"${GRAM_CONFIG_FILE}" leads outside the base directory through a symbolic link: only files inside it are read.`,
+            { file: GRAM_CONFIG_FILE },
+          ),
+        ],
+      };
+    }
+    contents = await readFile(real, 'utf-8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { diagnostics: [] };
     return { diagnostics: [invalid(`The file could not be read: ${(error as Error).message}`)] };

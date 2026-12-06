@@ -7,13 +7,14 @@ import type { ImageMetadata } from 'astro';
 import { getImage } from 'astro:assets';
 import type { GramRecipeData } from '../compile.ts';
 import { recipeToJsonLd, serializeJsonLd, type RecipeJsonLdOptions } from '../json-ld.ts';
+import { isHttpUrl } from '../url.ts';
 
 type ImageSource = string | ImageMetadata;
 
 export interface Props extends Omit<RecipeJsonLdOptions, 'image'> {
   recipe: GramRecipeData;
   /**
-   * The recipe photo(s): absolute URLs, or `ImageMetadata` (an entry's
+   * The recipe photo(s): absolute http(s) URLs, or `ImageMetadata` (an entry's
    * `data.image` with `gramSchema`, an imported image), published as the
    * absolute URL of the image Astro optimizes, against `site`.
    */
@@ -26,9 +27,10 @@ const base = Astro.site ?? Astro.url;
 const images = await Promise.all(
   sources.map(async (source) => {
     if (typeof source !== 'string') return new URL((await getImage({ src: source })).src, base).href;
-    if (URL.canParse(source)) return source;
+    // Only http(s): a schema that bypasses the loader must not publish `javascript:` or `data:` URLs.
+    if (isHttpUrl(source)) return source;
     throw new Error(
-      `GramJsonLd: the image "${source}" is not an absolute URL. For an entry's \`data.image\`, ` +
+      `GramJsonLd: the image "${source}" is not an absolute http(s) URL. For an entry's \`data.image\`, ` +
         'declare `schema: gramSchema` (astro-gram/loader) on the collection so that it resolves to an image.',
     );
   }),

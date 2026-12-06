@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, resolve, sep } from 'node:path';
 import { compile, type Warning } from '@gram-lang/kitchen';
 import {
   composeRecipe,
@@ -7,11 +7,12 @@ import {
   loadModuleGraph,
   warningSeverityOf,
   type ComposedCompilationResult,
+  type ModuleGraph,
   type ModuleHost,
 } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
 import { locate, type GramDiagnostic } from './diagnostics.ts';
-import { comparePaths, toPosixRelative } from './paths.ts';
+import { comparePaths, isInside, toPosixRelative } from './paths.ts';
 
 /**
  * The compiled recipe as stored in a content collection: the official
@@ -83,12 +84,21 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const sources = new Map<string, string>();
   const requested = new Set<string>();
   const toRelative = (uri: string): string => (isAbsolute(uri) ? toPosixRelative(root, uri) : uri);
+  // Gram confines `@use` paths lexically; symbolic links are only resolved here, against the real root.
+  const realRoot = await realpath(root).catch(() => root);
+  /** Files refused because their real path lies outside the root. */
+  const outside = new Set<string>();
 
   const host: ModuleHost = {
     resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
     read: async (uri) => {
       requested.add(uri);
-      const source = await readFile(uri, 'utf-8');
+      const real = await realpath(uri);
+      if (!isInside(realRoot, real)) {
+        outside.add(uri);
+        throw new Error(`${uri} is outside the base directory`);
+      }
+      const source = await readFile(real, 'utf-8');
       sources.set(uri, source);
       return source;
     },
@@ -98,8 +108,21 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const composed = composeRecipe(graph, { db: {} });
   const recipe = finalizeComposed(compile(composed.ast), composed);
 
-  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).map((warning) =>
-    toDiagnostic(warning, entry, sources, toRelative),
+  const reported = new Set<string>();
+  const diagnostics = dedupe([...graph.diagnostics, ...composed.warnings, ...recipe.warnings]).flatMap(
+    (warning): GramDiagnostic[] => {
+      const diagnostic = toDiagnostic(warning, entry, sources, toRelative);
+      // A failed read becomes MODULE_NOT_FOUND at the `@use` (from the module graph, then
+      // again from the compiler): one refusal replaces them.
+      const target = warning.code === 'MODULE_NOT_FOUND' ? importedUri(graph, warning, entry) : undefined;
+      if (target !== undefined && outside.has(target)) {
+        if (reported.has(target)) return [];
+        reported.add(target);
+        const message = `"${toRelative(target)}" leads outside the base directory through a symbolic link: only files inside it are read.`;
+        return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_OUTSIDE_ROOT', message }];
+      }
+      return [{ ...diagnostic, message: relativizeMessage(warning.message, root) }];
+    },
   );
 
   const entrySource = sources.get(entry);
@@ -159,6 +182,31 @@ function toDiagnostic(
     file: toRelative(uri),
     ...position,
   };
+}
+
+/**
+ * The file a MODULE_NOT_FOUND warning is about: the import declared at its
+ * location, or the entry file when it has none (the entry could not be read).
+ */
+function importedUri(graph: ModuleGraph, warning: Warning, entry: string): string | undefined {
+  const loc = warning.loc;
+  if (loc === undefined) return entry;
+  return graph.modules.get(loc.uri ?? entry)?.imports.find((i) => i.decl.loc?.start === loc.start)?.uri;
+}
+
+/**
+ * Rewrites the base directory's absolute path, as Gram writes it into some
+ * messages (a module cycle's chain, an import resolving outside the root),
+ * to root-relative POSIX paths, the root itself becoming `.`.
+ */
+function relativizeMessage(message: string, root: string): string {
+  // A path under the root, or the root itself when no path character follows it (`/base` in `/base-2` is not it).
+  const pattern = new RegExp(`${escapeRegExp(root)}(?:${escapeRegExp(sep)}([^\\s"'()]+)|(?![^\\s"'().,;:]))`, 'g');
+  return message.replace(pattern, (_, tail: string | undefined) => (tail === undefined ? '.' : tail.split(sep).join('/')));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
