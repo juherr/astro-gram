@@ -75,16 +75,17 @@ function checkConventions(conversion: Findings, id: string, recipe: GramRecipeDa
   // One finding per missing date convention, each with its own keys: modification keys
   // (`lastUpdated`, `dateModified`) stand for `updated`, the other date keys (`date`, `created`) for
   // `published`. A never-modified recipe with `published` and a `date` is then not reported.
-  // `date` counts as a word of the key (`publish_date`, `datePublished`), not as letters in
-  // another word (`candidate`, `validate`).
+  // `date`, `publish(ed)` and `created` count as words of the key (`publish_date`,
+  // `datePublished`, `createdAt`), not as letters in another word (`candidate`, `publisher`).
   const otherKeys = keys.filter((key) => key !== PUBLISHED_KEY && key !== UPDATED_KEY);
   const isModification = (key: string) => /updat|modif/i.test(key);
-  const hasDateWord = (key: string) =>
+  const publicationWords = new Set(['date', 'publish', 'published', 'created']);
+  const isPublication = (key: string) =>
     key
       .split(/[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])/)
-      .some((word) => word.toLowerCase() === 'date');
+      .some((word) => publicationWords.has(word.toLowerCase()));
   const dateKeys = {
-    [PUBLISHED_KEY]: otherKeys.filter((key) => (hasDateWord(key) || /publish|created/i.test(key)) && !isModification(key)),
+    [PUBLISHED_KEY]: otherKeys.filter((key) => isPublication(key) && !isModification(key)),
     [UPDATED_KEY]: otherKeys.filter(isModification),
   };
   for (const [convention, found] of Object.entries(dateKeys)) {
