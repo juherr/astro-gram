@@ -166,19 +166,32 @@ export function hasError(diagnostics: readonly GramDiagnostic[]): boolean {
 // What Gram's grammar lets stand before content: blanks (`sp`), line breaks (`nl`),
 // `//` line comments and `/* */` block comments (`@gram-lang/parser`, `grammarContent`).
 const LEADING_TRIVIA = /[ \t]+|\r\n|\n|\r|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//y;
+// The `---` lines of `Frontmatter = "---" nl KeyValue* "---" (nl | end)`, blanks (`sp`)
+// allowed around `---` as in any syntactic rule of Gram's grammar.
+const FRONTMATTER_OPENER = /---[ \t]*(?:\r\n|\n|\r)/y;
+const FRONTMATTER_CLOSER = /^[ \t]*---[ \t]*$/m;
 
 /**
- * The offset of a `---` line that opens the source, or follows only blank lines and
- * comments. Gram reads a frontmatter block only at offset 0 (gram#400): this finds the
- * block it would have dropped, for the warning. Not a parse: the block is not read.
+ * The offset of a `---` line that opens the source, or of a block of `---` lines that
+ * follows only blank lines and comments. Gram reads a frontmatter block only at offset 0
+ * (gram#400): this finds the block it would have dropped, for the warning. Not a parse:
+ * the lines between the `---` lines are not read.
  */
 function frontmatterBlockOffset(source: string | undefined): number | undefined {
   if (source === undefined) return undefined;
   const trivia = new RegExp(LEADING_TRIVIA);
   let offset = 0;
   while (trivia.exec(source)) offset = trivia.lastIndex;
-  const atLineStart = offset === 0 || source[offset - 1] === '\n' || source[offset - 1] === '\r';
-  return atLineStart && source.startsWith('---', offset) ? offset : undefined;
+  if (offset === 0) return source.startsWith('---') ? 0 : undefined;
+  const atLineStart = source[offset - 1] === '\n' || source[offset - 1] === '\r';
+  return atLineStart && isFrontmatterBlock(source, offset) ? offset : undefined;
+}
+
+/** Whether `source` holds, from `offset`, an opening `---` line and a later closing one. */
+function isFrontmatterBlock(source: string, offset: number): boolean {
+  const opener = new RegExp(FRONTMATTER_OPENER);
+  opener.lastIndex = offset;
+  return opener.test(source) && FRONTMATTER_CLOSER.test(source.slice(opener.lastIndex));
 }
 
 function dedupe(warnings: readonly Warning[]): Warning[] {

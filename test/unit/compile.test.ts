@@ -114,6 +114,46 @@ describe('compileGramFile', () => {
       expect(result.diagnostics[0]?.message).toContain('start of the file');
     });
 
+    describe('whose lines are those of a block Gram reads', () => {
+      const step = '[Mélanger] @sucre{10g}.';
+      let dir = '';
+      beforeEach(async () => {
+        dir = await mkdtemp(join(tmpdir(), 'astro-gram-frontmatter-'));
+      });
+      afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+      });
+      const compileSource = async (source: string) => {
+        await writeFile(join(dir, 'recipe.gram'), source);
+        return compileGramFile(join(dir, 'recipe.gram'), { root: dir });
+      };
+      const codes = (result: Awaited<ReturnType<typeof compileSource>>) => result.diagnostics.map((d) => d.code);
+
+      it('warns about a block with CRLF line breaks, at its line', async () => {
+        const result = await compileSource(`\r\n---\r\ntitle: Crlf\r\n---\r\n${step}\r\n`);
+
+        expect(result.diagnostics).toEqual([expect.objectContaining({ code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', line: 2 })]);
+      });
+
+      it('warns about a block whose `---` lines end with blanks', async () => {
+        const result = await compileSource(`\n---  \ntitle: Blancs\n--- \t\n${step}\n`);
+
+        expect(codes(result)).toEqual(['ASTRO_GRAM_FRONTMATTER_IGNORED']);
+      });
+
+      // Gram's grammar: `Frontmatter = "---" nl KeyValue* "---" (nl | end)`.
+      it.each([
+        ['`----`', '----'],
+        ['`--- text`', '--- texte'],
+      ])('does not warn about an opening line %s', async (_label, opener) => {
+        expect(codes(await compileSource(`\n${opener}\ntitle: Tirets\n---\n${step}\n`))).toEqual([]);
+      });
+
+      it('does not warn about a block without its closing `---` line', async () => {
+        expect(codes(await compileSource(`\n---\ntitle: Ouvert\n${step}\n`))).toEqual([]);
+      });
+    });
+
     it('does not warn about a `---` block after step text', async () => {
       expect((await compileMisplaced('after-step.gram')).diagnostics).toEqual([]);
     });
