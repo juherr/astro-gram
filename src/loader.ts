@@ -71,6 +71,12 @@ export interface GramLoaderOptions {
 const LOADER_VERSION = '4';
 
 /**
+ * Where an entry keeps the digest of the inputs its HTML was rendered from:
+ * `render(entry)` does not expose `rendered.metadata` beyond headings and frontmatter.
+ */
+const INPUT_DIGEST_KEY = 'astroGramInputDigest';
+
+/**
  * An Astro content loader for Gram recipes. Each `.gram` file becomes an entry
  * whose `data` is the official compiled model and whose rendered content is
  * the official HTML view, available through `render(entry)`.
@@ -310,7 +316,8 @@ async function syncFile(
   const locale = options.locale ?? 'en';
   const stored: GramRecipeData = { ...recipe, astroGram: { lang: locale, id } };
   const lang = resolveLang(stored);
-  const digest = context.generateDigest({
+  // What the rendered HTML and the data handed to the schema depend on.
+  const inputDigest = context.generateDigest({
     version: LOADER_VERSION,
     // A Gram upgrade must recompile and re-render recipes whose sources did not change.
     compiler: recipe.generator,
@@ -327,19 +334,25 @@ async function syncFile(
     image: image.src ?? '',
   });
   const filePath = `${prefix}${file}`;
-  const existing = context.store.get(id);
-  if (existing?.digest === digest && existing.filePath === filePath) return result;
 
+  // The schema is applied on every load: Astro keeps the store when the schema changes
+  // outside the text of the content config (an imported schema, an astro-gram upgrade).
   // `filePath` lets Astro's `image()` helper resolve `data.image` relative to the recipe.
   const entryData: GramEntryData = image.src === undefined ? stored : { ...stored, image: image.src };
   const data = await context.parseData({ id, data: entryData as unknown as Record<string, unknown>, filePath });
-  context.store.set({
-    id,
-    data,
-    filePath,
-    digest,
-    rendered: { html: toHTML(rendererInput(recipe), { ...options.renderer, lang }), metadata: {} },
-  });
+  // Rendering is the expensive step: an entry rendered from the same inputs keeps its HTML.
+  const existing = context.store.get(id)?.rendered;
+  const rendered =
+    existing?.metadata?.[INPUT_DIGEST_KEY] === inputDigest
+      ? existing
+      : {
+          html: toHTML(rendererInput(recipe), { ...options.renderer, lang }),
+          metadata: { [INPUT_DIGEST_KEY]: inputDigest },
+        };
+  // Astro skips the write when the digest and filePath are unchanged, so a recipe whose
+  // inputs and parsed data are unchanged is a no-op.
+  const digest = context.generateDigest({ inputDigest, data });
+  context.store.set({ id, data, filePath, digest, rendered });
   return result;
 }
 

@@ -555,7 +555,8 @@ from Wikimedia Commons, released under CC0.
                   → compiled model + located diagnostics + dependency sources
             ──► gramLoader()                 src/loader.ts
                   Astro content store: data = compiled model + astroGram.lang,
-                  rendered.html = @gram-lang/renderer toHTML, digest = all sources
+                  rendered.html = @gram-lang/renderer toHTML (skipped when the
+                  sources are unchanged), digest = all sources + parsed data
             ──► components                   src/components/*.astro
                   GramRecipe (official HTML), GramJsonLd (src/json-ld.ts),
                   GramMetrics, GramIngredients, GramSteps (src/view.ts)
@@ -609,6 +610,11 @@ would leave the collection, but it does not sanitize what an author writes.
   with what follows it on paper (see [Print](#print)).
 - `gramSchema` replaces the loader's schema, as any collection schema does: a site that needs
   its own schema must keep every compiled field and apply `image()` to `image` itself.
+- The collection schema is applied to every recipe on each `astro build` and `astro sync`, so a
+  schema change reaches the stored entries even when Astro keeps its content cache (a schema
+  imported from another file, an astro-gram upgrade); only the HTML rendering is skipped for
+  unchanged recipes. In `astro dev`, editing a schema imported from another file triggers no
+  content sync in Astro: restart the dev server.
 - A missing image behind a Vite alias or an absolute path is not checked by the loader: Astro
   reports it at build time with its own `ImageNotFound` error, which does not name the recipe.
 - In dev, the image's own changes are Astro's (the entry stores its path, imported through Vite);

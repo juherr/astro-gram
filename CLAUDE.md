@@ -38,9 +38,13 @@ The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro
   compiled model, located diagnostics and the dependency files read.
 - `gramLoader()` (`loader.ts`) is the Astro `Loader`: it globs recipes under `base`, stores
   `data` = compiled model plus `astroGram.lang` (its default UI language, from `locale`) and
-  `rendered.html` = `@gram-lang/renderer` output. The digest covers
+  `rendered.html` = `@gram-lang/renderer` output. Its input digest covers
   the resolved dependency paths and sources, the Gram compiler and renderer versions, the locale
-  and renderer options, so a Gram upgrade re-renders unchanged recipes. In `astro dev` (`context.watcher` set) it
+  and renderer options, so a Gram upgrade re-renders unchanged recipes; it is kept in
+  `rendered.metadata` so a recipe with the same inputs reuses its HTML. `context.parseData` runs on
+  every load (Astro keeps the store when a schema changes outside `content.config.ts`'s text), and
+  the stored digest hashes the input digest with the parsed data, so Astro's `store.set` skips
+  unchanged entries. In `astro dev` (`context.watcher` set) it
   keeps a reverse index of dependents to recompile only affected recipes, and logs invalid recipes
   instead of throwing; in build/sync any error throws a `GramLoadError` (`diagnostics.ts`) with
   file/line/column and an `ASTRO_GRAM_*` code.
