@@ -215,6 +215,10 @@ and `render(entry)` therefore hand it the recipe without astro-gram's own conven
 `image_alt`, `prep_time`, `cook_time`, `total_time`, `slug`); any other unknown key is still
 shown. The stored `data.meta` keeps them all.
 
+Pass `GramJsonLd` the same image source as the page's `<Image>` or `<img>` (the entry's
+`data.image` for both, as the example does), so the photo the structured data publishes is the
+one the page shows.
+
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
 in practice `image`, which Gram does not hold) and `durationIssues()` (the authored durations

@@ -178,6 +178,14 @@ describe('example site build', () => {
     expect(salade.image).toEqual(['https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Salad_bowl%2C_Kiedrich.jpg/1280px-Salad_bowl%2C_Kiedrich.jpg']);
   });
 
+  it.each(illustrated)('publishes the image shown on the %s page in the structured data', async (id) => {
+    const html = await page(`recettes/${id}/index.html`);
+    const src = html.match(/<img\b[^>]*\bsrc="([^"]+)"/)?.[1];
+
+    expect(src, `visible image of ${id}`).toBeDefined();
+    expect((jsonLdOf(html).image as string[])[0]).toBe(new URL(src!.replaceAll('&amp;', '&'), 'https://example.com').href);
+  });
+
   it('passes the Google recipe rich result rules, with no error for illustrated recipes', async () => {
     // Offline: without a Schema.org vocabulary, the validator applies only its
     // Google rich result rules (Recipe, HowToStep, HowToSection, Person…).
