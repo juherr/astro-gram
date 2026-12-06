@@ -7,6 +7,11 @@
 # `dry-run` input is unticked (and then only from a tag). Nothing publishes
 # while package.json says `"private": true`: see README "Releasing".
 #
+# Two jobs: `build` installs the dependencies, verifies and packs with read
+# access only; `publish` holds `id-token: write` (and the bootstrap token) but
+# runs no dependency or repository code: it publishes the tarball `build`
+# uploaded, with `--ignore-scripts`.
+#
 # Authentication: when the NPM_TOKEN secret is set (bootstrap of 0.1.0), it is
 # written to ~/.npmrc as a fallback; npm >= 11.5.1 first tries trusted
 # publishing (OIDC, needs `id-token: write`) and only falls back to the token
@@ -33,20 +38,17 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  # A tag push is never a dry run; a manual run is one unless unticked.
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    # Protection rules (required reviewers, tag-only deployments) can be added
-    # to this environment once the repository is public.
-    environment: npm
     permissions:
       contents: read
-      id-token: write # OIDC: trusted publishing and the provenance statement
-    env:
-      # A tag push is never a dry run; a manual run is one unless unticked.
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
-      # Secrets cannot appear in `if:`; this flag says whether one is set.
-      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,17 +57,6 @@ jobs:
         with:
           # Never restore a cache into a release build.
           cache: false
-
-      - name: Check the npm version (trusted publishing needs >= 11.5.1)
-        run: |
-          npm --version
-          # shellcheck disable=SC2016 # JavaScript template literal, not shell
-          node -e '
-            const [a, b, c] = process.argv[1].split(".").map((n) => parseInt(n, 10));
-            if (a * 1e6 + b * 1e3 + c < 11005001) {
-              console.error(`::error::npm ${process.argv[1]} is older than 11.5.1, which trusted publishing needs`);
-              process.exit(1);
-            }' "$(npm --version)"
 
       - run: bun install --frozen-lockfile
       - run: bun run verify
@@ -92,16 +83,66 @@ jobs:
             exit 1
           fi
 
+      # This tarball is exactly what `publish` sends to npm.
       - name: Pack
+        id: pack
         run: |
           mkdir -p dist
           npm pack --pack-destination dist
+          tarballs=(dist/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected one tarball in dist/, found ${#tarballs[@]}"
+            exit 1
+          fi
+          echo "tarball=$(basename "${tarballs[0]}")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
-          path: dist/*.tgz
+          path: dist/${{ steps.pack.outputs.tarball }}
           if-no-files-found: error
           retention-days: 90
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Protection rules (required reviewers, tag-only deployments) can be added
+    # to this environment once the repository is public.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC: trusted publishing and the provenance statement
+    env:
+      # Secrets cannot appear in `if:`; this flag says whether one is set.
+      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+      TARBALL: ${{ needs.build.outputs.tarball }}
+    steps:
+      # Only mise.toml, so mise installs the same Node (and npm) as `build`;
+      # no repository code is checked out or run here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: mise.toml
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: false
+          install_args: node
+
+      - name: Check the npm version (trusted publishing needs >= 11.5.1)
+        run: |
+          npm --version
+          # shellcheck disable=SC2016 # JavaScript template literal, not shell
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map((n) => parseInt(n, 10));
+            if (a * 1e6 + b * 1e3 + c < 11005001) {
+              console.error(`::error::npm ${process.argv[1]} is older than 11.5.1, which trusted publishing needs`);
+              process.exit(1);
+            }' "$(npm --version)"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: dist
 
       # Bootstrap only: an empty secret writes nothing, leaving OIDC alone.
       - name: Configure the npm token (bootstrap)
@@ -111,13 +152,14 @@ jobs:
           # shellcheck disable=SC2016
           echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> "$HOME/.npmrc"
 
-      # Provenance comes from package.json publishConfig.
+      # npm reads publishConfig from the tarball's package.json too; the flags
+      # repeat it so the publication does not depend on that.
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          args=("./dist/$TARBALL" --ignore-scripts --provenance --access public)
           if [ "$DRY_RUN" = true ]; then
-            npm publish --dry-run
-          else
-            npm publish
+            args+=(--dry-run)
           fi
+          npm publish "${args[@]}"
