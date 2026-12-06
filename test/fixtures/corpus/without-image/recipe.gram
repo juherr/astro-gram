@@ -1,5 +1,6 @@
 ---
 title: 'Tea'
 description: 'A cup of tea'
+published: 2026-02-30
 ---
 [Steep] @tea{1 bag} in @water{250 ml} for ~{4 minutes}.

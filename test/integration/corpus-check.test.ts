@@ -20,10 +20,19 @@ describe('corpus check on the fixture corpus', () => {
   });
 
   it('reports a recipe without image and one whose image file is missing as conversion defects', () => {
-    expect(idsByKind(report.conversion)).toEqual({
+    expect(idsByKind(report.conversion)).toMatchObject({
       'image-missing': ['without-image'],
       'image-file-missing': ['missing-image'],
     });
+  });
+
+  it('reports an impossible calendar date once, by the rule of src/date.ts', () => {
+    expect(report.conversion['date-not-iso']).toEqual([{ id: 'without-image', detail: 'published' }]);
+    expect(report.conversion['metadata-unreadable']).toBeUndefined();
+  });
+
+  it('reports no other conversion defect', () => {
+    expect(Object.keys(report.conversion).sort()).toEqual(['date-not-iso', 'image-file-missing', 'image-missing']);
   });
 
   it('leaves the recipe whose image file is missing out of the build, and builds the others', () => {

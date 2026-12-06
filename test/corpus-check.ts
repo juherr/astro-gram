@@ -59,13 +59,6 @@ export interface CheckCorpusOptions {
 
 const add = (group: Findings, kind: string, finding: Finding) => (group[kind] ??= []).push(finding);
 
-/** An ISO 8601 date, or date and time: what `datePublished` and `dateModified` take. */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
-function isIsoDate(value: unknown): boolean {
-  if (value instanceof Date) return !Number.isNaN(value.getTime());
-  return typeof value === 'string' && ISO_DATE.test(value) && !Number.isNaN(Date.parse(value));
-}
-
 /** The source's own defects, read from the compiled model and its frontmatter. */
 function checkConventions(conversion: Findings, id: string, recipe: GramRecipeData): void {
   const meta = (recipe.meta ?? {}) as Record<string, unknown>;
@@ -76,11 +69,10 @@ function checkConventions(conversion: Findings, id: string, recipe: GramRecipeDa
   }
   if (meta[IMAGE_KEY] !== undefined && meta[IMAGE_ALT_KEY] === undefined) add(conversion, 'image-alt-missing', { id });
   if (typeof meta[SLUG_KEY] === 'string' && meta[SLUG_KEY].includes('/')) add(conversion, 'slug-with-slash', { id });
-  for (const key of ['published', 'updated']) {
-    if (meta[key] !== undefined && !isIsoDate(meta[key])) add(conversion, 'date-not-iso', { id, detail: key });
-  }
+  // `recipeMetadata()` checks `published` and `updated` with the ISO 8601 rule of `src/date.ts`.
   for (const issue of recipeMetadata(recipe).issues) {
-    add(conversion, 'metadata-unreadable', { id, detail: `${issue.key}: ${issue.reason}` });
+    if (issue.reason === 'notIsoDate') add(conversion, 'date-not-iso', { id, detail: issue.key });
+    else add(conversion, 'metadata-unreadable', { id, detail: `${issue.key}: ${issue.reason}` });
   }
   const sections = recipe.sections ?? [];
   if ((recipe.shopping_list ?? []).length === 0) add(conversion, 'no-ingredients', { id });
