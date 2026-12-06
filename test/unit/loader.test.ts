@@ -12,7 +12,7 @@ import type { LoaderContext } from 'astro/loaders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'astro/zod';
 import { toHTML } from '@gram-lang/renderer';
-import { gramLoader, gramSchema, type GramLoaderOptions } from '../../src/loader.ts';
+import { gramLoader, GramLoadError, gramSchema, type GramLoaderOptions } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
 import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
 
@@ -300,6 +300,51 @@ describe('gramLoader', () => {
     await expect(loading).rejects.toThrow(/test\/fixtures\/invalid-config\/\.gram\/config\.yaml error ASTRO_GRAM_CONFIG_INVALID/);
   });
 
+  it('fails on a `language` that is not a BCP 47 tag, at the line of the key', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/invalid-language' }).load(context);
+
+    await expect(loading).rejects.toBeInstanceOf(GramLoadError);
+    await expect(loading).rejects.toMatchObject({
+      diagnostics: [{ code: 'ASTRO_GRAM_INVALID_LANGUAGE', file: 'tarte.gram', line: 3, column: 1 }],
+    });
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/invalid-language\/tarte\.gram:3:1 error ASTRO_GRAM_INVALID_LANGUAGE: .*"fr_FR".*BCP 47.*`fr-FR`/,
+    );
+    await expect(loading).rejects.not.toThrow(repoRoot);
+    expect(entries.size).toBe(0);
+  });
+
+  it('fails once on a `locale` option that is not a BCP 47 tag', async () => {
+    const { context } = createContext(exampleRoot);
+
+    const loading = gramLoader({ base: './src/content/recipes', locale: 'fr_FR' }).load(context);
+
+    // One recipe falls back to the locale, three declare their own `language`: one diagnostic, about the option.
+    await expect(loading).rejects.toMatchObject({
+      diagnostics: [{ code: 'ASTRO_GRAM_INVALID_LANGUAGE', message: expect.stringMatching(/`locale` option "fr_FR"/) }],
+    });
+  });
+
+  it('accepts BCP 47 tags with a region, as `language` and as `locale`', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'astro-gram-lang-'));
+    try {
+      await cp(recipesDir, join(root, 'recipes'), { recursive: true });
+      const source = await readFile(join(recipesDir, 'crepes.gram'), 'utf-8');
+      await writeFile(join(root, 'recipes/crepes.gram'), source.replace(/^language: fr$/m, 'language: fr-FR'));
+      const { context, entries } = createContext(root);
+
+      await gramLoader({ base: './recipes', locale: 'fr-FR' }).load(context);
+
+      expect(entries.get('crepes')?.rendered?.html).toContain('Temps total');
+      expect(entries.get('salade-minute')?.data.astroGram).toMatchObject({ lang: 'fr-FR' });
+      expect(entries.get('salade-minute')?.rendered?.html).toContain('Temps total');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('accepts a custom glob pattern', async () => {
     const { context, entries } = createContext(exampleRoot);
 
@@ -457,6 +502,51 @@ describe('gramLoader in dev', () => {
       level: 'error',
       message: expect.stringMatching(/^recipes\/commented\.gram:1:1 error ASTRO_GRAM_FRONTMATTER_IGNORED/),
     });
+  });
+
+  it('logs a `language` that is not a BCP 47 tag and loads the recipes compiled after it', async () => {
+    // Sorted first: the recipes compiled after it must still load.
+    await cp(join(fixturesDir, 'invalid-language/tarte.gram'), join(recipes, 'aaa.gram'));
+
+    const { entries, logs } = await startDev();
+
+    expect([...entries.keys()].sort()).toEqual(['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute']);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/aaa\.gram:3:1 error ASTRO_GRAM_INVALID_LANGUAGE/),
+    });
+  });
+
+  it('keeps the last valid version of a recipe whose `language` becomes invalid, and reloads the others', async () => {
+    // Both recipes use the cookie partial, so a change to it recompiles both, `aaa` first.
+    const brookieSource = await readFile(join(recipes, 'brookie.gram'), 'utf-8');
+    await writeFile(join(recipes, 'aaa.gram'), brookieSource);
+    const { emit, entries, logs } = await startDev();
+    const aaa = entries.get('aaa');
+    expect(aaa).toBeDefined();
+
+    // A new slug too: the refused recipe must not leave its stored id either.
+    await writeFile(join(recipes, 'aaa.gram'), brookieSource.replace(/^language: fr$/m, 'language: fr_FR\nslug: aaa-bis'));
+    await writeFile(join(recipes, 'brookie.gram'), brookieSource.replace("title: 'Brookie'", "title: 'Brookie maison'"));
+    await emit('change', '_preparations/cookie.gram');
+
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/aaa\.gram:9:1 error ASTRO_GRAM_INVALID_LANGUAGE/),
+    });
+    expect(entries.get('aaa')).toBe(aaa);
+    expect(entries.has('aaa-bis')).toBe(false);
+    expect(entries.get('brookie')?.data.title).toBe('Brookie maison');
+  });
+
+  it('logs a `locale` option that is not a BCP 47 tag once, and loads the recipes with their own language', async () => {
+    const { entries, logs } = await startDev({ locale: 'fr_FR' });
+
+    const errors = logs.filter((l) => l.level === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toMatch(/ error ASTRO_GRAM_INVALID_LANGUAGE: The `locale` option "fr_FR"/);
+    // `salade-minute` declares no language: it would render in the invalid locale.
+    expect([...entries.keys()].sort()).toEqual(['brookie', 'crepes', 'quiche-petits-pois']);
   });
 
   /** Rewrites a recipe of the temporary base directory with a `slug` frontmatter key. */

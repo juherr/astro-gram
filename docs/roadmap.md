@@ -92,7 +92,7 @@ Tracked in [#8]; filed upstream on 2026-12-06 as [gram#399] to [gram#409].
 | Unique footnote ids by default ([gram#405]) | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
 | Add a `makes` string to `@gram-lang/i18n` ([gram#407]) | Its `renderer` dictionary has no yield label: the HTML view shows `makes` with an icon only and the Markdown view prints `makes:` in English. Gram has no cook time, so the cook time label stays astro-gram's own; `GramMetrics` ships English and French labels for both, and other languages fall back to English. |
 | Darken the muted and three step colours of `gram.css` to reach WCAG AA ([gram#408]) | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
-| Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag ([gram#399]) | The renderer lowercases text with its `lang` option, unvalidated (astro-gram passes the recipe language): `lang: "fr_FR"` makes `toHTML()` throw `RangeError` on any recipe with a total time, and `toMarkdown()` on a recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. |
+| Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag ([gram#399]) | The renderer lowercases text with its `lang` option, unvalidated (astro-gram passes the recipe language): `lang: "fr_FR"` makes `toHTML()` throw `RangeError` on any recipe with a total time, and `toMarkdown()` on a recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. Until then the loader refuses such a tag with `ASTRO_GRAM_INVALID_LANGUAGE` ([#45]). |
 | Index signatures (or `object` parameters) in the `@gram-lang/*` types ([gram#409]) | Kitchen's interfaces have no index signature, while `formatUsageQuantity()` (renderer) and Astro's `parseData` take `Record<string, unknown>`, so astro-gram keeps one cast for each call; upstream, widening `formatUsageQuantity()`'s parameter would remove two of them (`src/json-ld.ts`, `src/loader.ts`, `src/view.ts`). |
 
 ## Not planned here
@@ -128,6 +128,7 @@ belongs to `wordpress-to-gram`.
 [#26]: https://github.com/juherr/astro-gram/issues/26
 [#29]: https://github.com/juherr/astro-gram/issues/29
 [#43]: https://github.com/juherr/astro-gram/issues/43
+[#45]: https://github.com/juherr/astro-gram/issues/45
 [gram#399]: https://git.gram-lang.org/gram-lang/gram/issues/399
 [gram#400]: https://git.gram-lang.org/gram-lang/gram/issues/400
 [gram#401]: https://git.gram-lang.org/gram-lang/gram/issues/401
