@@ -952,4 +952,70 @@ describe('gramLoader generateId', () => {
 
     await expect(loading).rejects.toThrow(/error ASTRO_GRAM_DUPLICATE_ID: .*"same".*`generateId`/);
   });
+
+  it('drops the entries stored under the ids of a previous generateId on a new load', async () => {
+    const { context, entries } = createContext(root);
+    await gramLoader({ base: './recipes', generateId: folderName }).load(context);
+
+    await gramLoader({ base: './recipes', generateId: (options) => `recipe-${folderName(options)}` }).load(context);
+
+    expect([...entries.keys()].sort()).toEqual(['recipe-crepes', 'recipe-galettes']);
+  });
+
+  describe('in dev', () => {
+    /** The `key` frontmatter value, else the folder: an id that follows the recipe's content. */
+    const fromKey: NonNullable<GramLoaderOptions['generateId']> = (options) => String(options.data.key ?? folderName(options));
+
+    async function startDev() {
+      const watcher = new FakeWatcher();
+      const fake = createContext(root);
+      (fake.context as { watcher?: unknown }).watcher = watcher;
+      await gramLoader({ base: './recipes', generateId: fromKey }).load(fake.context);
+      let reloads = 0;
+      /** Emits a watcher event and resolves once the loader has processed it. */
+      const emit = async (event: 'add' | 'change' | 'unlink', file: string) => {
+        reloads += 1;
+        const expected = reloads;
+        watcher.emit(event, join(root, 'recipes', file));
+        await vi.waitFor(() => {
+          expect(fake.logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(expected);
+        });
+      };
+      return { ...fake, emit };
+    }
+
+    /** Writes a recipe of the temporary base directory, with a `key` frontmatter value. */
+    async function writeRecipe(folder: string, key: string) {
+      await mkdir(join(root, 'recipes', folder), { recursive: true });
+      await writeFile(join(root, 'recipes', folder, 'recipe.gram'), `---\ntitle: ${folder}\nkey: ${key}\n---\nMix @flour{250 g}.\n`);
+    }
+
+    it('moves an entry to its new id when a frontmatter change changes the generated id', async () => {
+      const { emit, entries } = await startDev();
+
+      await writeRecipe('crepes', 'crepes-sucrees');
+      await emit('change', 'crepes/recipe.gram');
+
+      expect(entries.has('crepes')).toBe(false);
+      expect(entries.get('crepes-sucrees')?.filePath).toBe('recipes/crepes/recipe.gram');
+    });
+
+    it('logs a duplicate generated id without failing, and loads the recipe once the other one is gone', async () => {
+      const { emit, entries, logs } = await startDev();
+
+      await writeRecipe('blinis', 'crepes');
+      await emit('add', 'blinis/recipe.gram');
+
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/blinis\/recipe\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"crepes".*recipes\/crepes\/recipe\.gram/),
+      });
+      expect(entries.get('crepes')?.filePath).toBe('recipes/crepes/recipe.gram');
+
+      await rm(join(root, 'recipes/crepes'), { recursive: true });
+      await emit('unlink', 'crepes/recipe.gram');
+
+      expect(entries.get('crepes')?.filePath).toBe('recipes/blinis/recipe.gram');
+    });
+  });
 });
