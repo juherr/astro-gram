@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to astro-gram are documented in this file, in the
+[Common Changelog](https://common-changelog.org) format.
+
+## [0.1.0]
+
+Not released yet; the date is set at release.
+
+_Initial release._ astro-gram loads, compiles and renders [Gram](https://gram-lang.org) recipes
+(`.gram` files) in Astro 7 content collections at build time, with the official `@gram-lang/*`
+packages: a content loader, located diagnostics, components for the default and native views,
+Schema.org structured data, a typed reading of the frontmatter and optional stylesheets.
+
+### Added
+
+- Add `gramLoader()` (`astro-gram/loader`), an Astro content loader that discovers `.gram` files,
+  composes their `@use` imports and compiles them as the Gram CLI does; each entry stores the
+  official compiled model and renders the official HTML view, so `render(entry)` works as for
+  Markdown
+- Add loader options `base`, `pattern`, `locale`, `renderer`, `failOnWarning` and `generateId`;
+  files and folders starting with `_` are importable modules, not recipes
+- Resolve `@use` aliases from the `paths:` of `<base>/.gram/config.yaml`
+- Name entries after their path relative to `base`, overridable by a `slug` frontmatter key or by
+  `generateId`; invalid and duplicate ids fail the build
+- Report invalid recipes with their file, line and column and an `ASTRO_GRAM_*` code
+  (`GramLoadError`): `astro build` fails, `astro dev` logs the errors and keeps running
+- Recompile in `astro dev` only the changed recipe and the recipes that import the changed file
+- Re-render unchanged recipes after a Gram compiler or renderer upgrade, through an input digest
+  that covers their versions
+- Warn with `ASTRO_GRAM_FRONTMATTER_IGNORED` about a frontmatter block that Gram silently drops
+- Resolve the `image` frontmatter key (a relative path or an http(s) URL) through Astro's image
+  pipeline with `gramSchema`, and read its text alternative from `image_alt`
+- Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
+  client-side JavaScript (`astro-gram/components`)
+- Add the native components `GramMetrics`, `GramIngredients` and `GramSteps`, which build their
+  own static markup from the compiled model, with ids unique per entry and instance
+- Add `GramJsonLd` and `astro-gram/json-ld` (`recipeToJsonLd()`, `serializeJsonLd()`,
+  `richResultGaps()`, `durationIssues()`): Schema.org `Recipe` data built only from authored
+  data, with the optimized recipe image
+- Publish the authored `prep_time`, `cook_time` and `total_time` durations, and Gram's computed
+  total only on request (`durations="computed"`)
+- Publish the `published` and `updated` frontmatter dates as `datePublished` and `dateModified`,
+  validated against an ISO 8601 profile
+- Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
+  that lists unreadable values in `issues` instead of guessing them
+- Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`
+  for the native components, themed through `--astro-gram-*` custom properties, with print rules
+- Document a migration from WordPress exports and the accessibility choices of the components
+- License astro-gram under GPL-3.0-or-later with a GPLv3 Section 7 exception for the output it
+  produces from your recipes (`LICENSE-EXCEPTIONS.md`); the two stylesheets are MIT
+  (`LICENSE-MIT`)
+
+[0.1.0]: https://github.com/juherr/astro-gram/releases/tag/v0.1.0

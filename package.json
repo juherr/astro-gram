@@ -4,13 +4,27 @@
   "private": true,
   "description": "Load, compile and render Gram recipes (.gram) in Astro content collections.",
   "license": "GPL-3.0-or-later",
+  "author": "Julien Herr",
+  "homepage": "https://github.com/juherr/astro-gram#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juherr/astro-gram.git"
+  },
+  "bugs": {
+    "url": "https://github.com/juherr/astro-gram/issues"
+  },
   "type": "module",
   "keywords": [
     "astro",
     "astro-integration",
     "astro-loader",
+    "content-loader",
+    "cooking",
     "gram",
+    "json-ld",
     "recipe",
+    "recipes",
+    "schema-org",
     "withastro"
   ],
   "exports": {
@@ -25,8 +39,13 @@
   "files": [
     "src",
     "LICENSE-EXCEPTIONS.md",
-    "LICENSE-MIT"
+    "LICENSE-MIT",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "workspaces": [
     "examples/*"
   ],
