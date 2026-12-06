@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';

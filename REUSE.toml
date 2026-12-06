@@ -1,0 +1,24 @@
+# REUSE information for files that carry no SPDX header of their own.
+# See https://reuse.software/spec-3.3/.
+# When several tables match a file, the last one wins.
+version = 1
+
+# Documentation and JSON files (which cannot hold comments).
+[[annotations]]
+path = ["**/*.md", "**/*.json"]
+SPDX-FileCopyrightText = "2026 Julien Herr"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Example recipes and their assets. `.gram` files stay without a header:
+# their frontmatter must start the file.
+[[annotations]]
+path = "examples/basic/src/content/**"
+SPDX-FileCopyrightText = "2026 Julien Herr"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Test fixtures, code included: several tests assert exact lines and
+# columns, so no file here carries a header.
+[[annotations]]
+path = "test/fixtures/**"
+SPDX-FileCopyrightText = "2026 Julien Herr"
+SPDX-License-Identifier = "CC0-1.0"

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const HTTP_SCHEME = /^https?:\/\//i;
 
 /** Whether a value starts with an http(s) scheme and `//`, well-formed or not. */

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { WarningSeverity } from '@gram-lang/kitchen';
 
 /** A Gram diagnostic located in a source file, ready to be shown to an author. */

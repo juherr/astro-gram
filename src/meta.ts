@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { parseDuration, type DurationFailure } from '@gram-lang/i18n';
 import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export { default as GramIngredients } from './GramIngredients.astro';
 export { default as GramJsonLd } from './GramJsonLd.astro';
 export { default as GramMetrics } from './GramMetrics.astro';

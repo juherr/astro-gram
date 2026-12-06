@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { access } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';

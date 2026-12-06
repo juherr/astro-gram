@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Weekly version updates. The root `npm` entry also covers the workspace
 # packages (examples/basic): Dependabot reads the root `workspaces` field and
 # updates the single root package-lock.json.

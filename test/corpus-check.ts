@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * A check of astro-gram against a corpus of recipes, one folder per recipe
  * (`<name>/recipe.gram`), such as the output of a migration.

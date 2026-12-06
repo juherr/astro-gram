@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * What the native components show, read from the compiled model with the
  * official Gram helpers only: Gram aggregates and formats, this module picks

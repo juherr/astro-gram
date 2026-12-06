@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * Automated accessibility checks of rendered HTML: axe-core on a jsdom
  * document, and html-validate on the same document. Both return readable

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // @adobe/structured-data-validator ships no types: the part the tests use,
 // from its src/index.js (default export) and src/validator.js.
 declare module '@adobe/structured-data-validator' {

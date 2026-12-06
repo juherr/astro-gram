@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { expect, test } from '@playwright/test';
 
 test('native components hide the notes’ return links on paper', async ({ page }) => {
