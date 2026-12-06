@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { GramRecipeData } from './compile.ts';
 import { DURATION_KEYS, IMAGE_ALT_KEY, IMAGE_KEY, PUBLISHED_KEY, SLUG_KEY, UPDATED_KEY } from './meta.ts';
 

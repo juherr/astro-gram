@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import Validator from '@adobe/structured-data-validator';

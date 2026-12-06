@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { ProcessedStep, StepToken } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';

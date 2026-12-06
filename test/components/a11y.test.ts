@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GramIngredients, GramMetrics, GramSteps } from '../../src/components/index.ts';

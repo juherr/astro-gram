@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GramJsonLd } from '../../src/components/index.ts';

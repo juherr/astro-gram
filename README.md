@@ -4,8 +4,8 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: pre-release.** Not published to npm. The license is not decided yet,
-> because Gram is GPL-3.0-or-later (see [Licensing](#licensing)).
+> **Status: pre-release.** Not published to npm. Licensed under GPL-3.0-or-later
+> (see [Licensing](#licensing)).
 
 ## Features
 
@@ -808,6 +808,54 @@ ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.t
 
 ## Licensing
 
-Every `@gram-lang/*` package is GPL-3.0-or-later. astro-gram imports them, and sites built with
-it ship `gram.css`. The implications and options are in [docs/research.md](docs/research.md)
-§4. Until the maintainer decides, the package is private and has no license file.
+astro-gram is free software, licensed under the GNU General Public License, version 3 or later
+(`GPL-3.0-or-later`; full text in [LICENSE](LICENSE)):
+
+> astro-gram: Gram recipes in Astro content collections.
+> Copyright (C) 2026 Julien Herr
+>
+> This program is free software: you can redistribute it and/or modify it under the terms of the
+> GNU General Public License as published by the Free Software Foundation, either version 3 of
+> the License, or (at your option) any later version.
+>
+> This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+> without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+> the GNU General Public License for more details.
+>
+> You should have received a copy of the GNU General Public License along with this program. If
+> not, see <https://www.gnu.org/licenses/>.
+
+The repository follows the [REUSE specification 3.3](https://reuse.software/spec-3.3/): each file
+states its copyright and license in an SPDX header or in [`REUSE.toml`](REUSE.toml), and
+`LICENSES/` holds the license texts. The example recipes, their images and the test fixtures are
+CC0-1.0. Contributors: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Third-party licenses and what a site redistributes
+
+The seven `@gram-lang/*` packages of astro-gram's production dependency tree are
+GPL-3.0-or-later. Their npm tarballs carry no license file; the text is in Gram's repository.
+astro-gram runs them at build time, to compile recipes, render them and format the native
+components' text.
+
+What a site built with astro-gram distributes:
+
+- `GramRecipe` (and `render(entry)`) output contains the renderer's markup templates and icons,
+  and `astro-gram/styles.css` imports `gram.css`. Both are GPL-covered material copied into the
+  built site.
+- The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup;
+  their text (amounts, durations, labels) comes from Gram's helpers and dictionaries at build
+  time.
+- Astro may bundle `astro-gram/styles.css` and `astro-gram/components.css` into one stylesheet.
+  In `examples/basic`, the native-component pages, which import only `components.css`, load the
+  same stylesheet as the default view, `gram.css` included. A site that wants none of `gram.css`
+  must not import `styles.css` or `GramRecipe` on any page.
+- The built CSS carries no license notice: `gram.css` has no header, and the build drops plain
+  comments.
+
+Your recipes and your site's own code are yours: astro-gram claims no rights over them.
+
+This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. A proposal
+to Gram's maintainers is open as
+[gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413): an exception for generated output, a permissive license
+for `gram.css` and the browser-facing assets, and optionally a linking exception. Until it is
+answered, the package stays private and unpublished.

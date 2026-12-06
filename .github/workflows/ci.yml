@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 name: CI
 
 on:
@@ -17,6 +21,14 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # Every file states its copyright and license (REUSE specification):
+  # an SPDX header, or an entry in REUSE.toml.
+  reuse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
 
   # Browser tests (Playwright, Chromium) against the built example site.
   e2e:

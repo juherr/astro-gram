@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { isAbsolute, relative, sep } from 'node:path';
 
 /** The POSIX path of `to` relative to `from`, as stored in entries and shown in diagnostics. */

@@ -1,0 +1,49 @@
+# Contributing to astro-gram
+
+## Workflow
+
+Set up the tools and run the checks CI runs before opening a pull request:
+
+```bash
+mise install && npm install
+npm run verify      # typecheck and all tests
+uvx reuse lint      # licensing metadata
+```
+
+The other commands (browser tests, the example site, a single test) are listed in the README's
+*Development* section and in `CLAUDE.md`.
+
+## Licensing
+
+astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* section). By
+contributing, you agree that your contribution is licensed under the same terms (inbound =
+outbound).
+
+The repository follows the [REUSE specification 3.3](https://reuse.software/spec-3.3/): every
+file states its copyright and license.
+
+- **New source files** (TypeScript, JavaScript, CSS, YAML, configuration) get an SPDX header:
+
+  ```bash
+  uvx reuse annotate --copyright "<your name>" --license GPL-3.0-or-later --year <year> <files>
+  ```
+
+- **`.astro` files** are skipped by `reuse annotate`. Write the header by hand, as two `//` lines
+  right after the opening `---`:
+
+  <!-- REUSE-IgnoreStart -->
+
+  ```astro
+  ---
+  // SPDX-FileCopyrightText: <year> <your name>
+  // SPDX-License-Identifier: GPL-3.0-or-later
+  ```
+
+  <!-- REUSE-IgnoreEnd -->
+
+- **Files without a header** (`.gram` recipes, images, JSON, Markdown) are covered by
+  [`REUSE.toml`](REUSE.toml). Add an entry there for a new kind of headerless file.
+- **Example recipes, their images and test fixtures** (`examples/basic/src/content/`,
+  `test/fixtures/`) are CC0-1.0. Only contribute recipes and photos you may release under CC0.
+
+Run `uvx reuse lint` before opening a pull request; the CI `reuse` job runs the same check.

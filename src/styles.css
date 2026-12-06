@@ -1,4 +1,10 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Julien Herr
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
  * The official Gram stylesheet, plus the overrides astro-gram needs for
  * static pages. Import it on pages that show `render(entry)` output;
  * <GramRecipe> imports it already.

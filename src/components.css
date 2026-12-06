@@ -1,4 +1,10 @@
 /*
+ * SPDX-FileCopyrightText: 2026 Julien Herr
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
  * Optional styles for the native components (GramMetrics, GramIngredients,
  * GramSteps), which ship none: import `astro-gram/components.css` on the
  * pages that show them. GramRecipe and render(entry) use `astro-gram/styles.css`

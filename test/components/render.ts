@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 
 type Component = Parameters<AstroContainer['renderToString']>[0];

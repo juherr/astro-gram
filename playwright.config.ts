@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { defineConfig, devices } from '@playwright/test';
 
 // Browser tests run against the built example site: `npm run test:e2e`

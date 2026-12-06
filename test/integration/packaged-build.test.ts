@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -217,6 +221,17 @@ describe('packaged library', () => {
     expect(files.filter((f) => !f.startsWith('src/') && !['README.md', 'package.json', 'LICENSE'].includes(f))).toEqual(
       [],
     );
+  });
+
+  it('ships the GPL-3.0-or-later text and declares that license', async () => {
+    const installed = join(projectDir, 'node_modules/astro-gram');
+    const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf-8')) as { license?: string };
+
+    expect(packed.files.map((f) => f.path)).toContain('LICENSE');
+    expect(await readFile(join(installed, 'LICENSE'), 'utf-8')).toBe(
+      await readFile(join(repoRoot, 'LICENSES/GPL-3.0-or-later.txt'), 'utf-8'),
+    );
+    expect(manifest.license).toBe('GPL-3.0-or-later');
   });
 
   it('renders the recipe through the components of the installed tarball', async () => {
