@@ -96,6 +96,40 @@ describe('compileGramFile', () => {
     ]);
   });
 
+  describe('a frontmatter block after blank lines or comments', () => {
+    const root = join(fixturesDir, 'frontmatter-misplaced');
+    const compileMisplaced = (file: string) => compileGramFile(join(root, file), { root });
+
+    it.each([
+      ['a blank line', 'blank-before.gram', 2],
+      ['a `//` comment and a blank line', 'comment-before.gram', 3],
+      ['a block comment over two lines', 'block-comment-before.gram', 3],
+    ])('warns at the line of the block when it follows %s', async (_label, file, line) => {
+      const result = await compileMisplaced(file);
+
+      expect(result.recipe.meta ?? {}).toEqual({});
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file, line, column: 1 }),
+      ]);
+      expect(result.diagnostics[0]?.message).toContain('start of the file');
+    });
+
+    it('does not warn about a `---` block after step text', async () => {
+      expect((await compileMisplaced('after-step.gram')).diagnostics).toEqual([]);
+    });
+
+    it('does not warn about a recipe without frontmatter', async () => {
+      expect((await compileMisplaced('no-frontmatter.gram')).diagnostics).toEqual([]);
+    });
+
+    it('does not warn about a frontmatter block that Gram read', async () => {
+      const result = await compileMisplaced('read.gram');
+
+      expect(result.recipe.meta).toMatchObject({ title: 'Bien placé' });
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
   it('reports a circular import, located at the `@use`, without absolute paths', async () => {
     const root = join(fixturesDir, 'cycle');
 
