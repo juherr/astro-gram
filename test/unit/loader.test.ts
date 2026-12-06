@@ -549,6 +549,18 @@ describe('gramLoader in dev', () => {
     expect([...entries.keys()].sort()).toEqual(['brookie', 'crepes', 'quiche-petits-pois']);
   });
 
+  it('does not report a duplicate id for a recipe skipped for an invalid `locale` option', async () => {
+    // Sorted after `crepes.gram`, which declares its own language and keeps the id.
+    await setSlug('salade-minute.gram', 'crepes', 'zzz.gram');
+
+    const { entries, logs } = await startDev({ locale: 'fr_FR' });
+
+    const errors = logs.filter((l) => l.level === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toMatch(/ error ASTRO_GRAM_INVALID_LANGUAGE: The `locale` option "fr_FR"/);
+    expect(entries.get('crepes')?.filePath).toMatch(/crepes\.gram$/);
+  });
+
   /** Rewrites a recipe of the temporary base directory with a `slug` frontmatter key. */
   async function setSlug(file: string, slug: string, target = file) {
     const source = await readFile(join(recipes, file), 'utf-8');

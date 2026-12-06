@@ -354,7 +354,8 @@ async function syncFile(
       ),
     );
   }
-  const owner = hasError(diagnostics) ? undefined : owners.get(id);
+  // A refused recipe is not loaded, so its id clashes with no one (it registers none either).
+  const owner = hasError(diagnostics) || langRejected ? undefined : owners.get(id);
   const duplicate = owner !== undefined && owner !== file;
   if (duplicate) {
     const remedy = generateId ? 'make `generateId` return another id for one of them' : 'give one of them another `slug`';
