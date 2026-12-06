@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Julien Herr
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// See LICENSE-EXCEPTIONS.md for the additional permissions
+// granted under Section 7 of the GPLv3.
 
 import { parseDuration, type DurationFailure } from '@gram-lang/i18n';
 import type { GramRecipeData } from './compile.ts';

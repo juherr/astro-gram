@@ -41,6 +41,17 @@ file states its copyright and license.
 
   <!-- REUSE-IgnoreEnd -->
 
+- **`.ts` and `.astro` files under `src/`** carry the additional permissions of
+  [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md), and GPLv3 Section 7 asks them to say where to
+  find those terms. End their header with these lines (`test/unit/license-headers.test.ts`
+  checks them):
+
+  ```ts
+  //
+  // See LICENSE-EXCEPTIONS.md for the additional permissions
+  // granted under Section 7 of the GPLv3.
+  ```
+
 - **`src/styles.css` and `src/components.css`** are MIT (see
   [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md)), so sites may bundle them with their own CSS.
   Their header is a `/*! … */` comment, which CSS minifiers keep in the built stylesheet; keep it
