@@ -152,6 +152,14 @@ describe('compileGramFile', () => {
       it('does not warn about a block without its closing `---` line', async () => {
         expect(codes(await compileSource(`\n---\ntitle: Ouvert\n${step}\n`))).toEqual([]);
       });
+
+      it.each([
+        ['an opening line `----`', `----\ntitle: Tirets\n---\n${step}\n`],
+        ['an opening line `--- text`', `--- texte\ntitle: Tirets\n---\n${step}\n`],
+        ['a block without its closing `---` line', `---\ntitle: Ouvert\n${step}\n`],
+      ])('does not warn at the start of the file about %s', async (_label, source) => {
+        expect(codes(await compileSource(source))).toEqual([]);
+      });
     });
 
     it('does not warn about a `---` block after step text', async () => {

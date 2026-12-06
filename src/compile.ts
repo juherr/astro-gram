@@ -172,18 +172,17 @@ const FRONTMATTER_OPENER = /---[ \t]*(?:\r\n|\n|\r)/y;
 const FRONTMATTER_CLOSER = /^[ \t]*---[ \t]*$/m;
 
 /**
- * The offset of a `---` line that opens the source, or of a block of `---` lines that
- * follows only blank lines and comments. Gram reads a frontmatter block only at offset 0
- * (gram#400): this finds the block it would have dropped, for the warning. Not a parse:
- * the lines between the `---` lines are not read.
+ * The offset of a block of `---` lines that opens the source, or follows only blank
+ * lines and comments. Gram reads a frontmatter block only at offset 0 (gram#400): this
+ * finds the block it would have dropped, for the warning. Not a parse: the lines between
+ * the `---` lines are not read.
  */
 function frontmatterBlockOffset(source: string | undefined): number | undefined {
   if (source === undefined) return undefined;
   const trivia = new RegExp(LEADING_TRIVIA);
   let offset = 0;
   while (trivia.exec(source)) offset = trivia.lastIndex;
-  if (offset === 0) return source.startsWith('---') ? 0 : undefined;
-  const atLineStart = source[offset - 1] === '\n' || source[offset - 1] === '\r';
+  const atLineStart = offset === 0 || source[offset - 1] === '\n' || source[offset - 1] === '\r';
   return atLineStart && isFrontmatterBlock(source, offset) ? offset : undefined;
 }
 
