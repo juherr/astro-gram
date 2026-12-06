@@ -1,0 +1,123 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Publishes the package to npm with provenance. A `vX.Y.Z` tag push publishes
+# for real; a manual run rehearses with `npm publish --dry-run` unless its
+# `dry-run` input is unticked (and then only from a tag). Nothing publishes
+# while package.json says `"private": true`: see README "Releasing".
+#
+# Authentication: when the NPM_TOKEN secret is set (bootstrap of 0.1.0), it is
+# written to ~/.npmrc as a fallback; npm >= 11.5.1 first tries trusted
+# publishing (OIDC, needs `id-token: write`) and only falls back to the token
+# when the exchange fails. Once the trusted publisher is configured on
+# npmjs.com (workflow filename `release.yml`), the secret is deleted and the
+# token revoked: OIDC is then the only path.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Rehearse with npm publish --dry-run (nothing is published)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Two releases never run together, and a running one is never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Protection rules (required reviewers, tag-only deployments) can be added
+    # to this environment once the repository is public.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC: trusted publishing and the provenance statement
+    env:
+      # A tag push is never a dry run; a manual run is one unless unticked.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+      # Secrets cannot appear in `if:`; this flag says whether one is set.
+      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          # Never restore a cache into a release build.
+          cache: false
+
+      - name: Check the npm version (trusted publishing needs >= 11.5.1)
+        run: |
+          npm --version
+          # shellcheck disable=SC2016 # JavaScript template literal, not shell
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map((n) => parseInt(n, 10));
+            if (a * 1e6 + b * 1e3 + c < 11005001) {
+              console.error(`::error::npm ${process.argv[1]} is older than 11.5.1, which trusted publishing needs`);
+              process.exit(1);
+            }' "$(npm --version)"
+
+      - run: bun install --frozen-lockfile
+      - run: bun run verify
+
+      - name: Check the tag against the package version
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version (expected v$version)"
+              exit 1
+            fi
+          elif [ "$DRY_RUN" != true ]; then
+            echo "::error::A real publication runs from a vX.Y.Z tag; $GITHUB_REF_NAME is not a tag"
+            exit 1
+          fi
+
+      # The publication lock: package.json stays private until the licensing
+      # boxes of issue #11 are ticked. A dry run may still rehearse.
+      - name: Check the publication lock
+        run: |
+          if [ "$(node -p 'require("./package.json").private === true')" = true ] && [ "$DRY_RUN" != true ]; then
+            echo "::error::package.json is \"private\": true; remove it once the licensing boxes of #11 are ticked (see README \"Releasing\")"
+            exit 1
+          fi
+
+      - name: Pack
+        run: |
+          mkdir -p dist
+          npm pack --pack-destination dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: dist/*.tgz
+          if-no-files-found: error
+          retention-days: 90
+
+      # Bootstrap only: an empty secret writes nothing, leaving OIDC alone.
+      - name: Configure the npm token (bootstrap)
+        if: env.HAS_NPM_TOKEN == 'true'
+        run: |
+          # The file holds a reference; npm expands it from the publish step's env.
+          # shellcheck disable=SC2016
+          echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> "$HOME/.npmrc"
+
+      # Provenance comes from package.json publishConfig.
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            npm publish --dry-run
+          else
+            npm publish
+          fi

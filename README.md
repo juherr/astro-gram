@@ -823,6 +823,30 @@ hand-written corpus, `test/fixtures/corpus/`.
 ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.ts
 ```
 
+### Releasing
+
+`.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
+is pushed. It runs `bun run verify`, checks that the tag matches the `version` of `package.json`,
+uploads the `npm pack` tarball as an artifact, then runs `npm publish` (npm 11.5.1 or later;
+provenance comes from `publishConfig`). The maintainer decides each publication:
+
+1. Bump `version` in `package.json` and replace the "Not released yet" line under its
+   `CHANGELOG.md` heading with the release date.
+2. Only once the licensing boxes of issue #11 are ticked, remove `"private": true` from
+   `package.json` and update `test/unit/package-metadata.test.ts`, which asserts it. Until then
+   the workflow refuses any real publication.
+3. Commit, tag `vX.Y.Z` on that commit and push the tag.
+
+0.1.0 is published with a short-lived granular npm token stored as the `NPM_TOKEN` secret of the
+repository, which must be public by then (npm does not generate provenance from a private
+repository). After that release, configure the package's trusted publisher on npmjs.com (this
+repository, workflow `release.yml`, environment `npm`), delete the secret and revoke the token:
+the workflow then authenticates through OIDC only.
+
+To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
+ticked by default, runs `npm publish --dry-run`, which publishes nothing and works while the
+package is still private.
+
 ## Licensing
 
 astro-gram is free software, licensed under the GNU General Public License, version 3 or later
