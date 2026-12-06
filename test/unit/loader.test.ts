@@ -631,7 +631,7 @@ describe('gramLoader digests', () => {
     await gramLoader({ base: './src/content/recipes', pattern: 'crepes.gram' }).load(context);
 
     expect(digestInputs).toEqual([
-      expect.objectContaining({ hidden_keys: 'image,image_alt,prep_time,cook_time,total_time,slug' }),
+      expect.objectContaining({ hidden_keys: 'image,image_alt,prep_time,cook_time,total_time,slug,published,updated' }),
     ]);
   });
 

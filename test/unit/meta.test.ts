@@ -110,6 +110,44 @@ describe('recipeMetadata', () => {
     expect(recipeMetadata(await load('crepes.gram')).imageAlt).toMatch(/crêpe/);
   });
 
+  it('reads the publication dates as written when they are ISO 8601', () => {
+    const metadata = recipeMetadata(withMeta({ published: '2026-12-06T08:30:00Z', updated: ' 2026-12-07 ' }));
+
+    expect(metadata).toMatchObject({ published: '2026-12-06T08:30:00Z', updated: '2026-12-07' });
+    expect(metadata.issues).toEqual([]);
+  });
+
+  it('ignores and reports publication dates that are not ISO 8601', () => {
+    const metadata = recipeMetadata(
+      withMeta({ published: '6 décembre 2026', updated: ['2026-12-06', '2026-12-07'] }),
+    );
+
+    expect(metadata).not.toHaveProperty('published');
+    expect(metadata).not.toHaveProperty('updated');
+    expect(metadata.issues).toEqual([
+      { key: 'published', value: '6 décembre 2026', reason: 'notIsoDate' },
+      { key: 'updated', value: ['2026-12-06', '2026-12-07'], reason: 'list' },
+    ]);
+  });
+
+  it.each([
+    ['a date that does not exist', '2026-02-30'],
+    ['a YAML timestamp with a space', '2026-12-06 08:30:00'],
+    ['a number', '20261206'],
+  ])('reports %s as a publication date that is not ISO 8601', (_, value) => {
+    expect(recipeMetadata(withMeta({ published: value })).issues).toEqual([
+      { key: 'published', value, reason: 'notIsoDate' },
+    ]);
+  });
+
+  it('leaves out blank publication dates', () => {
+    const metadata = recipeMetadata(withMeta({ published: ' ', updated: '' }));
+
+    expect(metadata).not.toHaveProperty('published');
+    expect(metadata).not.toHaveProperty('updated');
+    expect(metadata.issues).toEqual([]);
+  });
+
   it('ignores and reports zero and list durations', () => {
     const metadata = recipeMetadata(withMeta({ prep_time: '0 min', cook_time: ['20 min'] }));
 

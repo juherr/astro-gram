@@ -1,5 +1,6 @@
 import { parseDuration, type DurationFailure } from '@gram-lang/i18n';
 import type { GramRecipeData } from './compile.ts';
+import { isIsoDate } from './date.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -33,6 +34,13 @@ export interface RecipeMetadata {
    * title next to it, and rendered with `alt=""`.
    */
   imageAlt?: string;
+  /**
+   * The `published` key (`PUBLISHED_KEY`): when the recipe was first
+   * published, as written, once checked as an ISO 8601 date or date-time.
+   */
+  published?: string;
+  /** The `updated` key (`UPDATED_KEY`): when the recipe was last changed, same format as `published`. */
+  updated?: string;
   /** Authored durations, in minutes, from the `*_time` keys of `DURATION_KEYS`. */
   durations: AuthoredDurations;
   /** Values that were read but not kept, with the reason. */
@@ -69,13 +77,28 @@ export const IMAGE_ALT_KEY = 'image_alt';
 export const SLUG_KEY = 'slug';
 
 /**
- * `notANumber`: a `portions` value that is not a whole number. `list`: several
- * values where one is expected (`image`, a duration). For a duration, a
+ * astro-gram application convention, not a Gram key: the frontmatter key an
+ * author writes the first publication date in, as an ISO 8601 date or
+ * date-time (`published: 2026-12-06T08:30:00Z`). Gram keeps it as a string.
+ */
+export const PUBLISHED_KEY = 'published';
+
+/**
+ * astro-gram application convention, not a Gram key: the frontmatter key an
+ * author writes the date of the last change in, same format as `published`
+ * (`updated: 2026-12-07`).
+ */
+export const UPDATED_KEY = 'updated';
+
+/**
+ * `notANumber`: a `portions` value that is not a whole number. `notIsoDate`: a
+ * `published` or `updated` value that is not an ISO 8601 date or date-time.
+ * `list`: several values where one is expected (`image`, a date, a duration). For a duration, a
  * `parseDuration` failure of `@gram-lang/i18n`, or `range` (a range has no
  * single value), `zero`, `unpaired` (`prep_time` or `cook_time` without the
  * other: Google requires both together, so neither is published).
  */
-export type MetadataIssueReason = 'notANumber' | 'range' | 'zero' | 'list' | 'unpaired' | DurationFailure;
+export type MetadataIssueReason = 'notANumber' | 'notIsoDate' | 'range' | 'zero' | 'list' | 'unpaired' | DurationFailure;
 
 export interface MetadataIssue {
   key: string;
@@ -112,6 +135,17 @@ export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
   if (Array.isArray(image)) issues.push({ key: IMAGE_KEY, value: image, reason: 'list' });
   else set(metadata, 'image', text(image));
   set(metadata, 'imageAlt', text(meta[IMAGE_ALT_KEY]));
+
+  for (const [name, key] of [['published', PUBLISHED_KEY], ['updated', UPDATED_KEY]] as const) {
+    const value = meta[key];
+    if (Array.isArray(value)) issues.push({ key, value, reason: 'list' });
+    else {
+      const date = text(value);
+      if (date === undefined) continue;
+      if (isIsoDate(date)) metadata[name] = date;
+      else issues.push({ key, value: date, reason: 'notIsoDate' });
+    }
+  }
 
   for (const [name, key] of Object.entries(DURATION_KEYS) as [keyof AuthoredDurations, string][]) {
     const value = meta[key];

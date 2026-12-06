@@ -205,15 +205,15 @@ path or another scheme.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string, or `Date`), `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
 
 The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
-`image_alt`, `prep_time`, `cook_time`, `total_time`, `slug`); any other unknown key is still
-shown. The stored `data.meta` keeps them all.
+`image_alt`, `prep_time`, `cook_time`, `total_time`, `slug`, `published`, `updated`); any other
+unknown key is still shown. The stored `data.meta` keeps them all.
 
 Pass `GramJsonLd` the same image source as the page's `<Image>` or `<img>` (the entry's
 `data.image` for both, as the example does), so the photo the structured data publishes is the
@@ -251,10 +251,42 @@ place, so it is published only with `durations="computed"`, as `totalTime`, and 
 leaves the stored model unchanged: `portions` as a number (only when the whole value is one),
 `author`, `tags` and `source` as string arrays (a single value is never split on commas),
 `title`, `description`, `language`, `category`, `cuisine`, `makes`, `image` and `imageAlt`
-(`image_alt`) as strings, `yield` (`portions`, then `makes`, as written), and the authored
-`durations` in minutes. Values it cannot read are
+(`image_alt`) as strings, `yield` (`portions`, then `makes`, as written), `published` and
+`updated` as ISO 8601 strings, and the authored `durations` in minutes. Values it cannot read are
 listed in `issues` rather than guessed, as is a `prep_time` or `cook_time` written without the
 other (`unpaired`).
+
+#### Publication dates
+
+Two more astro-gram frontmatter keys hold the publication dates, as an ISO 8601 date or
+date-time:
+
+```gram
+---
+published: 2026-12-06T08:30:00Z
+updated: 2026-12-07
+---
+```
+
+The accepted strings are a subset of ISO 8601, the same for the frontmatter keys and the
+`datePublished` and `dateModified` props:
+
+- a calendar date, `YYYY-MM-DD`;
+- optionally followed by a time, `Thh:mm`, with optional seconds (`:ss`) and a fraction of a
+  second after them (`.250`);
+- after a time only, an optional `Z` or `±hh:mm` offset.
+
+The date must exist in the calendar (`2024-02-29` is accepted, `2025-02-29` and `2026-02-30` are
+not), hours go from `00` to `23`, minutes and seconds from `00` to `59`. Anything else is
+refused, including ISO 8601 forms outside this profile such as the basic format (`20261206`), an
+offset without a colon (`+0100`) and `24:00`, and a space instead of `T` (`2026-12-06 08:30:00`).
+
+Gram keeps both as strings, unquoted or not. `GramJsonLd` and `recipeToJsonLd()` publish them as
+`datePublished` and `dateModified` when the `datePublished` and `dateModified` props are not
+given; a prop wins, and an empty string leaves the property out, frontmatter included. A value
+that is not ISO 8601 (`6 décembre 2026`, `2026-12-06 08:30:00`, a list) is left out and listed in
+`recipeMetadata(recipe).issues` with the reason `notIsoDate` or `list`; unlike a prop, it does
+not fail the build.
 
 #### Native components
 
@@ -457,6 +489,63 @@ Keeping a heading with what follows uses `break-after: avoid-page`, which Chrome
 Safari honour; Firefox accepts it without effect
 ([MDN compatibility data](https://developer.mozilla.org/en-US/docs/Web/CSS/break-after#browser_compatibility)).
 
+### Migrating from WordPress
+
+A recipe exported from a WordPress post maps onto Gram keys and astro-gram conventions:
+
+| WordPress | astro-gram frontmatter |
+|---|---|
+| Post title | `title` |
+| Featured image | `image`, a path relative to the `.gram` file (`images/tarte.jpg`) or an http(s) URL |
+| Its `_wp_attachment_image_alt` | `image_alt` |
+| Post slug | `slug`, without slashes |
+| `post_date_gmt`, `post_modified_gmt` | `published`, `updated`, as ISO 8601 (`2026-12-06T08:30:00Z`) |
+| Categories | `category` (a single value, native Gram key) |
+| Tags | `tags` |
+| Post URL | `source` |
+| Author | `author` (a list, native Gram key) |
+
+```gram
+---
+title: Tarte aux pommes
+category: Dessert
+tags: [dessert, pommes, tarte]
+language: fr
+source: [https://blog.example.com/2026/12/tarte-aux-pommes/]
+slug: tarte-aux-pommes
+image: images/tarte.jpg
+image_alt: Une tarte aux pommes dorée
+published: 2026-12-06T08:30:00Z
+updated: 2026-12-07
+portions: 6
+draft: true
+redirect_from: [/recettes/tarte-pommes/]
+---
+```
+
+Any other key is the site's own: astro-gram never interprets it, keeps it in `data.meta` as Gram
+stores it, and the default view prints it in the byline (see [Components](#components)).
+Routing and publication stay with the site. Gram stores every frontmatter value as a string or a
+list of strings, so `draft: true` arrives as the string `'true'`:
+
+```ts
+const recipes = await getCollection('recipes', ({ data }) => data.meta?.draft !== 'true');
+```
+
+`astro.config.mjs` runs before content collections exist, so it cannot call `getCollection()`
+to turn `redirect_from` into Astro's `redirects`. Have the site build the map, for example when
+the migration writes the recipes, and import it:
+
+```js
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+import { readFileSync } from 'node:fs';
+
+const redirects = JSON.parse(readFileSync(new URL('./src/redirects.json', import.meta.url), 'utf8'));
+
+export default defineConfig({ redirects }); // { "/recettes/tarte-pommes/": "/recettes/tarte-aux-pommes/" }
+```
+
 ### Accessibility
 
 For an accessible recipe page, use the native components. `GramRecipe` and `render(entry)` show
@@ -634,8 +723,8 @@ would leave the collection, but it does not sanitize what an author writes.
   and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
   invalid file fails the build; in dev it is logged and every recipe is recompiled when it changes.
 - One image per recipe, with one text alternative (`image_alt`; without it the example renders
-  an empty `alt`, see [Images](#images)). No dates or publication status conventions yet; pass
-  them to `GramJsonLd` yourself.
+  an empty `alt`, see [Images](#images)). No publication status convention: a `draft` key stays
+  the site's to read (see [Migrating from WordPress](#migrating-from-wordpress)).
 - A closed shopping list of the default view prints open only in browsers with
   `::details-content` (Chrome 131, Safari 18.4, Firefox 143); Firefox does not keep a heading
   with what follows it on paper (see [Print](#print)).
