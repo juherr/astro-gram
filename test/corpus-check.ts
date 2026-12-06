@@ -14,8 +14,9 @@
  *   the page (`image-unresolved`) or from its structured data
  *   (`json-ld-image-missing`).
  * - conversion defects, the source's fault: Gram diagnostics, missing or
- *   misnamed convention keys, non-ISO dates, recipes without ingredients or
- *   steps, no `image` (`image-missing`), an `image` whose file is absent
+ *   misnamed convention keys (`image-key-misnamed`, `date-key-misnamed`),
+ *   non-ISO dates, recipes without ingredients or steps, no `image`
+ *   (`image-missing`), an `image` whose file is absent
  *   (`image-file-missing`) or that astro-gram refuses (`image-invalid`).
  *
  * Recipes whose Gram compilation fails or whose `image` astro-gram refuses are
@@ -33,7 +34,7 @@ import { compileGramFile, type GramRecipeData } from '../src/compile.ts';
 import { readGramConfig } from '../src/config.ts';
 import { recipeImage } from '../src/image.ts';
 import { DEFAULT_PATTERN } from '../src/loader.ts';
-import { IMAGE_ALT_KEY, IMAGE_KEY, recipeMetadata, SLUG_KEY } from '../src/meta.ts';
+import { IMAGE_ALT_KEY, IMAGE_KEY, PUBLISHED_KEY, recipeMetadata, SLUG_KEY, UPDATED_KEY } from '../src/meta.ts';
 import { repoRoot } from './helpers.ts';
 
 const RECIPE_FILE = 'recipe.gram';
@@ -70,6 +71,20 @@ function checkConventions(conversion: Findings, id: string, recipe: GramRecipeDa
   const imageLike = keys.filter((key) => /image|photo|picture|cover/i.test(key) && key !== IMAGE_KEY && key !== IMAGE_ALT_KEY);
   if (meta[IMAGE_KEY] === undefined && imageLike.length > 0) {
     add(conversion, 'image-key-misnamed', { id, detail: imageLike.join(', ') });
+  }
+  // One finding per missing date convention, each with its own keys: modification keys
+  // (`lastUpdated`, `dateModified`) stand for `updated`, the other date keys (`date`, `created`) for
+  // `published`. A never-modified recipe with `published` and a `date` is then not reported.
+  const otherKeys = keys.filter((key) => key !== PUBLISHED_KEY && key !== UPDATED_KEY);
+  const isModification = (key: string) => /updat|modif/i.test(key);
+  const dateKeys = {
+    [PUBLISHED_KEY]: otherKeys.filter((key) => /date|publish|created/i.test(key) && !isModification(key)),
+    [UPDATED_KEY]: otherKeys.filter(isModification),
+  };
+  for (const [convention, found] of Object.entries(dateKeys)) {
+    if (meta[convention] === undefined && found.length > 0) {
+      add(conversion, 'date-key-misnamed', { id, detail: `${convention}: ${found.join(', ')}` });
+    }
   }
   if (meta[IMAGE_KEY] !== undefined && meta[IMAGE_ALT_KEY] === undefined) add(conversion, 'image-alt-missing', { id });
   if (typeof meta[SLUG_KEY] === 'string' && meta[SLUG_KEY].includes('/')) add(conversion, 'slug-with-slash', { id });

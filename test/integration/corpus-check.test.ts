@@ -25,7 +25,7 @@ describe('corpus check on the fixture corpus', () => {
 
   it('reports a recipe without image and one whose image file is missing as conversion defects', () => {
     expect(idsByKind(report.conversion)).toMatchObject({
-      'image-missing': ['without-image'],
+      'image-missing': ['dates-misnamed', 'dates-mixed', 'dates-named', 'dates-variants', 'dates-wordpress', 'without-image'],
       'image-file-missing': ['missing-image'],
     });
   });
@@ -35,14 +35,42 @@ describe('corpus check on the fixture corpus', () => {
     expect(report.conversion['metadata-unreadable']).toBeUndefined();
   });
 
+  it('reports creation date keys for published and modification date keys for updated, case-insensitively', () => {
+    expect(report.conversion['date-key-misnamed']).toEqual([
+      { id: 'dates-misnamed', detail: 'published: date' },
+      { id: 'dates-misnamed', detail: 'updated: lastUpdated, lastModified' },
+      { id: 'dates-mixed', detail: 'updated: lastUpdated' },
+      { id: 'dates-variants', detail: 'published: datePublished, publish_date, created' },
+      { id: 'dates-variants', detail: 'updated: dateModified, modified_date' },
+    ]);
+  });
+
+  it('does not report a never-modified recipe whose only other date key is the creation date', () => {
+    const ids = report.conversion['date-key-misnamed']?.map((finding) => finding.id) ?? [];
+
+    expect(ids).not.toContain('dates-wordpress');
+  });
+
+  it('does not report date keys when published and updated are present, nor a recipe without dates', () => {
+    const ids = report.conversion['date-key-misnamed']?.map((finding) => finding.id) ?? [];
+
+    expect(ids).not.toContain('dates-named');
+    expect(ids).not.toContain('with-image');
+  });
+
   it('reports no other conversion defect', () => {
-    expect(Object.keys(report.conversion).sort()).toEqual(['date-not-iso', 'image-file-missing', 'image-missing']);
+    expect(Object.keys(report.conversion).sort()).toEqual([
+      'date-key-misnamed',
+      'date-not-iso',
+      'image-file-missing',
+      'image-missing',
+    ]);
   });
 
   it('leaves the recipe whose image file is missing out of the build, and builds the others', () => {
-    expect(report.recipes).toBe(3);
+    expect(report.recipes).toBe(8);
     expect(report.excluded).toEqual(['missing-image']);
-    expect(report.built).toBe(2);
+    expect(report.built).toBe(7);
   });
 });
 
