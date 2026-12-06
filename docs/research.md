@@ -74,8 +74,9 @@ sources, or a probe run; the source is named next to it.
 
 ## 2. Astro
 
-- Astro 7.4.14 requires **Node ≥ 22.23.4** (`npm view astro engines`). The project pins Node 24
-  in `.node-version`.
+- Astro 7.4.14 requires **Node ≥ 22.23.4** (`npm view astro engines`). `package.json`
+  declares the same floor in `engines`; the repository's tooling pins Node 26 in `mise.toml`, and
+  CI also runs the tests on Node 22.23.4 (`engines-floor` and `dependencies-floor` jobs).
 - The object loader API (`astro/loaders`, `dist/content/loaders/types.d.ts`) gives `store`,
   `meta`, `logger`, `config`, `parseData`, `generateDigest`, `renderMarkdown` and, in dev,
   `watcher`. A loader may declare a Zod `schema` (types for `CollectionEntry`).
