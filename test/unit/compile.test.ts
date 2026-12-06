@@ -96,6 +96,88 @@ describe('compileGramFile', () => {
     ]);
   });
 
+  describe('a frontmatter block after blank lines or comments', () => {
+    const root = join(fixturesDir, 'frontmatter-misplaced');
+    const compileMisplaced = (file: string) => compileGramFile(join(root, file), { root });
+
+    it.each([
+      ['a blank line', 'blank-before.gram', 2],
+      ['a `//` comment and a blank line', 'comment-before.gram', 3],
+      ['a block comment over two lines', 'block-comment-before.gram', 3],
+    ])('warns at the line of the block when it follows %s', async (_label, file, line) => {
+      const result = await compileMisplaced(file);
+
+      expect(result.recipe.meta ?? {}).toEqual({});
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file, line, column: 1 }),
+      ]);
+      expect(result.diagnostics[0]?.message).toContain('start of the file');
+    });
+
+    describe('whose lines are those of a block Gram reads', () => {
+      const step = '[Mélanger] @sucre{10g}.';
+      let dir = '';
+      beforeEach(async () => {
+        dir = await mkdtemp(join(tmpdir(), 'astro-gram-frontmatter-'));
+      });
+      afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+      });
+      const compileSource = async (source: string) => {
+        await writeFile(join(dir, 'recipe.gram'), source);
+        return compileGramFile(join(dir, 'recipe.gram'), { root: dir });
+      };
+      const codes = (result: Awaited<ReturnType<typeof compileSource>>) => result.diagnostics.map((d) => d.code);
+
+      it('warns about a block with CRLF line breaks, at its line', async () => {
+        const result = await compileSource(`\r\n---\r\ntitle: Crlf\r\n---\r\n${step}\r\n`);
+
+        expect(result.diagnostics).toEqual([expect.objectContaining({ code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', line: 2 })]);
+      });
+
+      it('warns about a block whose `---` lines end with blanks', async () => {
+        const result = await compileSource(`\n---  \ntitle: Blancs\n--- \t\n${step}\n`);
+
+        expect(codes(result)).toEqual(['ASTRO_GRAM_FRONTMATTER_IGNORED']);
+      });
+
+      // Gram's grammar: `Frontmatter = "---" nl KeyValue* "---" (nl | end)`.
+      it.each([
+        ['`----`', '----'],
+        ['`--- text`', '--- texte'],
+      ])('does not warn about an opening line %s', async (_label, opener) => {
+        expect(codes(await compileSource(`\n${opener}\ntitle: Tirets\n---\n${step}\n`))).toEqual([]);
+      });
+
+      it('does not warn about a block without its closing `---` line', async () => {
+        expect(codes(await compileSource(`\n---\ntitle: Ouvert\n${step}\n`))).toEqual([]);
+      });
+
+      it.each([
+        ['an opening line `----`', `----\ntitle: Tirets\n---\n${step}\n`],
+        ['an opening line `--- text`', `--- texte\ntitle: Tirets\n---\n${step}\n`],
+        ['a block without its closing `---` line', `---\ntitle: Ouvert\n${step}\n`],
+      ])('does not warn at the start of the file about %s', async (_label, source) => {
+        expect(codes(await compileSource(source))).toEqual([]);
+      });
+    });
+
+    it('does not warn about a `---` block after step text', async () => {
+      expect((await compileMisplaced('after-step.gram')).diagnostics).toEqual([]);
+    });
+
+    it('does not warn about a recipe without frontmatter', async () => {
+      expect((await compileMisplaced('no-frontmatter.gram')).diagnostics).toEqual([]);
+    });
+
+    it('does not warn about a frontmatter block that Gram read', async () => {
+      const result = await compileMisplaced('read.gram');
+
+      expect(result.recipe.meta).toMatchObject({ title: 'Bien placé' });
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
   it('reports a circular import, located at the `@use`, without absolute paths', async () => {
     const root = join(fixturesDir, 'cycle');
 
