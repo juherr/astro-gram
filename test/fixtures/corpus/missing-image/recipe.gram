@@ -1,0 +1,7 @@
+---
+title: 'Porridge'
+description: 'Oats and milk'
+image: ./absent.jpg
+image_alt: 'A bowl of porridge'
+---
+[Simmer] @oats{50 g} in @milk{250 ml} for ~{5 minutes}.

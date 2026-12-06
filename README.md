@@ -120,6 +120,7 @@ const { Content } = await render(recipe);
 | `locale` | `en` | UI language of the rendered HTML and of the components when a recipe has no `language` frontmatter key. Stored as `data.astroGram.lang`, which the structured data never publishes as the recipe's language. |
 | `renderer` | `{}` | Options passed to `toHTML()` of `@gram-lang/renderer` (classes, icons, comments…). |
 | `failOnWarning` | `false` | Treat warnings and infos as errors, like `gram check --strict`: `astro build` fails, `astro dev` logs them and skips the recipe. |
+| `generateId` | — | `({ entry, base, data }) => string`, as in Astro's `glob()` loader: `entry` is the recipe path relative to `base` (POSIX, with its extension), `base` the URL of the base directory, `data` the frontmatter. When set, it alone decides the id: `slug` is ignored unless it reads `data.slug`. |
 
 Entry ids are the file paths relative to `base`, without the extension (`desserts/brookie`).
 They do not change when a recipe's title changes. As with Astro's glob loader, a `slug`
@@ -132,6 +133,19 @@ logs it and skips the recipe. Two recipes resolving to
 the same id fail `astro build` with an
 `ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
 path order, and loads the other one once the conflict is gone.
+
+For a folder per recipe (`recipes/brookie/recipe.gram`, next to its pictures), `generateId`
+names each entry after its folder:
+
+```js
+gramLoader({
+  base: './src/content/recipes',
+  generateId: ({ entry }) => entry.replace(/\/recipe\.gram$/, ''),
+});
+```
+
+An id returned by `generateId` follows the slug rules above (an `ASTRO_GRAM_INVALID_SLUG` error
+naming `generateId`) and the same duplicate check.
 
 ### Images
 
@@ -771,6 +785,24 @@ them in a job of their own.
 npx playwright install chromium   # once, and after each @playwright/test upgrade
 npm run test:e2e                  # builds the example, then runs Playwright
 npx playwright test --ui          # iterate on a test (after one example build)
+```
+
+`test/integration/corpus.test.ts` checks astro-gram against a corpus of real recipes laid out one
+folder per recipe (`<name>/recipe.gram`), such as the output of a migration. It is skipped unless
+`ASTRO_GRAM_CORPUS` names the directory of recipes. The corpus is copied into a temporary site,
+built with `generateId` naming each entry after its folder, and its findings are written as JSON
+and Markdown to `ASTRO_GRAM_CORPUS_REPORT` (default: `astro-gram-corpus-report.json` in the OS
+temporary directory). The test fails on astro-gram's defects (build or render errors, structured
+data failing Google's rules, duplicate ids, a resolved image missing from the page or from its
+structured data) and only reports the source's (Gram diagnostics, missing or misnamed convention
+keys, non-ISO dates, recipes without ingredients or steps, no image, an image file that does not
+exist). Recipes with Gram errors or an image astro-gram refuses are left out of the build. The test
+also fails when `ASTRO_GRAM_CORPUS` names something other than a directory, or when no recipe is
+left to build. The check lives in `test/corpus-check.ts`; `test/integration/corpus-check.test.ts`
+runs it in CI on a small hand-written corpus, `test/fixtures/corpus/`.
+
+```bash
+ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
 ```
 
 ## Licensing

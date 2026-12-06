@@ -25,6 +25,11 @@ npx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single 
 npx playwright install chromium   # once, for the browser tests
 npm run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
                             # not in verify; CI runs it as the `e2e` job
+ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+                            # opt-in: builds a folder-per-recipe corpus in a temp site; fails on
+                            # astro-gram defects, reports source defects to ASTRO_GRAM_CORPUS_REPORT
+                            # (default: os.tmpdir()); skipped when the variable is unset or empty,
+                            # so in CI; fails when it is not a directory or leaves nothing to build
 npm run example:dev         # example site on http://localhost:4321
 npm run example:build
 ```
@@ -91,7 +96,9 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   project (some with `.gram/config.yaml`). `test/helpers.ts` holds the shared paths.
 - Integration tests build `examples/basic` and `test/fixtures/invalid-site` with Astro, and
   `packaged-build.test.ts` installs the `npm pack` tarball into a temporary consumer site, so
-  `files`/`exports` changes are covered there.
+  `files`/`exports` changes are covered there. The corpus check itself is `checkCorpus()`
+  (`test/corpus-check.ts`); `corpus-check.test.ts` runs it in CI on the hand-written corpus of
+  `test/fixtures/corpus/`.
 - Component tests (`test/components/`) render with the Astro container API and audit the HTML
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
