@@ -46,7 +46,7 @@ in), the test asserts that no other version was installed, then builds the site.
 
 Update policy:
 
-- Dependabot opens weekly update pull requests, for npm (the workspace included) and GitHub
+- Dependabot opens weekly update pull requests, for Bun (the workspace included) and GitHub
   Actions; `@gram-lang/*`, Astro (`astro`, `@astrojs/*`) and the remaining development tooling
   each come as one grouped pull request.
 - `@gram-lang/*` stay `^` ranges, so a site picks up Gram's fixes without a new astro-gram
@@ -675,9 +675,9 @@ Dark mode is not reviewed: `gram.css` turns it on only when the host asks (a `.d
 ## Example site
 
 ```bash
-npm install
-npm run example:dev     # http://localhost:4321
-npm run example:build
+bun install
+bun run example:dev     # http://localhost:4321
+bun run example:build
 ```
 
 `examples/basic` holds four original recipes in French: a simple one (`crepes`), a modular one
@@ -784,20 +784,20 @@ See [docs/roadmap.md](docs/roadmap.md) for the planned work and the upstream pro
 ## Development
 
 ```bash
-mise install         # Node 26, from mise.toml
-npm install
-npm run typecheck    # tsc, then astro check on src/ components and on the example
-npm test             # unit, component and integration tests (Astro builds of the example)
+mise install         # Node 26 and Bun, from mise.toml
+bun install
+bun run typecheck    # tsc, then astro check on src/ components and on the example
+bun run test             # unit, component and integration tests (Astro builds of the example)
 ```
 
 Browser tests (Playwright, Chromium only for now) live in `test/e2e/` and run against the built
-example site, served by `astro preview` on port 4322. They are not part of `npm test`; CI runs
+example site, served by `astro preview` on port 4322. They are not part of `bun run test`; CI runs
 them in a job of their own.
 
 ```bash
-npx playwright install chromium   # once, and after each @playwright/test upgrade
-npm run test:e2e                  # builds the example, then runs Playwright
-npx playwright test --ui          # iterate on a test (after one example build)
+bunx playwright install chromium   # once, and after each @playwright/test upgrade
+bun run test:e2e                  # builds the example, then runs Playwright
+bunx playwright test --ui          # iterate on a test (after one example build)
 ```
 
 `test/integration/corpus.test.ts` checks astro-gram against a corpus of real recipes laid out one
@@ -820,7 +820,7 @@ names something other than a directory, or when no recipe is left to build. The 
 hand-written corpus, `test/fixtures/corpus/`.
 
 ```bash
-ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
+ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.ts
 ```
 
 ## Licensing

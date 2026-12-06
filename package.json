@@ -38,11 +38,11 @@
     "test:unit": "vitest run --project unit",
     "test:components": "vitest run --project components",
     "test:integration": "vitest run --project integration",
-    "typecheck": "tsc --noEmit && astro check && npm run check --workspace examples/basic",
-    "example:dev": "npm run dev --workspace examples/basic",
-    "example:build": "npm run build --workspace examples/basic",
-    "test:e2e": "npm run example:build && playwright test",
-    "verify": "npm run typecheck && npm test"
+    "typecheck": "tsc --noEmit && astro check && bun run --cwd examples/basic check",
+    "example:dev": "bun run --cwd examples/basic dev",
+    "example:build": "bun run --cwd examples/basic build",
+    "test:e2e": "bun run example:build && playwright test",
+    "verify": "bun run typecheck && bun run test"
   },
   "peerDependencies": {
     "astro": "^7.4.0"

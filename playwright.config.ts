@@ -4,7 +4,7 @@
 
 import { defineConfig, devices } from '@playwright/test';
 
-// Browser tests run against the built example site: `npm run test:e2e`
+// Browser tests run against the built example site: `bun run test:e2e`
 // builds it, then Playwright serves `examples/basic/dist` with `astro preview`.
 // The port differs from `astro dev`'s 4321 so both can run side by side.
 const port = 4322;
@@ -27,7 +27,7 @@ export default defineConfig({
     // `--ignore-lock` keeps the server in the foreground: Astro otherwise
     // detaches it when it detects a coding agent, and Playwright reads the
     // exit as a failed start.
-    command: `npm run preview --workspace examples/basic -- --port ${port} --ignore-lock`,
+    command: `bun run --cwd examples/basic preview --port ${port} --ignore-lock`,
     url: baseURL,
     // Never test a server left over from an earlier build: a server
     // already on the port makes the run fail instead.
