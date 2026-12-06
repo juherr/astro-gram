@@ -17,6 +17,47 @@ let workDir = '';
 let projectDir = '';
 let packed: PackResult;
 
+/**
+ * `ASTRO_GRAM_FLOOR=1` installs the lowest versions package.json declares (the
+ * `astro` peer range and the `@gram-lang/*` dependency ranges) instead of the
+ * latest ones, so CI proves the floors still build.
+ */
+const floorMode = process.env.ASTRO_GRAM_FLOOR === '1';
+const repoPackage = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf-8')) as {
+  peerDependencies: Record<string, string>;
+  dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
+};
+
+/** The lowest version a `^x.y.z` or `~x.y.z` range accepts. */
+function floorOf(range: string): string {
+  const match = /^[\^~]?(\d+\.\d+\.\d+)$/.exec(range);
+  if (!match) throw new Error(`Cannot derive a floor version from the range "${range}"`);
+  return match[1]!;
+}
+
+/** Package name → exact floor version: `astro` and every `@gram-lang/*` dependency. */
+const floors: Record<string, string> = Object.fromEntries([
+  ['astro', floorOf(repoPackage.peerDependencies.astro!)],
+  ...Object.entries(repoPackage.dependencies)
+    .filter(([name]) => name.startsWith('@gram-lang/'))
+    .map(([name, range]) => [name, floorOf(range)]),
+]);
+
+interface LsNode {
+  version?: string;
+  dependencies?: Record<string, LsNode>;
+}
+
+/** Every version of `name` installed anywhere in an `npm ls --all --json` tree. */
+function installedVersions(node: LsNode, name: string, found = new Set<string>()): Set<string> {
+  for (const [dep, child] of Object.entries(node.dependencies ?? {})) {
+    if (dep === name && child.version) found.add(child.version);
+    installedVersions(child, name, found);
+  }
+  return found;
+}
+
 async function write(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content);
@@ -27,7 +68,6 @@ async function write(path: string, content: string): Promise<void> {
  * produces: what a user gets from the registry, not the workspace symlink.
  */
 async function createConsumer(tarball: string): Promise<void> {
-  const repoPackage = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf-8'));
   await write(
     join(projectDir, 'package.json'),
     JSON.stringify(
@@ -35,7 +75,14 @@ async function createConsumer(tarball: string): Promise<void> {
         name: 'astro-gram-consumer',
         private: true,
         type: 'module',
-        dependencies: { astro: repoPackage.devDependencies.astro, 'astro-gram': `file:${tarball}` },
+        dependencies: {
+          astro: floorMode ? floors.astro : repoPackage.devDependencies.astro,
+          'astro-gram': `file:${tarball}`,
+        },
+        // `overrides` pins the transitive @gram-lang/* packages astro-gram pulls in.
+        ...(floorMode && {
+          overrides: Object.fromEntries(Object.entries(floors).filter(([name]) => name !== 'astro')),
+        }),
       },
       null,
       2,
@@ -151,6 +198,15 @@ describe('packaged library', () => {
 
   afterAll(async () => {
     if (workDir) await rm(workDir, { recursive: true, force: true });
+  });
+
+  it.runIf(floorMode)('installs exactly the declared floor versions of astro and @gram-lang/*', async () => {
+    const { stdout } = await run('npm', ['ls', '--all', '--json', ...Object.keys(floors)], { cwd: projectDir });
+    const tree = JSON.parse(stdout) as LsNode;
+
+    for (const [name, floor] of Object.entries(floors)) {
+      expect([...installedVersions(tree, name)], name).toEqual([floor]);
+    }
   });
 
   it('ships the sources and the README, without tests or examples', () => {

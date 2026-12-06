@@ -12,8 +12,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -22,13 +22,13 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: playwright-report/
@@ -39,12 +39,31 @@ jobs:
   engines-floor:
     runs-on: ubuntu-latest
     env:
-      MISE_NODE_VERSION: '22.23'
+      # The exact `engines` floor: a bare `22.23` would resolve to the latest patch.
+      MISE_NODE_VERSION: '22.23.4'
     steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           cache_key: '{{default}}-node${{ env.MISE_NODE_VERSION }}'
       - run: node --version
       - run: npm ci
       - run: npm test
+
+  # Builds the packed tarball in a consumer site pinned to the lowest versions
+  # package.json declares: the `astro` peer range and the `@gram-lang/*`
+  # dependency ranges (see test/integration/packaged-build.test.ts), on the
+  # `engines` Node floor, so the whole minimal configuration is tested together.
+  dependencies-floor:
+    runs-on: ubuntu-latest
+    env:
+      ASTRO_GRAM_FLOOR: '1'
+      MISE_NODE_VERSION: '22.23.4'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache_key: '{{default}}-node${{ env.MISE_NODE_VERSION }}'
+      - run: node --version
+      - run: npm ci
+      - run: npx vitest run test/integration/packaged-build.test.ts
