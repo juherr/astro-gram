@@ -73,24 +73,24 @@ database, [#21]), cooking mode and shopping lists ([#22]), large collections ([#
 
 ## Upstream proposals (Gram)
 
-Tracked in [#8].
+Tracked in [#8]; filed upstream on 2026-12-06 as [gram#399] to [gram#409].
 
 | Proposal | Why |
 |---|---|
-| Renderer option to omit script-dependent controls (copy button) on static pages | Avoid dead controls without CSS overrides. |
-| Report an ignored frontmatter block as a warning | A `---` block after a blank line or a `//` comment is read as step text: `meta` is empty and neither `gram build` nor the compile API reports it (`gram check` says only `MISSING_TITLE`; it already reports a comment *inside* the block). astro-gram emits `ASTRO_GRAM_FRONTMATTER_IGNORED` for the inside case and will cover the other one ([#43]). |
-| Say which step durations are Gram's default | A step without a timer counts 2 minutes, and the compiled `tasks` cannot tell it from a step timed `~{2 min}`; Gram computes no cook time. Needed to publish Gram's computed times without inventing data; until then astro-gram publishes only its authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
+| Renderer option to omit script-dependent controls (copy button) on static pages ([gram#402]) | Avoid dead controls without CSS overrides. |
+| Report an ignored frontmatter block as a warning ([gram#400]) | A `---` block after a blank line or a `//` comment is read as step text: `meta` is empty and neither `gram build` nor the compile API reports it (`gram check` says only `MISSING_TITLE`; it already reports a comment *inside* the block). astro-gram emits `ASTRO_GRAM_FRONTMATTER_IGNORED` for the inside case and will cover the other one ([#43]). |
+| Say which step durations are Gram's default ([gram#406]) | A step without a timer counts 2 minutes, and the compiled `tasks` cannot tell it from a step timed `~{2 min}`; Gram computes no cook time. Needed to publish Gram's computed times without inventing data; until then astro-gram publishes only its authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
 | Clarify the license of renderer output and `gram.css` | Every site built with the renderer redistributes them. |
-| Keep `modifiers` in `aggregateSectionIngredients` | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
-| Renderer option for the base heading level | The recipe view writes an `h1` title, then `h5` shopping list group titles (`.mep-group-title`) and `h3` sections: levels skip (axe `heading-order`, html-validate `heading-level`), and a site whose page already has an `h1` cannot place the recipe in its outline. A base level option, with levels following it without gaps, would fix both. |
-| Valid markup for the timing pill | Each `<span class="timing-pill">` holds a `<div class="timing-tooltip">`, flow content inside phrasing content (html-validate `element-permitted-content`); a `<span>` tooltip would do. |
-| Expose `data-tooltip` content to keyboard and assistive technology | An ingredient's "optional" is shown in a hover tooltip only (its preparation and alternatives also appear in the ingredient lists). Print it as text, or tie it to a focusable trigger with `aria-describedby`. |
-| Move the shopping list copy button out of `<summary>` | A button inside `<summary>` is nested interactive content (axe `nested-interactive`). astro-gram hides the button, which only hides the issue; restoring it (M3) needs it fixed. |
-| Unique footnote ids by default | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
-| Add a `makes` string to `@gram-lang/i18n` | Its `renderer` dictionary has no yield label: the HTML view shows `makes` with an icon only and the Markdown view prints `makes:` in English. Gram has no cook time, so the cook time label stays astro-gram's own; `GramMetrics` ships English and French labels for both, and other languages fall back to English. |
-| Darken the muted and three step colours of `gram.css` to reach WCAG AA | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
-| Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag | The renderer lowercases text with its `lang` option, unvalidated (astro-gram passes the recipe language): `lang: "fr_FR"` makes `toHTML()` throw `RangeError` on any recipe with a total time, and `toMarkdown()` on a recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. |
-| Index signatures (or `object` parameters) in the `@gram-lang/*` types | Kitchen's interfaces have no index signature, while `formatUsageQuantity()` (renderer) and Astro's `parseData` take `Record<string, unknown>`, so astro-gram keeps one cast for each call; upstream, widening `formatUsageQuantity()`'s parameter would remove two of them (`src/json-ld.ts`, `src/loader.ts`, `src/view.ts`). |
+| Keep `modifiers` in `aggregateSectionIngredients` ([gram#401]) | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
+| Renderer option for the base heading level ([gram#404]) | The recipe view writes an `h1` title, then `h5` shopping list group titles (`.mep-group-title`) and `h3` sections: levels skip (axe `heading-order`, html-validate `heading-level`), and a site whose page already has an `h1` cannot place the recipe in its outline. A base level option, with levels following it without gaps, would fix both. |
+| Valid markup for the timing pill ([gram#403]) | Each `<span class="timing-pill">` holds a `<div class="timing-tooltip">`, flow content inside phrasing content (html-validate `element-permitted-content`); a `<span>` tooltip would do. |
+| Expose `data-tooltip` content to keyboard and assistive technology ([gram#403]) | An ingredient's "optional" is shown in a hover tooltip only (its preparation and alternatives also appear in the ingredient lists). Print it as text, or tie it to a focusable trigger with `aria-describedby`. |
+| Move the shopping list copy button out of `<summary>` ([gram#402]) | A button inside `<summary>` is nested interactive content (axe `nested-interactive`). astro-gram hides the button, which only hides the issue; restoring it (M3) needs it fixed. |
+| Unique footnote ids by default ([gram#405]) | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
+| Add a `makes` string to `@gram-lang/i18n` ([gram#407]) | Its `renderer` dictionary has no yield label: the HTML view shows `makes` with an icon only and the Markdown view prints `makes:` in English. Gram has no cook time, so the cook time label stays astro-gram's own; `GramMetrics` ships English and French labels for both, and other languages fall back to English. |
+| Darken the muted and three step colours of `gram.css` to reach WCAG AA ([gram#408]) | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
+| Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag ([gram#399]) | The renderer lowercases text with its `lang` option, unvalidated (astro-gram passes the recipe language): `lang: "fr_FR"` makes `toHTML()` throw `RangeError` on any recipe with a total time, and `toMarkdown()` on a recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. |
+| Index signatures (or `object` parameters) in the `@gram-lang/*` types ([gram#409]) | Kitchen's interfaces have no index signature, while `formatUsageQuantity()` (renderer) and Astro's `parseData` take `Record<string, unknown>`, so astro-gram keeps one cast for each call; upstream, widening `formatUsageQuantity()`'s parameter would remove two of them (`src/json-ld.ts`, `src/loader.ts`, `src/view.ts`). |
 
 ## Not planned here
 
@@ -125,3 +125,14 @@ belongs to `wordpress-to-gram`.
 [#26]: https://github.com/juherr/astro-gram/issues/26
 [#29]: https://github.com/juherr/astro-gram/issues/29
 [#43]: https://github.com/juherr/astro-gram/issues/43
+[gram#399]: https://git.gram-lang.org/gram-lang/gram/issues/399
+[gram#400]: https://git.gram-lang.org/gram-lang/gram/issues/400
+[gram#401]: https://git.gram-lang.org/gram-lang/gram/issues/401
+[gram#402]: https://git.gram-lang.org/gram-lang/gram/issues/402
+[gram#403]: https://git.gram-lang.org/gram-lang/gram/issues/403
+[gram#404]: https://git.gram-lang.org/gram-lang/gram/issues/404
+[gram#405]: https://git.gram-lang.org/gram-lang/gram/issues/405
+[gram#406]: https://git.gram-lang.org/gram-lang/gram/issues/406
+[gram#407]: https://git.gram-lang.org/gram-lang/gram/issues/407
+[gram#408]: https://git.gram-lang.org/gram-lang/gram/issues/408
+[gram#409]: https://git.gram-lang.org/gram-lang/gram/issues/409
