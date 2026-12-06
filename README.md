@@ -692,6 +692,20 @@ Images: `crepes.jpg` is an original image generated for the example. `salade-min
 a remote photo, [Salad bowl, Kiedrich](https://commons.wikimedia.org/wiki/File:Salad_bowl,_Kiedrich.jpg)
 from Wikimedia Commons, released under CC0.
 
+The example can also be built as a static demo served from a sub-path, as a GitHub Pages
+project site is: `ASTRO_GRAM_SITE` sets Astro's `site` and `ASTRO_GRAM_BASE` its `base`
+(unset, the site builds at the root of `https://example.com`). The pages build their links with
+`import.meta.env.BASE_URL`, so they hold under any base.
+
+```bash
+ASTRO_GRAM_SITE=https://juherr.github.io ASTRO_GRAM_BASE=/astro-gram/ bun run example:build
+```
+
+The `Pages` workflow (`.github/workflows/pages.yml`) runs that build on every push to `main`
+and uploads it as a Pages artifact. It deploys only when started by hand (`workflow_dispatch`),
+and only once GitHub Pages is enabled in the repository settings with GitHub Actions as the
+source.
+
 ## Architecture
 
 ```text
