@@ -583,10 +583,11 @@ applies only to cross-origin resources: a built page links its own same-origin s
 
 #### Choices of the native components
 
-- What the renderer only shows in hover tooltips is visible text: an ingredient's preparation
-  and `(optional)`, the alternatives of an ingredient, a cookware count, a passive timer, a
-  timer's name and ratio, a temperature or checkpoint note, and what a composite ingredient is
-  taken from. Nothing depends on hover, colour or icons.
+- What the renderer shows only in hover tooltips, or not at all, is visible text: an
+  ingredient's preparation and `(optional)`, the alternatives of an ingredient, a cookware
+  count, a passive timer, a timer's name (absent from the renderer's HTML) and ratio, a
+  temperature or checkpoint note, and what a composite ingredient is taken from. Nothing depends
+  on hover, colour or icons.
 - Heading levels follow `headingLevel` without gaps, so the page sets where the recipe sits in
   its outline.
 - Blocks and titled sections are plain `<section>`s, deliberately not landmarks: they carry no
