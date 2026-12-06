@@ -1,0 +1,24 @@
+---
+title: Tarte aux pommes
+category: Dessert
+tags: [dessert, pommes, tarte]
+language: fr
+source: [https://blog.example.com/2026/12/tarte-aux-pommes/]
+slug: tarte-aux-pommes
+image: images/tarte.jpg
+image_alt: Une tarte aux pommes dorée
+published: 2026-12-06T08:30:00Z
+updated: 2026-12-07
+portions: 6
+permalink: /2026/12/tarte-aux-pommes/
+wp_id: 1234
+wp_categories: [Desserts, Fruits]
+wp_tags: [automne]
+draft: true
+redirect_from: [/?p=1234, /recettes/tarte-pommes/]
+---
+[Étaler] la @pâte brisée{1} dans un #moule{}.
+
+[Couper] les @pommes{4} en lamelles et les disposer sur la pâte.
+
+[Cuire] pendant ~{35 min}.

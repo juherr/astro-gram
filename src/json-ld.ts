@@ -18,10 +18,13 @@ export interface RecipeJsonLdOptions {
   /**
    * ISO 8601 date (`2026-12-06`) or date-time (`2026-12-06T08:30:00+01:00`),
    * or a `Date`, published as `toISOString()`. Any other value throws an
-   * `ASTRO_GRAM_INVALID_DATE` error; an empty string is left out.
+   * `ASTRO_GRAM_INVALID_DATE` error. Left undefined, the frontmatter
+   * `published` key is used when it is ISO 8601 (`recipeMetadata()` reports
+   * it otherwise); an empty string leaves the property out, frontmatter
+   * included.
    */
   datePublished?: string | Date;
-  /** Same format as `datePublished`. */
+  /** Same format as `datePublished`; defaults to the frontmatter `updated` key. */
   dateModified?: string | Date;
   /**
    * `authored` (default): only the durations the author wrote (`prep_time`,
@@ -38,7 +41,8 @@ export type RecipeJsonLd = Record<string, unknown>;
  * Maps a compiled Gram recipe to a Schema.org `Recipe` object.
  *
  * Only data written by the author is published: frontmatter keys, ingredients
- * and steps. Durations come from the author's `prep_time`, `cook_time` and
+ * and steps. Publication dates come from the options, else from the author's
+ * `published` and `updated` keys. Durations come from the author's `prep_time`, `cook_time` and
  * `total_time` keys; Gram's computed total, which includes estimates the
  * author never wrote, is published only with `durations: 'computed'`.
  */
@@ -57,8 +61,8 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
     'author',
     meta.author?.map((name) => ({ '@type': 'Person', name })),
   );
-  assign(jsonLd, 'datePublished', isoDate('datePublished', options.datePublished));
-  assign(jsonLd, 'dateModified', isoDate('dateModified', options.dateModified));
+  assign(jsonLd, 'datePublished', isoDate('datePublished', options.datePublished ?? meta.published));
+  assign(jsonLd, 'dateModified', isoDate('dateModified', options.dateModified ?? meta.updated));
   assign(jsonLd, 'keywords', meta.tags?.join(', '));
   assign(jsonLd, 'recipeCategory', meta.category);
   assign(jsonLd, 'recipeCuisine', meta.cuisine);

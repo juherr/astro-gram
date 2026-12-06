@@ -47,6 +47,21 @@ describe('GramJsonLd dates', () => {
     expect(jsonLd).toMatchObject({ datePublished: '2026-12-06T00:00:00.000Z', dateModified: '2026-12-07' });
   });
 
+  it('publishes the frontmatter dates by default, a prop overriding them', async () => {
+    const wordpress = join(fixturesDir, 'wordpress');
+    const { recipe } = await compileGramFile(join(wordpress, 'tarte-aux-pommes.gram'), { root: wordpress });
+    const jsonLdFor = async (props: Record<string, unknown>) => {
+      const html = await render(GramJsonLd, { recipe, ...props });
+      return JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<string, unknown>;
+    };
+
+    expect(await jsonLdFor({})).toMatchObject({ datePublished: '2026-12-06T08:30:00Z', dateModified: '2026-12-07' });
+    expect(await jsonLdFor({ dateModified: '2026-12-08' })).toMatchObject({
+      datePublished: '2026-12-06T08:30:00Z',
+      dateModified: '2026-12-08',
+    });
+  });
+
   it('fails the render on a date that is not ISO 8601', async () => {
     await expect(jsonLdOf({ datePublished: 'Dec 6 2026' })).rejects.toThrow(/ASTRO_GRAM_INVALID_DATE: datePublished "Dec 6 2026"/);
   });

@@ -228,6 +228,43 @@ describe('recipeToJsonLd dates', () => {
     expect(jsonLd).not.toHaveProperty('dateModified');
   });
 
+  const dated = async (meta: Record<string, string>) => {
+    const recipe = await salade();
+    return { ...recipe, meta: { ...recipe.meta, ...meta } };
+  };
+
+  it('publishes the frontmatter `published` and `updated` dates by default', async () => {
+    const jsonLd = recipeToJsonLd(await dated({ published: '2026-12-06T08:30:00Z', updated: '2026-12-07' }));
+
+    expect(jsonLd).toMatchObject({ datePublished: '2026-12-06T08:30:00Z', dateModified: '2026-12-07' });
+  });
+
+  it('prefers the options to the frontmatter dates', async () => {
+    const jsonLd = recipeToJsonLd(await dated({ published: '2026-12-06', updated: '2026-12-07' }), {
+      datePublished: '2026-01-01',
+      dateModified: new Date(Date.UTC(2026, 0, 2)),
+    });
+
+    expect(jsonLd).toMatchObject({ datePublished: '2026-01-01', dateModified: '2026-01-02T00:00:00.000Z' });
+  });
+
+  it('leaves the frontmatter dates out when an option is an empty string', async () => {
+    const jsonLd = recipeToJsonLd(await dated({ published: '2026-12-06', updated: '2026-12-07' }), {
+      datePublished: '',
+      dateModified: '',
+    });
+
+    expect(jsonLd).not.toHaveProperty('datePublished');
+    expect(jsonLd).not.toHaveProperty('dateModified');
+  });
+
+  it('leaves out, without throwing, frontmatter dates that are not ISO 8601', async () => {
+    const jsonLd = recipeToJsonLd(await dated({ published: '6 décembre 2026', updated: '2026-02-30' }));
+
+    expect(jsonLd).not.toHaveProperty('datePublished');
+    expect(jsonLd).not.toHaveProperty('dateModified');
+  });
+
   it.each([
     ['a written-out date', 'Dec 6 2026'],
     ['slashes', '2026/12/06'],
