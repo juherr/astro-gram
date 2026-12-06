@@ -205,7 +205,7 @@ path or another scheme.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string, or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
@@ -267,6 +267,19 @@ published: 2026-12-06T08:30:00Z
 updated: 2026-12-07
 ---
 ```
+
+The accepted strings are a subset of ISO 8601, the same for the frontmatter keys and the
+`datePublished` and `dateModified` props:
+
+- a calendar date, `YYYY-MM-DD`;
+- optionally followed by a time, `Thh:mm`, with optional seconds (`:ss`) and a fraction of a
+  second after them (`.250`);
+- after a time only, an optional `Z` or `±hh:mm` offset.
+
+The date must exist in the calendar (`2024-02-29` is accepted, `2025-02-29` and `2026-02-30` are
+not), hours go from `00` to `23`, minutes and seconds from `00` to `59`. Anything else is
+refused, including ISO 8601 forms outside this profile such as the basic format (`20261206`), an
+offset without a colon (`+0100`) and `24:00`, and a space instead of `T` (`2026-12-06 08:30:00`).
 
 Gram keeps both as strings, unquoted or not. `GramJsonLd` and `recipeToJsonLd()` publish them as
 `datePublished` and `dateModified` when the `datePublished` and `dateModified` props are not
