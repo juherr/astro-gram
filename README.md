@@ -793,9 +793,13 @@ folder per recipe (`<name>/recipe.gram`), such as the output of a migration. It 
 built with `generateId` naming each entry after its folder, and its findings are written as JSON
 and Markdown to `ASTRO_GRAM_CORPUS_REPORT` (default: `astro-gram-corpus-report.json` in the OS
 temporary directory). The test fails on astro-gram's defects (build or render errors, structured
-data failing Google's rules, duplicate ids, unresolved images) and only reports the source's
-(Gram diagnostics, missing or misnamed convention keys, non-ISO dates, recipes without
-ingredients or steps).
+data failing Google's rules, duplicate ids, a resolved image missing from the page or from its
+structured data) and only reports the source's (Gram diagnostics, missing or misnamed convention
+keys, non-ISO dates, recipes without ingredients or steps, no image, an image file that does not
+exist). Recipes with Gram errors or an image astro-gram refuses are left out of the build. The test
+also fails when `ASTRO_GRAM_CORPUS` names something other than a directory, or when no recipe is
+left to build. The check lives in `test/corpus-check.ts`; `test/integration/corpus-check.test.ts`
+runs it in CI on a small hand-written corpus, `test/fixtures/corpus/`.
 
 ```bash
 ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
