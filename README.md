@@ -205,7 +205,7 @@ path or another scheme.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?`, `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string, or `Date`), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |

@@ -33,3 +33,21 @@ describe('GramJsonLd', () => {
     await expect(jsonLdImage(image)).rejects.toThrow(/GramJsonLd: the image .* is not an absolute http\(s\) URL/);
   });
 });
+
+describe('GramJsonLd dates', () => {
+  const jsonLdOf = async (props: Record<string, unknown>) => {
+    const { recipe } = await compileGramFile(join(root, 'kitchen-sink.gram'), { root });
+    const html = await render(GramJsonLd, { recipe, ...props });
+    return JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<string, unknown>;
+  };
+
+  it('publishes a Date prop as an ISO 8601 date-time, and a date string as written', async () => {
+    const jsonLd = await jsonLdOf({ datePublished: new Date(Date.UTC(2026, 11, 6)), dateModified: '2026-12-07' });
+
+    expect(jsonLd).toMatchObject({ datePublished: '2026-12-06T00:00:00.000Z', dateModified: '2026-12-07' });
+  });
+
+  it('fails the render on a date that is not ISO 8601', async () => {
+    await expect(jsonLdOf({ datePublished: 'Dec 6 2026' })).rejects.toThrow(/ASTRO_GRAM_INVALID_DATE: datePublished "Dec 6 2026"/);
+  });
+});
