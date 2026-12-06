@@ -162,8 +162,8 @@ export function ingredientGroups(recipe: GramRecipeData, options: IngredientGrou
     return items.length > 0 ? [{ items }] : [];
   }
   return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
-    const usages = list(section.ingredients) as Usage[];
-    const items = safely(recipe, 'aggregateSectionIngredients', () => aggregateSectionIngredients(usages), [] as AggregatedIngredient[]).map((agg) => ({
+    const usages = list(section.ingredients);
+    const items = safely<AggregatedIngredient[]>(recipe, 'aggregateSectionIngredients', () => aggregateSectionIngredients(usages), []).map((agg) => ({
       ...ingredientView(recipe, sectionItem(agg), options.lang, strings.or, false),
       optional: isOptionalInSection(agg, usages),
     }));
@@ -185,7 +185,7 @@ function sectionItem(agg: AggregatedIngredient): Item {
 }
 
 function ingredientView(recipe: GramRecipeData, raw: unknown, lang: string, or: string, buying: boolean): IngredientView {
-  const item: Item = typeof raw === 'object' && raw !== null ? (raw as Item) : {};
+  const item = asItem(raw);
   if (item.type === 'alternative' && Array.isArray(item.options)) {
     const options = item.options.map((option) => ingredientView(recipe, option, lang, or, buying));
     return { kind: 'alternative', name: options.map((o) => o.name).join(` ${or} `), quantity: '', optional: false, options };
@@ -356,7 +356,7 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
   const view = sections.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
     let number = 0;
-    for (const raw of list(section.steps) as unknown[]) {
+    for (const raw of list(section.steps)) {
       const block = asItem(raw);
       if (block.type === 'comment') {
         blocks.push({ kind: 'comment', text: text(block.value).trim() });
@@ -504,6 +504,7 @@ function declarationName(recipe: GramRecipeData, item: Item): string {
 function hasSpaceAfter(recipe: GramRecipeData, token: unknown, next: unknown): boolean {
   if (next === undefined) return false;
   const spaceable = (t: unknown) => t === token && typeof t !== 'string' && asItem(t).type !== 'comment';
+  // The view reads tokens as untyped JSON (unknown kinds fall back to text); `joinStepTokens` takes Gram's `StepToken`.
   return safely(recipe, 'joinStepTokens', () => joinStepTokens([token, next] as StepToken[], () => '', spaceable) !== '', false);
 }
 
@@ -539,6 +540,7 @@ function withNote<T extends { kind: 'temperature' | 'checkpoint' }>(view: T, not
 }
 
 function asItem(value: unknown): Item {
+  // Gram's item and token interfaces have no index signature, and `formatUsageQuantity` takes `Record<string, unknown>`.
   return typeof value === 'object' && value !== null ? (value as Item) : {};
 }
 

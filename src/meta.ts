@@ -87,7 +87,7 @@ type Meta = Record<string, string | string[] | undefined>;
 
 /** Reads the frontmatter of a compiled recipe with the types Gram gives its keys. */
 export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
-  const meta = (recipe.meta ?? {}) as Meta;
+  const meta: Meta = recipe.meta ?? {};
   const issues: MetadataIssue[] = [];
   const metadata: RecipeMetadata = { durations: {}, issues };
 

@@ -40,6 +40,7 @@ export type GramEntryData<TImage = string> = GramRecipeData & { image?: TImage }
 export function gramSchema({ image }: { image: () => z.ZodType }) {
   return z
     .looseObject({ image: image().optional() })
+    // The schema checks `image` only; every other field is the compiled model the loader stored.
     .transform((data) => data as unknown as GramEntryData<ImageMetadata | string>);
 }
 
@@ -339,6 +340,7 @@ async function syncFile(
   // outside the text of the content config (an imported schema, an astro-gram upgrade).
   // `filePath` lets Astro's `image()` helper resolve `data.image` relative to the recipe.
   const entryData: GramEntryData = image.src === undefined ? stored : { ...stored, image: image.src };
+  // `parseData` takes `Record<string, unknown>`, which Gram's interfaces (no index signature) do not match.
   const data = await context.parseData({ id, data: entryData as unknown as Record<string, unknown>, filePath });
   // Rendering is the expensive step: an entry rendered from the same inputs keeps its HTML.
   const existing = context.store.get(id)?.rendered;

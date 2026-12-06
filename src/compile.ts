@@ -220,6 +220,7 @@ function relativizeUris(value: unknown, toRelative: (uri: string) => string): vo
     return;
   }
   if (value === null || typeof value !== 'object') return;
+  // A generic walk over the model's JSON: an `object` cannot be indexed or written by key.
   const record = value as Record<string, unknown>;
   for (const [key, child] of Object.entries(record)) {
     if (key === 'uri' && typeof child === 'string') record[key] = toRelative(child);

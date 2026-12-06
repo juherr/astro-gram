@@ -1,4 +1,4 @@
-import type { StepToken } from '@gram-lang/kitchen';
+import type { ProcessedStep, StepToken } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
@@ -28,12 +28,6 @@ export interface RecipeJsonLdOptions {
 }
 
 export type RecipeJsonLd = Record<string, unknown>;
-
-interface StepLike {
-  type?: string;
-  action?: string;
-  content?: StepToken[];
-}
 
 /**
  * Maps a compiled Gram recipe to a Schema.org `Recipe` object.
@@ -117,11 +111,12 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
 }
 
 function ingredients(recipe: GramRecipeData, lang: string | undefined): string[] | undefined {
-  const items = recipe.shopping_list as unknown as Record<string, unknown>[];
   return list(
-    items.map((item) => {
+    recipe.shopping_list.map((item) => {
       const name = typeof item.name === 'string' ? item.name : String(item.id ?? '');
-      return `${formatUsageQuantity(item, lang ? { lang } : undefined)} ${name}`.trim();
+      // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
+      const quantity = formatUsageQuantity(item as unknown as Record<string, unknown>, lang ? { lang } : undefined);
+      return `${quantity} ${name}`.trim();
     }),
   );
 }
@@ -129,8 +124,8 @@ function ingredients(recipe: GramRecipeData, lang: string | undefined): string[]
 function instructions(recipe: GramRecipeData): unknown[] | undefined {
   const sections = recipe.sections.map((section) => ({
     name: section.title ?? undefined,
-    steps: (section.steps as StepLike[])
-      .filter((step) => step.type === 'step')
+    steps: section.steps
+      .filter((step): step is ProcessedStep => step.type === 'step')
       .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step) }))
       .filter((step) => step.text !== ''),
   }));
@@ -141,17 +136,18 @@ function instructions(recipe: GramRecipeData): unknown[] | undefined {
   return list(named.flatMap((section) => section.steps));
 }
 
-function stepText(recipe: GramRecipeData, step: StepLike): string {
+function stepText(recipe: GramRecipeData, step: ProcessedStep): string {
   const body = joinStepTokens(
     step.content ?? [],
     (token) => tokenText(recipe, token),
-    (token) => typeof token !== 'string' && (token as { type?: string }).type !== 'comment',
+    (token) => typeof token !== 'string' && token.type !== 'comment',
   );
   return [step.action, body].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function tokenText(recipe: GramRecipeData, token: StepToken): string {
   if (typeof token === 'string') return token;
+  // Kitchen's `Usage` has `type?: string`, so `StepToken` does not narrow on `type`: its fields are read as untyped JSON.
   const item = token as unknown as Record<string, unknown> & { quantity?: { text?: string } };
   switch (item.type) {
     case 'comment':

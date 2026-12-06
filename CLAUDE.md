@@ -19,6 +19,8 @@ npm run typecheck           # tsc --noEmit, astro check (src/ components), then 
 npm run test:unit           # vitest project "unit" (test/unit)
 npm run test:components     # vitest project "components": .astro components via the container API
 npm run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
+ASTRO_GRAM_FLOOR=1 npx vitest run test/integration/packaged-build.test.ts
+                            # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
 npx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
 npx playwright install chromium   # once, for the browser tests
 npm run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
