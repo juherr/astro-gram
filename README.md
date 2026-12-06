@@ -147,6 +147,12 @@ gramLoader({
 An id returned by `generateId` follows the slug rules above (an `ASTRO_GRAM_INVALID_SLUG` error
 naming `generateId`) and the same duplicate check.
 
+Gram reads a frontmatter block only at the very start of the file, as flat `key: value` lines,
+and silently drops one with comments or indentation inside it, or after blank lines or `//` and
+`/* */` comments. astro-gram reports such a block with an `ASTRO_GRAM_FRONTMATTER_IGNORED`
+warning at the line of its opening `---` (an error with `failOnWarning`), until Gram reports it
+itself ([gram#400](https://git.gram-lang.org/gram-lang/gram/issues/400)).
+
 ### Images
 
 A recipe names its photo with an `image` frontmatter key (an astro-gram convention; Gram keeps it
