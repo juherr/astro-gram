@@ -809,10 +809,15 @@ temporary directory). The test fails on astro-gram's defects (build or render er
 data failing Google's rules, duplicate ids, a resolved image missing from the page or from its
 structured data) and only reports the source's (Gram diagnostics, missing or misnamed convention
 keys, non-ISO dates, recipes without ingredients or steps, no image, an image file that does not
-exist). Recipes with Gram errors or an image astro-gram refuses are left out of the build. The test
-also fails when `ASTRO_GRAM_CORPUS` names something other than a directory, or when no recipe is
-left to build. The check lives in `test/corpus-check.ts`; `test/integration/corpus-check.test.ts`
-runs it in CI on a small hand-written corpus, `test/fixtures/corpus/`.
+exist). A misnamed key is reported when a convention key is absent and another key looks like it:
+`image-key-misnamed` for `image` (e.g. `featured_image`), `date-key-misnamed` for `published`
+(e.g. `date`, `created`) or `updated` (e.g. `lastUpdated`, `dateModified`), once for each, with
+the keys found. A key naming an update or a modification only stands for `updated`, so a recipe
+with `published` and `date` but never modified is not reported. Recipes with Gram errors or an
+image astro-gram refuses are left out of the build. The test also fails when `ASTRO_GRAM_CORPUS`
+names something other than a directory, or when no recipe is left to build. The check lives in
+`test/corpus-check.ts`; `test/integration/corpus-check.test.ts` runs it in CI on a small
+hand-written corpus, `test/fixtures/corpus/`.
 
 ```bash
 ASTRO_GRAM_CORPUS=/path/to/recipes npx vitest run test/integration/corpus.test.ts
