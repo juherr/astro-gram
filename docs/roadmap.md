@@ -90,6 +90,7 @@ Tracked in [#8].
 | Add `cookTime` and `makes` strings to `@gram-lang/i18n` | Its `renderer` dictionary labels the prep, total, active and idle times and the portions, but not a cook time nor a yield, so `GramMetrics` ships its own English and French labels for them and other languages fall back to English. |
 | Darken the muted and three step colours of `gram.css` to reach WCAG AA | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
 | Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag | `toHTML()` (and the Markdown output) lowercases "optional" with the recipe language, unvalidated: a `language: fr_FR` frontmatter throws `RangeError` on any recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. |
+| Index signatures (or `object` parameters) in the `@gram-lang/*` types | Kitchen's interfaces have no index signature, while `formatUsageQuantity()` (renderer) and Astro's `parseData` take `Record<string, unknown>`, so astro-gram keeps one cast for each call (`src/json-ld.ts`, `src/loader.ts`, `src/view.ts`). |
 
 ## Not planned here
 
