@@ -25,7 +25,7 @@ describe('corpus check on the fixture corpus', () => {
 
   it('reports a recipe without image and one whose image file is missing as conversion defects', () => {
     expect(idsByKind(report.conversion)).toMatchObject({
-      'image-missing': ['dates-misnamed', 'dates-mixed', 'dates-named', 'dates-variants', 'dates-wordpress', 'without-image'],
+      'image-missing': ['dates-lookalike', 'dates-misnamed', 'dates-mixed', 'dates-named', 'dates-variants', 'dates-wordpress', 'without-image'],
       'image-file-missing': ['missing-image'],
     });
   });
@@ -58,6 +58,12 @@ describe('corpus check on the fixture corpus', () => {
     expect(ids).not.toContain('with-image');
   });
 
+  it('does not report keys that only contain the letters of `date`, like `candidate` or `validate`', () => {
+    const ids = report.conversion['date-key-misnamed']?.map((finding) => finding.id) ?? [];
+
+    expect(ids).not.toContain('dates-lookalike');
+  });
+
   it('reports no other conversion defect', () => {
     expect(Object.keys(report.conversion).sort()).toEqual([
       'date-key-misnamed',
@@ -68,9 +74,9 @@ describe('corpus check on the fixture corpus', () => {
   });
 
   it('leaves the recipe whose image file is missing out of the build, and builds the others', () => {
-    expect(report.recipes).toBe(8);
+    expect(report.recipes).toBe(9);
     expect(report.excluded).toEqual(['missing-image']);
-    expect(report.built).toBe(7);
+    expect(report.built).toBe(8);
   });
 });
 

@@ -1,0 +1,7 @@
+---
+title: 'Lemon curd'
+description: 'Lemons, eggs and butter'
+candidate: true
+validate: false
+---
+[Whisk] @lemon juice{100 ml} with @eggs{2} and @butter{50 g} over low heat.
