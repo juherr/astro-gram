@@ -892,3 +892,64 @@ describe('gramLoader slug validation', () => {
     });
   });
 });
+
+describe('gramLoader generateId', () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-generate-id-'));
+    await mkdir(join(root, 'recipes/crepes'), { recursive: true });
+    await mkdir(join(root, 'recipes/galettes'), { recursive: true });
+    await writeFile(join(root, 'recipes/crepes/recipe.gram'), `---\ntitle: Crêpes\n---\nMix @flour{250 g}.\n`);
+    await writeFile(
+      join(root, 'recipes/galettes/recipe.gram'),
+      `---\ntitle: Galettes\nslug: from-slug\n---\nMix @buckwheat{250 g}.\n`,
+    );
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const folderName: GramLoaderOptions['generateId'] = ({ entry }) => entry.replace(/\/recipe\.gram$/, '');
+
+  it('takes the entry id from generateId, ignoring `slug` like Astro’s glob loader', async () => {
+    const { context, entries } = createContext(root);
+
+    await gramLoader({ base: './recipes', generateId: folderName }).load(context);
+
+    expect([...entries.keys()].sort()).toEqual(['crepes', 'galettes']);
+    expect(entries.get('galettes')?.data.astroGram).toEqual({ lang: 'en', id: 'galettes' });
+    expect(entries.get('galettes')?.filePath).toBe('recipes/galettes/recipe.gram');
+  });
+
+  it('passes generateId the POSIX entry path, the base directory URL and the frontmatter', async () => {
+    const { context } = createContext(root);
+    const generateId = vi.fn(folderName);
+
+    await gramLoader({ base: './recipes', generateId }).load(context);
+
+    expect(generateId).toHaveBeenCalledWith({
+      entry: 'galettes/recipe.gram',
+      base: pathToFileURL(join(root, 'recipes/')),
+      data: { title: 'Galettes', slug: 'from-slug' },
+    });
+  });
+
+  it('fails the build on an id from generateId that the slug rules refuse', async () => {
+    const { context, entries } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes', generateId: ({ entry }) => `../${entry}` }).load(context);
+
+    await expect(loading).rejects.toThrow(/recipes\/crepes\/recipe\.gram error ASTRO_GRAM_INVALID_SLUG: .*`generateId`/);
+    expect(entries.size).toBe(0);
+  });
+
+  it('fails when generateId gives two recipes the same id', async () => {
+    const { context } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes', generateId: () => 'same' }).load(context);
+
+    await expect(loading).rejects.toThrow(/error ASTRO_GRAM_DUPLICATE_ID: .*"same".*`generateId`/);
+  });
+});

@@ -1,5 +1,5 @@
-import { isAbsolute, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
 import type { ImageMetadata } from 'astro';
@@ -65,6 +65,23 @@ export interface GramLoaderOptions {
    * `astro build` fails, `astro dev` logs it and skips the recipe. Defaults to `false`.
    */
   failOnWarning?: boolean;
+  /**
+   * Decides the entry id of each recipe, like the `generateId` option of Astro's
+   * `glob()` loader: when set, it replaces the default (the `slug` frontmatter key,
+   * else the path without extension), so `slug` is only read if it reads `data.slug`.
+   * The id must follow the same rules as a `slug`.
+   */
+  generateId?: (options: GenerateIdOptions) => string;
+}
+
+/** What `generateId` receives, as in Astro's `glob()` loader. */
+export interface GenerateIdOptions {
+  /** The path to the recipe file, relative to `base`, in POSIX form and with its extension. */
+  entry: string;
+  /** The URL of the base directory, with a trailing slash. */
+  base: URL;
+  /** The recipe frontmatter, unvalidated. */
+  data: Record<string, unknown>;
 }
 
 // '2': entries gained `data.image`. '3': entries gained `data.astroGram`.
@@ -282,27 +299,43 @@ async function syncFile(
     GRAM_CONFIG_FILE,
   ]);
 
-  const slugIssue = invalidSlug(recipe.meta?.[SLUG_KEY]);
-  if (slugIssue) {
-    const line = frontmatterLine(source, SLUG_KEY);
-    diagnostics.push(
-      errorDiagnostic(
-        'ASTRO_GRAM_INVALID_SLUG',
-        `The \`slug\` frontmatter key ${slugIssue}; it takes one entry id, with \`/\` between non-empty segments.`,
-        line === undefined ? { file } : { file, line, column: 1 },
-      ),
-    );
+  const { generateId } = options;
+  let id: string;
+  if (generateId) {
+    // Astro's glob loader coerces the returned id to a string (glob.js, `generateId`).
+    id = String(generateId({ entry: file, base: pathToFileURL(`${baseDir}${sep}`), data: { ...recipe.meta } }));
+    const idIssue = invalidSlug(id);
+    if (idIssue) {
+      diagnostics.push(
+        errorDiagnostic(
+          'ASTRO_GRAM_INVALID_SLUG',
+          `The id "${id}" returned by \`generateId\` ${idIssue}; it must be one entry id, with \`/\` between non-empty segments.`,
+          { file },
+        ),
+      );
+    }
+  } else {
+    const slugIssue = invalidSlug(recipe.meta?.[SLUG_KEY]);
+    if (slugIssue) {
+      const line = frontmatterLine(source, SLUG_KEY);
+      diagnostics.push(
+        errorDiagnostic(
+          'ASTRO_GRAM_INVALID_SLUG',
+          `The \`slug\` frontmatter key ${slugIssue}; it takes one entry id, with \`/\` between non-empty segments.`,
+          line === undefined ? { file } : { file, line, column: 1 },
+        ),
+      );
+    }
+    id = recipeId(recipe, file);
   }
-  const id = recipeId(recipe, file);
   const owner = hasError(diagnostics) ? undefined : owners.get(id);
   const duplicate = owner !== undefined && owner !== file;
   if (duplicate) {
+    const remedy = generateId ? 'make `generateId` return another id for one of them' : 'give one of them another `slug`';
     diagnostics.push(
-      errorDiagnostic(
-        'ASTRO_GRAM_DUPLICATE_ID',
-        `The entry id "${id}" is already used by ${prefix}${owner}; give one of them another \`slug\`.`,
-        { file },
-      ),
+      errorDiagnostic('ASTRO_GRAM_DUPLICATE_ID', `The entry id "${id}" is already used by ${prefix}${owner}; ${remedy}.`, {
+        file,
+      }),
     );
   }
 

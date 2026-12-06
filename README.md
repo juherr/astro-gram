@@ -120,6 +120,7 @@ const { Content } = await render(recipe);
 | `locale` | `en` | UI language of the rendered HTML and of the components when a recipe has no `language` frontmatter key. Stored as `data.astroGram.lang`, which the structured data never publishes as the recipe's language. |
 | `renderer` | `{}` | Options passed to `toHTML()` of `@gram-lang/renderer` (classes, icons, comments…). |
 | `failOnWarning` | `false` | Treat warnings and infos as errors, like `gram check --strict`: `astro build` fails, `astro dev` logs them and skips the recipe. |
+| `generateId` | — | `({ entry, base, data }) => string`, as in Astro's `glob()` loader: `entry` is the recipe path relative to `base` (POSIX, with its extension), `base` the URL of the base directory, `data` the frontmatter. When set, it alone decides the id: `slug` is ignored unless it reads `data.slug`. |
 
 Entry ids are the file paths relative to `base`, without the extension (`desserts/brookie`).
 They do not change when a recipe's title changes. As with Astro's glob loader, a `slug`
@@ -132,6 +133,19 @@ logs it and skips the recipe. Two recipes resolving to
 the same id fail `astro build` with an
 `ASTRO_GRAM_DUPLICATE_ID` error naming both files; `astro dev` logs it, keeps the first file in
 path order, and loads the other one once the conflict is gone.
+
+For a folder per recipe (`recipes/brookie/recipe.gram`, next to its pictures), `generateId`
+names each entry after its folder:
+
+```js
+gramLoader({
+  base: './src/content/recipes',
+  generateId: ({ entry }) => entry.replace(/\/recipe\.gram$/, ''),
+});
+```
+
+An id returned by `generateId` follows the slug rules above (an `ASTRO_GRAM_INVALID_SLUG` error
+naming `generateId`) and the same duplicate check.
 
 ### Images
 
