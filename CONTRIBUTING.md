@@ -78,3 +78,17 @@ file states its copyright and license.
   `test/fixtures/`) are CC0-1.0. Only contribute recipes and photos you may release under CC0.
 
 Run `uvx reuse lint` before opening a pull request; the CI `reuse` job runs the same check.
+
+## Architectural decisions
+
+Architectural decisions live in [`docs/adr/`](docs/adr/README.md) as
+[Structured MADR](https://smadr.dev/) records. A change that goes against an `accepted` ADR needs
+a new ADR that supersedes it. To add one, copy `docs/adr/template.md` to the next
+`NNNN-kebab-title.md`, record only what the repository shows (cite commits, issues and files),
+leave it `proposed` until the maintainer approves it, and validate it as the CI `adr` job does:
+
+```bash
+mise exec -- scripts/validate-adrs.sh
+```
+
+`docs/adr/README.md` covers the statuses, superseding a decision and what the validator checks.

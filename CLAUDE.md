@@ -7,6 +7,11 @@ astro-gram is an Astro content loader and component set for [Gram](https://gram-
 `docs/roadmap.md` tracks milestones and upstream proposals; `docs/research.md` holds the research
 behind decisions (Gram packages, structured data, licensing).
 
+Architectural decisions are recorded in `docs/adr/` (Structured MADR). Follow the `accepted`
+ones; to change one, add a new ADR that supersedes it rather than editing the code against it.
+`proposed` ADRs need the maintainer's approval. `scripts/validate-adrs.sh` validates them as the
+CI `adr` job does (`docs/adr/README.md`).
+
 ## Commands
 
 Tooling comes from `mise.toml` (Node 26, and Bun as the package manager); `package.json`
