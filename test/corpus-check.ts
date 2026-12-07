@@ -35,7 +35,7 @@ import { readGramConfig } from '../src/config.ts';
 import { recipeImage } from '../src/image.ts';
 import { DEFAULT_PATTERN } from '../src/loader.ts';
 import { IMAGE_ALT_KEY, IMAGE_KEY, PUBLISHED_KEY, recipeMetadata, SLUG_KEY, UPDATED_KEY } from '../src/meta.ts';
-import { repoRoot } from './helpers.ts';
+import { makeBuildOutDir, repoRoot } from './helpers.ts';
 
 const RECIPE_FILE = 'recipe.gram';
 /** The id of a folder-per-recipe layout: the folder, as the site's `generateId` gives it. */
@@ -211,6 +211,7 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
   const integration: Findings = {};
   const conversion: Findings = {};
   const workDir = await mkdtemp(join(tmpdir(), 'astro-gram-corpus-'));
+  let outDir: string | undefined;
   try {
     const siteDir = join(workDir, 'site');
     const recipesDir = join(siteDir, 'src/content/recipes');
@@ -251,9 +252,13 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
     }
 
     await createSite(siteDir, excluded);
+    // The site stays outside the repository, but its outDir goes inside the
+    // cwd: otherwise Astro falls back to the shared `<cwd>/.astro/` for its
+    // prerender bundle (see makeBuildOutDir).
+    outDir = await makeBuildOutDir('corpus-');
     let built = 0;
     try {
-      await build({ root: siteDir, logLevel: 'error' });
+      await build({ root: siteDir, outDir, logLevel: 'error' });
     } catch (error) {
       add(integration, 'build-error', { id: '(site)', detail: error instanceof Error ? error.message : String(error) });
     }
@@ -261,7 +266,7 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
     // Offline: without a Schema.org vocabulary, the validator applies only its Google rich result rules.
     const validator = new Validator();
     for (const { id, hasImage } of expected) {
-      const html = await readFile(join(siteDir, 'dist', id, 'index.html'), 'utf-8').catch(() => undefined);
+      const html = await readFile(join(outDir, id, 'index.html'), 'utf-8').catch(() => undefined);
       if (html === undefined) {
         add(integration, 'page-missing', { id });
         continue;
@@ -296,5 +301,6 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
     return report;
   } finally {
     await rm(workDir, { recursive: true, force: true });
+    if (outDir !== undefined) await rm(outDir, { recursive: true, force: true });
   }
 }
