@@ -87,6 +87,44 @@ describe.each(gates)('the %s gate job (%s)', (gateName, file) => {
   });
 });
 
+/**
+ * Jobs and steps carrying `continue-on-error`, whatever its value: `true`, an
+ * expression, even `false`. Such a step lets a failed control end in a
+ * `success` job, which the gates then trust.
+ */
+function continueOnErrorSites(workflow: Workflow): string[] {
+  return Object.entries(workflow.jobs).flatMap(([id, job]) => [
+    ...('continue-on-error' in job ? [id] : []),
+    ...(job.steps ?? []).flatMap((step, index) => ('continue-on-error' in step ? [`${id} step ${index + 1}`] : [])),
+  ]);
+}
+
+describe('continue-on-error', () => {
+  it('is found at job and step level, with any value', () => {
+    const workflow = parse(
+      [
+        'on: push',
+        'jobs:',
+        '  a:',
+        '    continue-on-error: ${{ matrix.experimental }}',
+        '    steps: [{ run: "true" }, { run: "false", continue-on-error: true }]',
+        '  b:',
+        '    steps: [{ run: "true", continue-on-error: false }]',
+        '  c:',
+        '    steps: [{ run: "true" }]',
+      ].join('\n'),
+    ) as Workflow;
+    expect(continueOnErrorSites(workflow)).toEqual(['a', 'a step 2', 'b step 1']);
+  });
+
+  it.each(readdirSync(workflowsDir).filter((name) => /\.ya?ml$/.test(name)))(
+    'appears nowhere in %s, so no failed control can pass as a success',
+    (file) => {
+      expect(continueOnErrorSites(readWorkflow(file))).toEqual([]);
+    },
+  );
+});
+
 describe('the gate check names', () => {
   it('belong to no job of another workflow', () => {
     const own = new Set(gates.map(([, file]) => file));

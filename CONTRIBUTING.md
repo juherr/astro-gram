@@ -137,6 +137,9 @@ the two checks required are in [`docs/branch-protection.md`](docs/branch-protect
   that was skipped would report a pass, and one that runs after a cancellation reports a
   failure. No job is declared conditional today; a future one would come with a rule tied to an
   explicit input (the event name), and an input missing at runtime fails the gate.
+- **No `continue-on-error`.** The gates trust each job's conclusion, and a job or step allowed
+  to fail turns a failed control into a `success` job. No job or step of any workflow carries
+  `continue-on-error`, whatever its value; `test/unit/quality-gate-workflows.test.ts` rejects it.
 - **External checks are not aggregated.** Codecov, GitGuardian and CodeRabbit report through
   their own apps; a job could only read them through the API, with more permissions. Codecov's
   statuses are required on their own instead; the other two stay advisory.

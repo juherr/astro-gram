@@ -86,7 +86,7 @@ concluded `success`.
   cancelled, unexpected skip, missing job, undeclared job, conditional rules, malformed input).
 - `test/unit/quality-gate-workflows.test.ts` pins the YAML: `if: always()`, `needs:` equal to
   every other job and to the rules, `contents: read`, no `${{ }}` in `run:`, no `name:`, no
-  `paths:` filter.
+  `paths:` filter, and no `continue-on-error` on any job or step of any workflow.
 - `contents: read`, checkout without persisted credentials; Node from mise.
 
 **Advantages**:
@@ -152,6 +152,9 @@ the Pages `build` stay advisory. Alongside:
 
 - **Local tiers**: `bun run check` (fast loop), `bun run verify` (CI's `verify` job), and
   `bun run verify:full` (verify, REUSE, ADR validation, security self-test, browser tests).
+- **No `continue-on-error`**: the gates trust each job's conclusion, and a job or step allowed to
+  fail would turn a failed control into a `success` job; no workflow carries it, whatever its
+  value, which `test/unit/quality-gate-workflows.test.ts` checks.
 - **zizmor exceptions banned**: `security:workflows` runs with `--no-ignores --no-config`, and
   the security self-test proves inline ignores and a configuration file have no effect.
 - **Release build**: the release `build` job also checks REUSE and the ADRs, as CI does.
