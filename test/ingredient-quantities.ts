@@ -89,60 +89,90 @@ export function readAmounts(quantities: Record<string, string[]>): Amounts {
 }
 
 /**
+ * One shopping entry marked optional: its ingredient and its amounts, so that
+ * the two entries of an ingredient bought in incompatible units (`60 g flour`,
+ * `1 cup flour`) are told apart.
+ */
+export type OptionalEntry = { name: string; amounts: Amount[] };
+
+const byEntry = (a: OptionalEntry, b: OptionalEntry) => JSON.stringify(a).localeCompare(JSON.stringify(b));
+const optionalEntry = (name: string, quantity: string | null | undefined): OptionalEntry => ({
+  name,
+  amounts: gramAmounts(quantity ? [quantity] : []),
+});
+const isOptional = (usage: { modifiers?: string[] | undefined } | undefined) => usage?.modifiers?.includes('optional') === true;
+
+/**
  * The quantity written before each `recipeIngredient` entry, by ingredient,
- * and the ingredient of each entry marked optional, once per entry: an
- * ingredient bought in two units is listed twice when both entries carry the
- * marker, once when only one does (compare with `sourceOptionalEntries`). An entry is
- * `<quantity> <name>`, then ` <marker>` when it is optional: only that exact
- * suffix is taken off, so a parenthesis of the name itself stays, and a
- * marker in another language or case leaves the entry unmatched. The name is
- * the longest model name the entry ends with; an entry naming no ingredient
- * of the model is kept under its own text.
+ * and each entry marked optional with the amounts Gram reads in its quantity
+ * (none without one). An entry is `<quantity> <name>`, then ` <marker>` when
+ * it is optional: only that exact suffix is taken off, so a parenthesis of
+ * the name itself stays, and a marker in another language or case leaves the
+ * entry unmatched. The name is the longest model name the entry ends with; an
+ * entry naming no ingredient of the model is kept under its own text.
  */
 export function jsonLdIngredients(
   recipeIngredient: readonly string[],
   names: readonly string[],
   optionalMarker: string,
-): { quantities: Record<string, string[]>; optional: string[] } {
+): { quantities: Record<string, string[]>; optional: OptionalEntry[] } {
   const quantities: Record<string, string[]> = {};
-  const optional: string[] = [];
+  const optional: OptionalEntry[] = [];
   for (const published of recipeIngredient) {
     const marked = published.endsWith(` ${optionalMarker}`);
     const entry = marked ? published.slice(0, -optionalMarker.length - 1) : published;
     const name = names.filter((n) => entry === n || entry.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
+    const quantity = name !== undefined && entry !== name ? entry.slice(0, -name.length) : undefined;
     const list = (quantities[name ?? published] ??= []);
-    if (name !== undefined && entry !== name) list.push(entry.slice(0, -name.length));
-    if (marked) optional.push(name ?? published);
+    if (quantity !== undefined) list.push(quantity);
+    if (marked) optional.push(optionalEntry(name ?? published, quantity));
   }
-  return { quantities, optional: optional.sort() };
+  return { quantities, optional: optional.sort(byEntry) };
 }
 
 /**
- * The ingredients the compiled model makes optional: every mention of the
- * ingredient, in every section and module, is marked `@?`. Read from the
- * sections' usages by id, not from the shopping list, whose `modifiers` is
- * the union of the mentions.
+ * The shopping entries the compiled model makes optional, with their
+ * amounts: every mention an entry adds up (its `_usageIds`, resolved against
+ * the usages of every section and module) is marked `@?`. Not the entry's own
+ * `modifiers`, the union of its mentions; not every mention of the
+ * ingredient either, since an ingredient bought in incompatible units has one
+ * entry per unit, each adding up its own mentions. An entry without
+ * `_usageIds` (a composite) or with an unknown one is required.
+ */
+export function sourceOptionalEntries(recipe: GramRecipeData): OptionalEntry[] {
+  const usages = new Map(recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]));
+  return (recipe.shopping_list as (ShoppingItem & { _usageIds?: string[] })[])
+    .filter((item) => {
+      const mentions = (item._usageIds ?? []).map((id) => usages.get(id));
+      return mentions.length > 0 && mentions.every(isOptional);
+    })
+    .map((item) => ({ name: nameOf(item), amounts: amountsOfItem(item).sort(byKey) }))
+    .sort(byEntry);
+}
+
+/**
+ * The ingredients the per-section native lists make optional, at their own
+ * granularity: a section's row groups the section's mentions of one
+ * ingredient with one preparation (whatever their units), and is optional
+ * when each of them is marked `@?`; an ingredient is listed when each of its
+ * rows, in every section and module, is optional. Compare with
+ * `visibleOptional`.
  */
 export function sourceOptional(recipe: GramRecipeData): string[] {
-  return sourceOptionalEntries(recipe)
-    .filter((name, index, all) => all.indexOf(name) === index)
-    .sort();
-}
-
-/**
- * `sourceOptional`, once per shopping list entry: an optional ingredient
- * bought in incompatible units (Gram's `multiUnit` entries) is listed once
- * per unit, as the structured data publishes it.
- */
-export function sourceOptionalEntries(recipe: GramRecipeData): string[] {
-  const usages = recipe.sections.flatMap((section) => section.ingredients ?? []);
-  return (recipe.shopping_list as ShoppingItem[])
-    .filter((item) => {
-      const mentions = usages.filter((usage) => usage.id === item.id);
-      return mentions.length > 0 && mentions.every((usage) => usage.modifiers?.includes('optional'));
-    })
-    .map(nameOf)
-    .sort();
+  const rows = new Map<string, boolean>();
+  for (const section of recipe.sections) {
+    const mentions = new Map<string, NonNullable<typeof section.ingredients>>();
+    for (const usage of section.ingredients ?? []) {
+      const key = JSON.stringify([usage.id, usage.preparation ?? null]);
+      mentions.set(key, [...(mentions.get(key) ?? []), usage]);
+    }
+    for (const group of mentions.values()) {
+      const id = String(group[0]!.id ?? '');
+      const name = String(recipe.registry?.ingredients?.[id]?.name ?? group[0]!.name ?? id);
+      rows.set(name, (rows.get(name) ?? true) && group.every(isOptional));
+    }
+  }
+  return [...rows].filter(([, optional]) => optional).map(([name]) => name).sort();
 }
 
 /**
@@ -181,9 +211,27 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
 }
 
 /**
- * The ingredients a native list marks optional (`GramIngredients`): those
- * whose every row carries the optional marker. The renderer's shopping list
- * shows no marker.
+ * The rows of the recipe-wide native list (`GramIngredients group="recipe"`,
+ * one row per shopping entry) that carry the optional marker, with the
+ * amounts Gram reads in their quantity. Compare with `sourceOptionalEntries`.
+ */
+export function visibleOptionalEntries(html: string, scope: string): OptionalEntry[] {
+  const document = new JSDOM(html).window.document;
+  return [...document.querySelectorAll(`${scope} .astro-gram-ingredient:not(.astro-gram-ingredient-reference)`)]
+    .filter((row) => row.querySelector('.astro-gram-ingredient-optional') !== null)
+    .map((row) => {
+      const name = row.querySelector('.astro-gram-ingredient-name');
+      const before = name?.previousElementSibling;
+      const quantity = before?.matches('.astro-gram-ingredient-quantity') ? before.textContent : undefined;
+      return optionalEntry(normalizeQuantity(name?.textContent ?? ''), quantity);
+    })
+    .sort(byEntry);
+}
+
+/**
+ * The ingredients the per-section native lists mark optional
+ * (`GramIngredients`): those whose every row carries the optional marker.
+ * The renderer's shopping list shows no marker. Compare with `sourceOptional`.
  */
 export function visibleOptional(html: string, scope = ''): string[] {
   const document = new JSDOM(html).window.document;

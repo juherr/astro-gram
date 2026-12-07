@@ -17,6 +17,7 @@ import {
   sourceOptional,
   sourceOptionalEntries,
   visibleOptional,
+  visibleOptionalEntries,
   visibleQuantities,
   withoutCounts,
   type Amounts,
@@ -39,11 +40,15 @@ import {
  *   and `1 c. à s.`, Gram's `multiUnit` shopping entries), an optional one
  *   in two units too (`cacao`), and one mentioned with and without a
  *   preparation.
+ * - `optional` (en): ingredients both optional and required (#75): `sugar` in
+ *   one unit (one required entry), `flour` optional in `g` and required in
+ *   `cup`, and `oats` with three mentions (`60 g` optional and `40 g`
+ *   required add up to a required entry, `1 cup` optional).
  */
 const root = join(fixturesDir, 'quantities-site');
 const recipesDir = join(root, 'src/content/recipes');
 const dist = join(root, 'dist');
-const recipeIds = ['mesures', 'measures', 'unites'];
+const recipeIds = ['mesures', 'measures', 'unites', 'optional'];
 
 const page = (path: string) => readFile(join(dist, path, 'index.html'), 'utf-8');
 const jsonLdOf = (html: string) => {
@@ -185,28 +190,73 @@ describe('ingredient quantities of a built site', () => {
   });
 
   describe.each(recipeIds)('optional ingredients of %s', (id) => {
-    // The site has no ingredient both optional and required (#75: the
-    // recipe-wide native list would mark it optional), so the model, the
-    // structured data and both native lists agree on every recipe.
-    it.each([
-      ['the native per-section lists', '.by-section'],
-      ['the native shopping list', '.by-recipe'],
-    ])('marks optional in the structured data exactly the ingredients the model and %s do', async (_, scope) => {
+    // The structured data and the recipe-wide native list follow the shopping
+    // list: each entry is compared by name and amounts, so a marker moving
+    // from one entry of an ingredient to another (`60 g flour` to
+    // `1 cup flour`) fails. The per-section lists group a section's mentions
+    // by ingredient and preparation instead, so they are compared by name.
+    it('marks optional in the structured data exactly the shopping entries the model does', async () => {
       const recipe = await compiled(id);
       const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
       const { optional } = jsonLdIngredients(ingredients, Object.keys(sourceAmounts(recipe)), optionalMarker(resolveLang(recipe)));
 
       expect(optional).toEqual(sourceOptionalEntries(recipe));
-      expect(visibleOptional(await page(`natif/${id}`), scope)).toEqual(sourceOptional(recipe));
+    });
+
+    it('marks optional in the native shopping list exactly the shopping entries the model does', async () => {
+      const recipe = await compiled(id);
+
+      expect(visibleOptionalEntries(await page(`natif/${id}`), '.by-recipe')).toEqual(sourceOptionalEntries(recipe));
+    });
+
+    it('marks optional in the native per-section lists exactly the ingredients the model does', async () => {
+      const recipe = await compiled(id);
+
+      expect(visibleOptional(await page(`natif/${id}`), '.by-section')).toEqual(sourceOptional(recipe));
     });
   });
 
   it('has optional ingredients to compare in French and in English', async () => {
+    const grams = (min: number) => ({ unit: 'g', min, max: min });
+
     expect(sourceOptional(await compiled('mesures'))).toEqual(['vanille']);
+    expect(sourceOptionalEntries(await compiled('mesures'))).toEqual([
+      { name: 'vanille', amounts: [{ unit: 'gousse', min: 1, max: 1 }] },
+    ]);
     expect(sourceOptional(await compiled('measures'))).toEqual(['nuts']);
+    expect(sourceOptionalEntries(await compiled('measures'))).toEqual([{ name: 'nuts', amounts: [{ unit: 'g', min: 50, max: 75 }] }]);
     // Two shopping entries (`10 g`, `1 c. à c.`): a marker missing on one of them
-    // shows in the per-entry comparison of the structured data.
-    expect(sourceOptionalEntries(await compiled('unites'))).toEqual(['cacao', 'cacao']);
+    // shows in the per-entry comparison.
+    expect(sourceOptional(await compiled('unites'))).toEqual(['cacao']);
+    expect(sourceOptionalEntries(await compiled('unites'))).toEqual([
+      { name: 'cacao', amounts: [{ unit: 'c. à c.', min: 1, max: 1 }] },
+      { name: 'cacao', amounts: [grams(10)] },
+    ]);
+    // Hand-written from optional.gram: `sugar` adds up to one required entry,
+    // `flour` keeps its marker on `60 g` only, and `oats` on `1 cup` only
+    // (`60 g` optional and `40 g` required add up to a required `100 g`). Each
+    // per-section row joins a required mention, so none is optional there.
+    expect(sourceOptional(await compiled('optional'))).toEqual([]);
+    expect(sourceOptionalEntries(await compiled('optional'))).toEqual([
+      { name: 'flour', amounts: [grams(60)] },
+      { name: 'oats', amounts: [{ unit: 'cup', min: 1, max: 1 }] },
+    ]);
+  });
+
+  it('marks optional only the entries of optional.gram whose every mention is optional', async () => {
+    const document = new JSDOM(await page('natif/optional')).window.document;
+    const rows = [...document.querySelectorAll('.by-recipe .astro-gram-ingredient')].map((row) =>
+      row.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+
+    expect(rows).toEqual(['50 g sugar', '60 g flour (optional)', '1 cup flour', '100 g oats', '1 cup oats (optional)']);
+    expect(jsonLdOf(await page('recettes/optional')).recipeIngredient).toEqual([
+      '50 g sugar',
+      '60 g flour (optional)',
+      '1 cup flour',
+      '100 g oats',
+      '1 cup oats (optional)',
+    ]);
   });
 
   // A production mismatch, kept failing on purpose until #70: the structured data
