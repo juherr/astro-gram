@@ -45,6 +45,21 @@ The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` on N
 versions `package.json` declares (npm `overrides` pin the `@gram-lang/*` packages astro-gram pulls
 in), the test asserts that no other version was installed, then builds the site.
 
+Supported consumer environment:
+
+- **An Astro site.** astro-gram ships TypeScript and `.astro` sources
+  ([ADR-0004](docs/adr/0004-ship-sources-without-build-step.md)) that the site's Astro and Vite
+  compile; the modules cannot be imported from plain Node.
+- **ESM only.** The package is `"type": "module"` and its `exports` have no `require` condition.
+- **Type checking with `astro check`.** The packaged-build test type-checks every public export
+  in the consumer site with `astro check`, with each package manager above. Plain `tsc` on a site
+  cannot resolve `.astro` imports (the site's own included) and, since the sources ship as `.ts`,
+  needs `@types/node` for the `node:*` modules they import.
+- **Public API**: the entry points of `package.json` `exports` (`astro-gram/loader`,
+  `astro-gram/components`, `astro-gram/json-ld`, `astro-gram/meta`, `astro-gram/styles.css`,
+  `astro-gram/components.css`, `astro-gram/package.json`). Importing any other path of the
+  package is not supported.
+
 Update policy:
 
 - Dependabot opens weekly update pull requests, for Bun (the workspace included) and GitHub
