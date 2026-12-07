@@ -205,8 +205,13 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - **Never bypass, disable or weaken a quality or security gate.** No `git commit --no-verify`, no
   skipped, focused or deleted tests to get a green run, no lowered coverage floor
   (`vitest.config.ts`) or Codecov threshold (`codecov.yml`), no relaxed lint, format, `reuse` or
-  ADR check, and no inline scanner suppressions (`gitleaks:allow` and `nosemgrep` have no effect
-  anyway). When a gate fails, fix the cause or report the failure.
+  ADR check, and no scanner suppressions: no inline `gitleaks:allow`, `nosemgrep` or
+  `# zizmor: ignore[…]` comment, and no zizmor configuration (a `zizmor.yml`, a
+  `rules.<id>.ignore` or `disable` entry). They have no effect anyway: Gitleaks and Semgrep
+  ignore their inline comments, `security:workflows` runs zizmor with `--no-ignores
+  --no-config`, and `security:self-test` proves all of it (ADR-0011). A zizmor finding has no
+  exception: it is fixed in the workflow, and changing zizmor's persona or flags needs an ADR
+  that supersedes ADR-0008. When a gate fails, fix the cause or report the failure.
 - **Exceptions go through the ADR 0008 mechanisms only**, and only with explicit maintainer
   review: an OSV-Scanner `[[IgnoredVulns]]` entry in `osv-scanner.toml` for one advisory, with a
   `reason` carrying a `Ref:`, and an `effectiveUntil` at most 90 days ahead; a Gitleaks

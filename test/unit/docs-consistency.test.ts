@@ -14,6 +14,15 @@ const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf-8
 
 const agents = read('AGENTS.md');
 
+/** The body of a `## <title>` section, up to the next `## ` heading. */
+function section(markdown: string, title: string): string {
+  const start = markdown.indexOf(`\n## ${title}\n`);
+  if (start === -1) throw new Error(`no "## ${title}" section`);
+  const rest = markdown.slice(start + 1);
+  const end = rest.indexOf('\n## ', 1);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
 const adrDir = join(repoRoot, 'docs/adr');
 const adrs = readdirSync(adrDir)
   .filter((file) => /^\d{4}-.+\.md$/.test(file))
@@ -62,5 +71,12 @@ describe('docs consistency', () => {
     // Shared instructions belong in AGENTS.md: CLAUDE.md holds only short Claude-specific notes.
     expect(claude).not.toMatch(/^#{1,6} /m);
     expect(claude.trimEnd().split('\n').length).toBeLessThanOrEqual(20);
+  });
+
+  it('bans every inline scanner suppression in the rules for agents', () => {
+    const rules = section(agents, 'Rules for agents');
+    for (const banned of ['gitleaks:allow', 'nosemgrep', '# zizmor: ignore[', 'zizmor.yml']) {
+      expect(rules, banned).toContain(banned);
+    }
   });
 });
