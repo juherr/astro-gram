@@ -264,6 +264,128 @@ describe('ingredientGroups', () => {
   });
 });
 
+describe('ingredientGroups optionality (#75)', () => {
+  const optionalRoot = join(fixturesDir, 'optional');
+
+  async function compileOptional(file: string): Promise<GramRecipeData> {
+    return (await compileGramFile(join(optionalRoot, file), { root: optionalRoot })).recipe;
+  }
+
+  /** `[name, quantity, optional]` per item of each group; an alternative lists its options. */
+  function rows(recipe: GramRecipeData, group: 'recipe' | 'section', lang = 'en') {
+    return ingredientGroups(recipe, { group, lang }).map((g) =>
+      g.items.map((item) =>
+        item.kind === 'alternative' ? (item.options ?? []).map((o) => [o.name, o.quantity, o.optional]) : [item.name, item.quantity, item.optional],
+      ),
+    );
+  }
+
+  it('marks a recipe-wide entry optional only when every mention it adds up is', async () => {
+    const recipe = await compileOptional('mixed.gram');
+
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['sugar', '30 g', false],
+        ['cream', '75 ml', true],
+      ],
+    ]);
+  });
+
+  it('keeps the marker on an optional ingredient without quantity and on repeated optional mentions', async () => {
+    const recipe = await compileOptional('options.gram');
+
+    expect(rows(recipe, 'recipe', 'fr')).toEqual([
+      [
+        ['sucre', '100 g', false],
+        ['vanille', '1 gousse', true],
+        ['sel', '', true],
+        ['beurre', '30 g', false],
+        ['farine', '60 g', true],
+        ['farine', '1 c. à s.', true],
+        ['zeste', '2 c. à c.', true],
+      ],
+    ]);
+  });
+
+  it('adds up mentions across imported modules', async () => {
+    const recipe = await compileOptional('extras.gram');
+
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['zest', '2 tsp', true],
+        ['sugar', '15 g', false],
+        ['flour', '200 g', false],
+        ['nuts', '50-75 g', true],
+        ['butter', '1 cup + 2 tbsp', true],
+      ],
+    ]);
+  });
+
+  it('adds up mentions across sections', async () => {
+    const recipe = await compileOptional('sections.gram');
+
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['sugar', '30 g', false],
+        ['milk', '150 ml', true],
+      ],
+    ]);
+  });
+
+  it('reads each entry of an ingredient in incompatible units from its own mentions', async () => {
+    const recipe = await compileOptional('units.gram');
+
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['flour', '60 g', true],
+        ['flour', '1 cup', false],
+        ['oats', '100 g', false],
+        ['oats', '1 cup', true],
+        [
+          ['butter', '20 g', true],
+          ['margarine', '20 g', false],
+        ],
+      ],
+    ]);
+  });
+
+  it('keeps an entry required when one of its usage ids cannot be resolved', async () => {
+    const recipe = structuredClone(await compileOptional('mixed.gram'));
+    const cream = recipe.shopping_list.find((item) => item.id === 'cream');
+    if (!cream || !('_usageIds' in cream)) throw new Error('cream has no usage ids');
+    cream._usageIds = [...(cream._usageIds ?? []), 'unknown'];
+
+    expect(rows(recipe, 'recipe')[0]).toContainEqual(['cream', '75 ml', false]);
+  });
+
+  it('keeps the per-section lists as they were', async () => {
+    expect(rows(await compileOptional('sections.gram'), 'section')).toEqual([
+      [
+        ['sugar', '10 g', true],
+        ['milk', '100 ml', true],
+      ],
+      [
+        ['sugar', '20 g', false],
+        ['milk', '50 ml', true],
+      ],
+    ]);
+    expect(rows(await compileOptional('options.gram'), 'section', 'fr')).toEqual([
+      [
+        ['sucre', '100 g', false],
+        ['vanille', '1 gousse', true],
+        ['sel', '', true],
+        ['beurre', '10 g', true],
+        ['farine', '60 g', true],
+      ],
+      [
+        ['beurre', '20 g', false],
+        ['farine', '1 c. à s.', true],
+        ['zeste', '1 c. à c. + 1 c. à c.', true],
+      ],
+    ]);
+  });
+});
+
 describe('stepSections', () => {
   it('splits each section into steps and standalone comments, numbered as the renderer numbers them', async () => {
     const view = stepSections(await compile('kitchen-sink.gram'), { lang: 'en' });

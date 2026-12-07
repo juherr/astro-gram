@@ -397,7 +397,9 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
 - `GramIngredients` renders a `<section class="astro-gram-ingredients">` with a heading, then
   one `<ul class="astro-gram-ingredient-list">` per section (`group="section"`, under the
   section's title and the module it comes from), or the recipe-wide shopping list
-  (`group="recipe"`), aggregated by Gram in buying amounts.
+  (`group="recipe"`), aggregated by Gram in buying amounts. A recipe-wide entry shows
+  `(optional)` only when every mention it adds up is marked `@?`, modules included, as in the
+  structured data: `@?sugar{10 g}` and `@sugar{20 g}` give a required `30 g sugar`.
 - `GramSteps` renders a `<section class="astro-gram-steps">` with a heading, one section per
   recipe section, and `<ol class="astro-gram-steps-list">` lists numbered as the renderer
   numbers them; standalone comments are paragraphs between the lists. Inline comments become

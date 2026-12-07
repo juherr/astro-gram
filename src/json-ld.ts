@@ -10,6 +10,7 @@ import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
+import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
 import { localeLowerCase, rendererStrings, resolveLang } from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
@@ -157,31 +158,16 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
  */
 function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: string): string[] | undefined {
   const marker = `(${localeLowerCase(rendererStrings(uiLang).optional, uiLang)})`;
-  const usages = new Map(recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]));
+  const usages = usagesById(recipe);
   return list(
     recipe.shopping_list.map((item) => {
       const name = typeof item.name === 'string' ? item.name : String(item.id ?? '');
       // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
       const quantity = formatUsageQuantity(item as unknown as Record<string, unknown>, lang ? { lang } : undefined);
       const entry = `${quantity} ${name}`.trim();
-      return isOptional(item, usages) ? `${entry} ${marker}` : entry;
+      return everyMentionOptional(entryMentions(item, usages)) ? `${entry} ${marker}` : entry;
     }),
   );
-}
-
-/**
- * Optional when every mention the shopping entry adds up is marked `@?`.
- * The entry's own `modifiers` is the union of its mentions: one optional
- * mention would mark a required ingredient optional. An entry whose mentions
- * cannot all be found stays required.
- */
-function isOptional(
-  item: { modifiers?: string[] | undefined; _usageIds?: string[] | undefined },
-  usages: ReadonlyMap<string | undefined, { modifiers?: string[] }>,
-): boolean {
-  if (!item.modifiers?.includes('optional')) return false;
-  const mentions = (item._usageIds ?? []).map((id) => usages.get(id));
-  return mentions.length > 0 && mentions.every((usage) => usage?.modifiers?.includes('optional') === true);
 }
 
 function instructions(recipe: GramRecipeData): unknown[] | undefined {

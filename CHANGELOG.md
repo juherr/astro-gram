@@ -35,7 +35,9 @@ Schema.org structured data, a typed reading of the frontmatter and optional styl
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
   and a page importing only native components does not bundle `gram.css`
 - Add the native components `GramMetrics`, `GramIngredients` and `GramSteps`, which build their
-  own static markup from the compiled model, with ids unique per entry and instance
+  own static markup from the compiled model, with ids unique per entry and instance; a
+  recipe-wide `GramIngredients` entry is marked optional only when every mention it adds up is
+  (#75)
 - Add the `quantities` and `timerKind` props of `GramSteps`, which render the step text without
   the ingredient amounts or the timer kind
 - Add `GramJsonLd` and `astro-gram/json-ld` (`recipeToJsonLd()`, `serializeJsonLd()`,

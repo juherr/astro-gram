@@ -125,4 +125,18 @@ describe('GramIngredients', () => {
     expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual([]);
     expect(texts(html, 'astro-gram-ingredient-quantity')).toContain('600 g');
   });
+
+  it('marks a recipe-wide entry optional only when every mention it adds up is, in English and French (#75)', async () => {
+    const optionalRoot = join(fixturesDir, 'optional');
+    const compileOptional = async (file: string) => (await compileGramFile(join(optionalRoot, file), { root: optionalRoot })).recipe;
+    const rowsOf = (html: string) => texts(html, 'astro-gram-ingredient astro-gram-ingredient-[a-z]+');
+
+    expect(rowsOf(await render(GramIngredients, { recipe: await compileOptional('mixed.gram'), group: 'recipe' }))).toEqual([
+      '30 g sugar',
+      '75 ml cream (optional)',
+    ]);
+    const fr = rowsOf(await render(GramIngredients, { recipe: await compileOptional('options.gram'), group: 'recipe' }));
+    expect(fr).toContain('30 g beurre');
+    expect(fr).toContain('1 gousse vanille (optionnel)');
+  });
 });
