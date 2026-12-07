@@ -115,6 +115,12 @@ jobs:
             exit 1
           fi
           echo "tarball=$(basename "${tarballs[0]}")" >> "$GITHUB_OUTPUT"
+      # `verify` checked a tarball of its own; check the one uploaded below,
+      # which is the one published.
+      - name: Check the packed tarball
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: bun run check:package "dist/$TARBALL"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package

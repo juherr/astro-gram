@@ -59,7 +59,8 @@ bun run test:coverage       # unit + components with V8 coverage of src/ into co
 ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
 bun run check:package       # npm pack into a temp dir, then test/package-check.ts on the tarball:
-                            # exports targets, required/forbidden files, import closure; CI `verify`
+                            # exports targets, required/forbidden files, import closure; CI `verify`;
+                            # `check:package <tarball>` checks a given tarball (release `build`)
 bunx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
 bunx playwright install chromium   # once, for the browser tests
 bun run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
