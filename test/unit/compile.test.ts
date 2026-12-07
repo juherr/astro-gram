@@ -178,6 +178,45 @@ describe('compileGramFile', () => {
     });
   });
 
+  // Gram's grammar: `Recipe = bom? Frontmatter? …`. The fixtures open with U+FEFF.
+  describe('a file opening with a byte order mark', () => {
+    const root = join(fixturesDir, 'frontmatter-bom');
+    const compileBom = (file: string) => compileGramFile(join(root, file), { root });
+
+    it('warns at the line of a frontmatter block after a blank line', async () => {
+      const result = await compileBom('blank-before.gram');
+
+      expect(result.recipe.meta ?? {}).toEqual({});
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          code: 'ASTRO_GRAM_FRONTMATTER_IGNORED',
+          file: 'blank-before.gram',
+          line: 2,
+          column: 1,
+        }),
+      ]);
+      expect(result.diagnostics[0]?.message).toContain('start of the file');
+    });
+
+    it('warns about a frontmatter block holding a comment', async () => {
+      const result = await compileBom('commented.gram');
+
+      expect(result.recipe.meta ?? {}).toEqual({});
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file: 'commented.gram', line: 1 }),
+      ]);
+      expect(result.diagnostics[0]?.message).toContain('flat `key: value` lines');
+    });
+
+    it('does not warn about a frontmatter block that Gram read', async () => {
+      const result = await compileBom('read.gram');
+
+      expect(result.recipe.meta).toMatchObject({ title: 'BOM bien placé' });
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
   it('reports a circular import, located at the `@use`, without absolute paths', async () => {
     const root = join(fixturesDir, 'cycle');
 
