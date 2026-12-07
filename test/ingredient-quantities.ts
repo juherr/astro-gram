@@ -90,7 +90,9 @@ export function readAmounts(quantities: Record<string, string[]>): Amounts {
 
 /**
  * The quantity written before each `recipeIngredient` entry, by ingredient,
- * and the ingredients the entries mark optional. An entry is
+ * and the ingredient of each entry marked optional, once per entry: an
+ * ingredient bought in two units is listed twice when both entries carry the
+ * marker, once when only one does (compare with `sourceOptionalEntries`). An entry is
  * `<quantity> <name>`, then ` <marker>` when it is optional: only that exact
  * suffix is taken off, so a parenthesis of the name itself stays, and a
  * marker in another language or case leaves the entry unmatched. The name is
@@ -103,16 +105,16 @@ export function jsonLdIngredients(
   optionalMarker: string,
 ): { quantities: Record<string, string[]>; optional: string[] } {
   const quantities: Record<string, string[]> = {};
-  const optional = new Set<string>();
+  const optional: string[] = [];
   for (const published of recipeIngredient) {
     const marked = published.endsWith(` ${optionalMarker}`);
     const entry = marked ? published.slice(0, -optionalMarker.length - 1) : published;
     const name = names.filter((n) => entry === n || entry.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
     const list = (quantities[name ?? published] ??= []);
     if (name !== undefined && entry !== name) list.push(entry.slice(0, -name.length));
-    if (marked) optional.add(name ?? published);
+    if (marked) optional.push(name ?? published);
   }
-  return { quantities, optional: [...optional].sort() };
+  return { quantities, optional: optional.sort() };
 }
 
 /**
@@ -122,6 +124,17 @@ export function jsonLdIngredients(
  * the union of the mentions.
  */
 export function sourceOptional(recipe: GramRecipeData): string[] {
+  return sourceOptionalEntries(recipe)
+    .filter((name, index, all) => all.indexOf(name) === index)
+    .sort();
+}
+
+/**
+ * `sourceOptional`, once per shopping list entry: an optional ingredient
+ * bought in incompatible units (Gram's `multiUnit` entries) is listed once
+ * per unit, as the structured data publishes it.
+ */
+export function sourceOptionalEntries(recipe: GramRecipeData): string[] {
   const usages = recipe.sections.flatMap((section) => section.ingredients ?? []);
   return (recipe.shopping_list as ShoppingItem[])
     .filter((item) => {
@@ -129,7 +142,6 @@ export function sourceOptional(recipe: GramRecipeData): string[] {
       return mentions.length > 0 && mentions.every((usage) => usage.modifiers?.includes('optional'));
     })
     .map(nameOf)
-    .filter((name, index, all) => all.indexOf(name) === index)
     .sort();
 }
 

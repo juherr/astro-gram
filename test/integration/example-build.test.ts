@@ -14,7 +14,7 @@ import {
   jsonLdIngredients,
   readAmounts,
   sourceAmounts,
-  sourceOptional,
+  sourceOptionalEntries,
   visibleQuantities,
   withoutCounts,
 } from '../ingredient-quantities.ts';
@@ -326,7 +326,7 @@ describe('example site build', () => {
       const shown = readAmounts(visibleQuantities(await page(`${path}/index.html`), native ? 'native' : 'renderer'));
 
       expect(published).toEqual(source);
-      expect(optional).toEqual(sourceOptional(recipe));
+      expect(optional).toEqual(sourceOptionalEntries(recipe));
       expect(shown).toEqual(native ? source : withoutCounts(source));
     });
   });

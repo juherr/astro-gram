@@ -15,6 +15,7 @@ import {
   readAmounts,
   sourceAmounts,
   sourceOptional,
+  sourceOptionalEntries,
   visibleOptional,
   visibleQuantities,
   withoutCounts,
@@ -34,9 +35,10 @@ import {
  *   a quantity written as text, and ingredients without quantity.
  * - `measures` (en): one section, a decimal comma shown with a point, a range
  *   with a unit, and a compound amount (`1 cup + 2 tbsp`).
- * - `unites` (fr): one section, an ingredient in incompatible units (`60 g`
- *   and `1 c. à s.`, Gram's `multiUnit` shopping entries) and one mentioned
- *   with and without a preparation.
+ * - `unites` (fr): two steps, an ingredient in incompatible units (`60 g`
+ *   and `1 c. à s.`, Gram's `multiUnit` shopping entries), an optional one
+ *   in two units too (`cacao`), and one mentioned with and without a
+ *   preparation.
  */
 const root = join(fixturesDir, 'quantities-site');
 const recipesDir = join(root, 'src/content/recipes');
@@ -127,17 +129,25 @@ describe('ingredient quantities of a built site', () => {
     // Same amounts, other rows: the per-section list joins the incompatible
     // units of beurre in one row and keeps chocolat's preparations apart, while
     // the structured data follows the shopping list (one `multiUnit` entry per
-    // unit of beurre, chocolat added up). The parity test reads both by value.
+    // unit of beurre and of cacao, chocolat added up). The parity test reads both
+    // by value; each entry of cacao keeps the optional marker.
     const document = new JSDOM(await page('natif/unites')).window.document;
     const rows = [...document.querySelectorAll('.by-section .astro-gram-ingredient')].map((row) =>
       row.textContent!.replace(/\s+/g, ' ').trim(),
     );
 
-    expect(rows).toEqual(['60 g + 1 c. à s. beurre', '20 g chocolat, râpé', '10 g chocolat']);
+    expect(rows).toEqual([
+      '60 g + 1 c. à s. beurre',
+      '20 g chocolat, râpé',
+      '10 g chocolat',
+      '10 g + 1 c. à c. cacao (optionnel)',
+    ]);
     expect(jsonLdOf(await page('recettes/unites')).recipeIngredient).toEqual([
       '60 g beurre',
       '1 c. à s. beurre',
       '30 g chocolat',
+      '10 g cacao (optionnel)',
+      '1 c. à c. cacao (optionnel)',
     ]);
   });
 
@@ -186,7 +196,7 @@ describe('ingredient quantities of a built site', () => {
       const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
       const { optional } = jsonLdIngredients(ingredients, Object.keys(sourceAmounts(recipe)), optionalMarker(resolveLang(recipe)));
 
-      expect(optional).toEqual(sourceOptional(recipe));
+      expect(optional).toEqual(sourceOptionalEntries(recipe));
       expect(visibleOptional(await page(`natif/${id}`), scope)).toEqual(sourceOptional(recipe));
     });
   });
@@ -194,6 +204,9 @@ describe('ingredient quantities of a built site', () => {
   it('has optional ingredients to compare in French and in English', async () => {
     expect(sourceOptional(await compiled('mesures'))).toEqual(['vanille']);
     expect(sourceOptional(await compiled('measures'))).toEqual(['nuts']);
+    // Two shopping entries (`10 g`, `1 c. à c.`): a marker missing on one of them
+    // shows in the per-entry comparison of the structured data.
+    expect(sourceOptionalEntries(await compiled('unites'))).toEqual(['cacao', 'cacao']);
   });
 
   // A production mismatch, kept failing on purpose until #70: the structured data
