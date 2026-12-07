@@ -82,6 +82,7 @@ const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 // A browser reads `//host`, `/\host` and `\\host` as protocol-relative URLs.
 const NETWORK_PATH = /^\\|^\/[\\/]/;
 // Browsers drop them from URLs, which would hide a scheme (`java\tscript:`).
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
 /**
