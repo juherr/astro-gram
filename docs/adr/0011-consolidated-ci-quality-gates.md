@@ -1,6 +1,6 @@
 ---
 title: "Consolidate the mandatory CI checks into one aggregate gate per workflow"
-description: "A quality-gate job in CI and a security-gate job in Security, each needing every other job of its workflow and failing closed, are the two required checks; Codecov's statuses join them once seen on fork and Dependabot pull requests; CODEOWNERS stays advisory and a prepared ruleset waits for the public switch."
+description: "A quality-gate job in CI and a security-gate job in Security, each needing every other job of its workflow and failing closed, are the two required checks; Codecov's statuses join once seen on fork and Dependabot PRs; CODEOWNERS stays advisory and a prepared ruleset waits for the public switch."
 type: adr
 category: tooling
 tags:
@@ -8,7 +8,7 @@ tags:
   - quality
   - security
   - governance
-status: proposed
+status: accepted
 created: 2026-12-07
 updated: 2026-12-07
 author: Julien Herr
@@ -31,7 +31,7 @@ related:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -220,14 +220,19 @@ by billing on the repository, so the gate behaviour is shown by local runs and u
 
 ### 2026-12-07
 
-**Status:** Pending
+**Status:** Compliant
 
 **Findings:**
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Awaiting maintainer approval | - | - | pending |
+| Aggregate gate rules and script | `scripts/quality-gate-rules.ts`, `scripts/quality-gate.ts` | - | compliant |
+| One gate job per workflow | `.github/workflows/ci.yml`, `.github/workflows/security.yml` | job `quality-gate`, job `security-gate` | compliant |
+| Local check tiers | `package.json` | `scripts.check`, `scripts.verify`, `scripts.verify:full` | compliant |
+| Prepared ruleset and advisory owners | `.github/rulesets/main.json`, `.github/CODEOWNERS` | - | compliant |
 
-**Summary:** ADR proposed with its implementation, awaiting approval.
+**Summary:** Accepted by the maintainer on 2026-12-07, with its implementation on the #93 branch;
+checked the scripts, workflows and ruleset against the decision. CI evidence is still pending
+(see *Decision Outcome*).
 
-**Action Required:** Maintainer review
+**Action Required:** None
