@@ -13,7 +13,8 @@ Tooling comes from `mise.toml` (Node 26, and Bun as the package manager); `packa
 `engines` accepts Node ≥ 22.23.4, and CI runs the tests on that floor too. Bun only installs
 and runs scripts: the tools (vitest, astro, tsc, playwright) still run on Node. Write
 `bun run test`, never `bun test`, which starts Bun's own test runner. The packaged-build test
-still installs its consumer site with npm, as a site would.
+installs its consumer site with npm, Bun and pnpm (also pinned in `mise.toml`), as a site
+would; its floor mode with npm only.
 
 ```bash
 mise install && bun install
@@ -110,7 +111,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - Unit tests compile fixtures from `test/fixtures/<case>/`; each folder is a self-contained Gram
   project (some with `.gram/config.yaml`). `test/helpers.ts` holds the shared paths.
 - Integration tests build `examples/basic` and `test/fixtures/invalid-site` with Astro, and
-  `packaged-build.test.ts` installs the `npm pack` tarball into a temporary consumer site, so
+  `packaged-build.test.ts` installs the `npm pack` tarball into a temporary consumer site per
+  package manager (npm, Bun, pnpm), so
   `files`/`exports` changes are covered there. The corpus check itself is `checkCorpus()`
   (`test/corpus-check.ts`); `corpus-check.test.ts` runs it in CI on the hand-written corpus of
   `test/fixtures/corpus/`.
