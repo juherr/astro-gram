@@ -4,6 +4,7 @@
 
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
+import { sitePath } from '../paths.ts';
 
 const recipes = (await getCollection('recipes')).sort((a, b) =>
   (a.data.title ?? a.id).localeCompare(b.data.title ?? b.id, 'fr'),
@@ -16,17 +17,17 @@ const recipes = (await getCollection('recipes')).sort((a, b) =>
     {
       recipes.map((recipe) => (
         <li>
-          <a href={`/recettes/${recipe.id}/`}>{recipe.data.title ?? recipe.id}</a>
+          <a href={sitePath(`/recettes/${recipe.id}/`)}>{recipe.data.title ?? recipe.id}</a>
         </li>
       ))
     }
   </ul>
   <p>
     Les mêmes recettes via <code>render(entry)</code> :
-    {recipes.map((recipe) => <a href={`/rendu/${recipe.id}/`}>{recipe.id}</a>)}
+    {recipes.map((recipe) => <a href={sitePath(`/rendu/${recipe.id}/`)}>{recipe.id}</a>)}
   </p>
   <p>
     Avec les composants natifs <code>GramMetrics</code>, <code>GramIngredients</code> et <code>GramSteps</code> :
-    {recipes.map((recipe) => <a href={`/natif/${recipe.id}/`}>{recipe.id}</a>)}
+    {recipes.map((recipe) => <a href={sitePath(`/natif/${recipe.id}/`)}>{recipe.id}</a>)}
   </p>
 </Base>

@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Static demo of examples/basic on GitHub Pages, as a project site
+# (https://juherr.github.io/astro-gram/).
+#
+# Every push to main builds the demo, so a base-path regression shows up
+# there. Only a manual run (workflow_dispatch) deploys it, and the deployment
+# requires GitHub Pages to be enabled first: Settings > Pages > Build and
+# deployment > Source: GitHub Actions.
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a run already deploying is not cancelled.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Read by examples/basic/astro.config.mjs.
+      ASTRO_GRAM_SITE: https://juherr.github.io
+      ASTRO_GRAM_BASE: /astro-gram/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run example:build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: examples/basic/dist/
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

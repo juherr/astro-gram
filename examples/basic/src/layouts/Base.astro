@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Julien Herr
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { sitePath } from '../paths.ts';
+
 interface Props {
   title: string;
   lang?: string;
@@ -19,7 +21,7 @@ const { title, lang = 'fr' } = Astro.props;
     <slot name="head" />
   </head>
   <body>
-    <header><a href="/">astro-gram — exemple</a></header>
+    <header><a href={sitePath('/')}>astro-gram — exemple</a></header>
     <main>
       <slot />
     </main>
