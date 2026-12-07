@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import GramRecipe from '../../src/components/GramRecipe.astro';
 import { compileGramFile } from '../../src/compile.ts';
+import { activeContent } from '../active-content.ts';
 import { fixturesDir, recipesDir } from '../helpers.ts';
 import { render } from './render.ts';
 
@@ -29,6 +30,17 @@ describe('GramRecipe', () => {
     const labels = [...html.matchAll(/<span class="label">([^<]*):<\/span>/g)].map((m) => m[1]);
     expect(labels).toEqual(['difficulty']);
     expect(recipe.meta).toEqual(meta);
+  });
+
+  // `set:html` is a sink Semgrep cannot follow into the renderer: this pins its escaping.
+  it('renders markup written in recipe metadata as inert text', async () => {
+    const root = join(fixturesDir, 'xss');
+    const { recipe } = await compileGramFile(join(root, 'injection.gram'), { root });
+
+    const html = await render(GramRecipe, { recipe });
+
+    expect(activeContent(html)).toEqual([]);
+    expect(html).toContain('Évasion &lt;/script&gt;');
   });
 
   it('renders in the first language of a list-valued `language`, like the loader', async () => {

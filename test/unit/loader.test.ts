@@ -14,6 +14,7 @@ import { z } from 'astro/zod';
 import { toHTML } from '@gram-lang/renderer';
 import { gramLoader, GramLoadError, gramSchema, type GramLoaderOptions } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
+import { activeContent } from '../active-content.ts';
 import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
 
 /** Counts the renderings of the official HTML view, the expensive step a cache hit skips. */
@@ -894,6 +895,7 @@ describe('gramLoader rendered HTML', () => {
     await gramLoader({ base: './xss' }).load(context);
 
     const html = entries.get('injection')?.rendered?.html ?? '';
+    expect(activeContent(html)).toEqual([]);
     expect(html).toContain('Évasion &lt;/script&gt;');
     expect(html).not.toMatch(/<script|<img/i);
   });
