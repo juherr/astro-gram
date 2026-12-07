@@ -131,7 +131,7 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
 - JSON-LD output is validated with `@adobe/structured-data-validator`.
-- Coverage (`vitest.config.ts`, gates in `codecov.yml`) counts the unit and component tests only.
+- Coverage (`vitest.config.ts`, with a local floor; gates in `codecov.yml`) counts the unit and component tests only.
   The `.astro` components map back to their source lines (frontmatter and template expressions),
   though V8 marks a one-line `if (…) return …` as missed when only the return is never taken.
   The integration tests run without it: V8 does not see the code their Astro builds run

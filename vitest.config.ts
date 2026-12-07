@@ -22,6 +22,12 @@ export default defineConfig({
       // `lcov` is what Codecov reads; `html` and `json` are for local reading.
       reporter: ['text', 'html', 'json', 'json-summary', 'lcov'],
       reportsDirectory: 'coverage',
+      // A local floor, so `bun run test:coverage` fails without Codecov: the
+      // baseline of #87 minus one point, rounded down (lines 99.09 %, branches
+      // 91.65 %, functions 98.68 %, statements 98.39 %). Codecov keeps the
+      // per-commit comparison and the patch target (codecov.yml). Raise them
+      // by hand when the measure moves up.
+      thresholds: { lines: 98, branches: 90, functions: 97, statements: 97 },
     },
     projects: [
       { extends: true, test: { name: 'unit', include: ['test/unit/**/*.test.ts'] } },

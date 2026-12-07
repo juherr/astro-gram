@@ -21,7 +21,8 @@ The other commands (browser tests, the example site, a single test) are listed i
 `bun run test:coverage` runs the unit and component tests with coverage of `src/` and writes
 `coverage/` (open `coverage/index.html`). CI uploads `coverage/lcov.info` to Codecov, whose
 gates live in [`codecov.yml`](codecov.yml): changed lines must be 90 % covered, and the project
-may not drop more than one point. Add the tests with the change; do not write tests only to
+may not drop more than one point. `test:coverage` itself fails below a floor set in
+`vitest.config.ts` (the baseline minus one point), so a drop also shows locally. Add the tests with the change; do not write tests only to
 raise a figure. The integration tests are not measured: V8 coverage does not see the code their
 Astro builds run.
 
