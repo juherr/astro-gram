@@ -7,7 +7,7 @@ tags:
   - license
   - contributions
   - governance
-status: proposed
+status: accepted
 created: 2026-12-06
 updated: 2026-12-07
 author: Julien Herr
@@ -25,7 +25,7 @@ related:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -171,14 +171,16 @@ file's license and copyright recorded.
 
 ### 2026-12-07
 
-**Status:** Pending
+**Status:** Compliant
 
 **Findings:**
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Awaiting maintainer approval | - | - | pending |
+| Inbound = outbound, no CLA or DCO, no relicensing | `CONTRIBUTING.md` | *Licensing* | compliant |
+| License and copyright of every file recorded | `REUSE.toml`, `.github/workflows/ci.yml` | job `reuse` | compliant |
 
-**Summary:** ADR proposed with the governance documents of #91.
+**Summary:** Accepted by the maintainer on 2026-12-07, with the governance documents of #91;
+checked `CONTRIBUTING.md` and the REUSE check against the decision.
 
-**Action Required:** Maintainer approval
+**Action Required:** None

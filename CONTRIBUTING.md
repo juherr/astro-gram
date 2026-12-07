@@ -231,8 +231,8 @@ astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* sect
   [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md) for the code, MIT for `src/styles.css` and
   `src/components.css`, CC0-1.0 for example recipes, their images and test fixtures. A new file
   takes the license of its kind, below.
-- **No CLA and no DCO sign-off** are required (proposed
-  [ADR-0010](docs/adr/0010-inbound-outbound-contributions-without-cla-or-dco.md)). You keep the copyright of your contribution; add
+- **No CLA and no DCO sign-off** are required
+  ([ADR-0010](docs/adr/0010-inbound-outbound-contributions-without-cla-or-dco.md)). You keep the copyright of your contribution; add
   your name to the copyright line of a file you create (`SPDX-FileCopyrightText`).
 - **No relicensing**: the project does not relicense contributions. Changing the license of
   existing code would need the agreement of its copyright holders.
