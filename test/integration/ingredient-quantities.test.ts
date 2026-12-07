@@ -8,11 +8,14 @@ import { build } from 'astro';
 import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compileGramFile } from '../../src/compile.ts';
+import { localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
 import {
-  jsonLdQuantities,
+  jsonLdIngredients,
   readAmounts,
   sourceAmounts,
+  sourceOptional,
+  visibleOptional,
   visibleQuantities,
   withoutCounts,
   type Amounts,
@@ -46,6 +49,8 @@ const jsonLdOf = (html: string) => {
   return JSON.parse(script?.textContent ?? '{}') as { recipeIngredient?: string[] };
 };
 const compiled = async (id: string) => (await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir })).recipe;
+/** The marker `GramIngredients` writes after an optional ingredient, from Gram's own UI strings. */
+const optionalMarker = (lang: string) => `(${localeLowerCase(rendererStrings(lang).optional, lang)})`;
 
 describe('ingredient quantities of a built site', () => {
   beforeAll(async () => {
@@ -87,7 +92,7 @@ describe('ingredient quantities of a built site', () => {
       '1/2 sachet levure',
       '3/4 l lait',
       '2-3 œufs',
-      '1 gousse vanille',
+      '1 gousse vanille (optionnel)',
       'une pointe muscade',
       'sel',
       'eau',
@@ -160,12 +165,35 @@ describe('ingredient quantities of a built site', () => {
       const recipe = await compiled(id);
       const source = sourceAmounts(recipe);
       const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
-      const published = readAmounts(jsonLdQuantities(ingredients, Object.keys(source)));
+      const { quantities } = jsonLdIngredients(ingredients, Object.keys(source), optionalMarker(resolveLang(recipe)));
+      const published = readAmounts(quantities);
       const shown = readAmounts(visibleQuantities(await page(path), kind, scope));
 
       expect(published).toEqual(source);
       expect(shown).toEqual(kind === 'renderer' ? withoutCounts(source) : source);
     });
+  });
+
+  describe.each(recipeIds)('optional ingredients of %s', (id) => {
+    // The site has no ingredient both optional and required (#75: the
+    // recipe-wide native list would mark it optional), so the model, the
+    // structured data and both native lists agree on every recipe.
+    it.each([
+      ['the native per-section lists', '.by-section'],
+      ['the native shopping list', '.by-recipe'],
+    ])('marks optional in the structured data exactly the ingredients the model and %s do', async (_, scope) => {
+      const recipe = await compiled(id);
+      const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
+      const { optional } = jsonLdIngredients(ingredients, Object.keys(sourceAmounts(recipe)), optionalMarker(resolveLang(recipe)));
+
+      expect(optional).toEqual(sourceOptional(recipe));
+      expect(visibleOptional(await page(`natif/${id}`), scope)).toEqual(sourceOptional(recipe));
+    });
+  });
+
+  it('has optional ingredients to compare in French and in English', async () => {
+    expect(sourceOptional(await compiled('mesures'))).toEqual(['vanille']);
+    expect(sourceOptional(await compiled('measures'))).toEqual(['nuts']);
   });
 
   // A production mismatch, kept failing on purpose until #70: the structured data

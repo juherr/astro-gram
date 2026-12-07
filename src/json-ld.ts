@@ -10,6 +10,7 @@ import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
+import { localeLowerCase, rendererStrings, resolveLang } from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -48,8 +49,10 @@ export type RecipeJsonLd = Record<string, unknown>;
  * Maps a compiled Gram recipe to a Schema.org `Recipe` object.
  *
  * Only data written by the author is published: frontmatter keys, ingredients
- * and steps. Publication dates come from the options, else from the author's
- * `published` and `updated` keys. Durations come from the author's `prep_time`, `cook_time` and
+ * and steps. An ingredient marked optional (`@?`) in every one of its mentions
+ * keeps the localized marker `GramIngredients` shows (`(optional)`), in the
+ * language the components resolve (`resolveLang()`). Publication dates come
+ * from the options, else from the author's `published` and `updated` keys. Durations come from the author's `prep_time`, `cook_time` and
  * `total_time` keys; Gram's computed total, which includes estimates the
  * author never wrote, is published only with `durations: 'computed'`.
  */
@@ -82,7 +85,7 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   }
   const computed = options.durations === 'computed' ? recipe.schedule?.totalTime : undefined;
   assign(jsonLd, 'totalTime', isoDuration(totalTime ?? computed));
-  assign(jsonLd, 'recipeIngredient', ingredients(recipe, lang));
+  assign(jsonLd, 'recipeIngredient', ingredients(recipe, lang, resolveLang(recipe)));
   assign(jsonLd, 'recipeInstructions', instructions(recipe));
   return jsonLd;
 }
@@ -147,15 +150,38 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
     .replace(/[\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16)}`);
 }
 
-function ingredients(recipe: GramRecipeData, lang: string | undefined): string[] | undefined {
+/**
+ * One entry per shopping list item: its quantity, its name, then the optional
+ * marker. Quantities are formatted in the recipe's own `language` (#70 keeps
+ * them as they are); the marker is in the UI language of the components.
+ */
+function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: string): string[] | undefined {
+  const marker = `(${localeLowerCase(rendererStrings(uiLang).optional, uiLang)})`;
+  const usages = new Map(recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]));
   return list(
     recipe.shopping_list.map((item) => {
       const name = typeof item.name === 'string' ? item.name : String(item.id ?? '');
       // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
       const quantity = formatUsageQuantity(item as unknown as Record<string, unknown>, lang ? { lang } : undefined);
-      return `${quantity} ${name}`.trim();
+      const entry = `${quantity} ${name}`.trim();
+      return isOptional(item, usages) ? `${entry} ${marker}` : entry;
     }),
   );
+}
+
+/**
+ * Optional when every mention the shopping entry adds up is marked `@?`.
+ * The entry's own `modifiers` is the union of its mentions: one optional
+ * mention would mark a required ingredient optional. An entry whose mentions
+ * cannot all be found stays required.
+ */
+function isOptional(
+  item: { modifiers?: string[] | undefined; _usageIds?: string[] | undefined },
+  usages: ReadonlyMap<string | undefined, { modifiers?: string[] }>,
+): boolean {
+  if (!item.modifiers?.includes('optional')) return false;
+  const mentions = (item._usageIds ?? []).map((id) => usages.get(id));
+  return mentions.length > 0 && mentions.every((usage) => usage?.modifiers?.includes('optional') === true);
 }
 
 function instructions(recipe: GramRecipeData): unknown[] | undefined {
