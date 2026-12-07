@@ -4,8 +4,9 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileGramFile } from '../../src/compile.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
+import { ingredientGroups, localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 import { fixturesDir, recipesDir } from '../helpers.ts';
 
 const load = async (dir: string, file: string) => (await compileGramFile(join(dir, file), { root: dir })).recipe;
@@ -50,6 +51,18 @@ describe('recipeToJsonLd', () => {
       "Cuire 25 min, jusqu'à ce que le dessus soit doré.",
       'Refroidir 1 h avant de découper.',
     ]);
+  });
+
+  it('writes an alternative in a step as its options joined with the localized or, never as "alternative" (#74)', async () => {
+    const steps = (recipe: GramRecipeData) => JSON.stringify(recipeToJsonLd(recipe).recipeInstructions);
+    const kitchenSink = await load(join(fixturesDir, 'components'), 'kitchen-sink.gram');
+    const french = await load(join(fixturesDir, 'alternatives'), 'alternatives-fr.gram');
+    const cookware = await load(join(fixturesDir, 'alternatives'), 'cookware.gram');
+
+    expect(steps(kitchenSink)).toContain('Knead butter or margarine into the bowl');
+    expect(steps(french)).toContain('beurre ou margarine');
+    expect(steps(cookware)).toContain('Heat oil in a pan or pot.');
+    expect(steps(kitchenSink) + steps(french) + steps(cookware)).not.toMatch(/\balternative\b/);
   });
 
   it('uses a flat step list for a recipe without sections', async () => {
@@ -128,6 +141,73 @@ describe('recipeToJsonLd optional ingredients', () => {
 
     expect(recipeToJsonLd(recipe).recipeIngredient).toEqual(['salt (optional)', 'pepper']);
     expect(recipeToJsonLd({ ...recipe, astroGram: { lang: 'fr' } }).recipeIngredient).toEqual(['salt (optionnel)', 'pepper']);
+  });
+});
+
+describe('recipeToJsonLd ingredient alternatives', () => {
+  const dir = join(fixturesDir, 'alternatives');
+
+  it('publishes an alternative as one entry, as GramIngredients shows it, never as "alternative"', async () => {
+    const recipeIngredient = recipeToJsonLd(await load(join(fixturesDir, 'components'), 'kitchen-sink.gram')).recipeIngredient;
+
+    expect(recipeIngredient).toEqual(['600 g flour', '1 tsp salt (optional)', '300 ml water', '3 eggs', '7 g yeast', '20 g butter or 20 g margarine']);
+    expect(recipeIngredient).not.toContain('alternative');
+  });
+
+  it('keeps each option with its own quantity, unit and marker, in shopping-list order', async () => {
+    // `@butter{10 g}` alone is a standard entry; the two butter|margarine
+    // groups stay two entries; options without quantity get none.
+    expect(recipeToJsonLd(await load(dir, 'alternatives.gram')).recipeIngredient).toEqual([
+      '200 g flour',
+      '10 g butter',
+      '20 g butter or 20 g margarine',
+      '250 ml milk or 200 ml soy milk',
+      '50 g sugar or 2 tbsp honey',
+      'salt or pepper',
+      '100 ml cream or 150 g yogurt or 120 ml buttermilk (optional)',
+      '30 g nuts (optional) or 20 g seeds (optional)',
+      '5 g butter or 5 g margarine',
+    ]);
+  });
+
+  it("joins the options with Gram's localized or, in the language of the optional marker", async () => {
+    const recipe = await load(dir, 'alternatives-fr.gram');
+
+    expect(recipeToJsonLd(recipe).recipeIngredient).toEqual([
+      '200 g farine',
+      '20 g beurre ou 20 g margarine',
+      '30 g noix (optionnel) ou 20 g graines',
+    ]);
+  });
+
+  it('publishes an alternative written in an imported @use module', async () => {
+    expect(recipeToJsonLd(await load(dir, 'modular.gram')).recipeIngredient).toEqual(['200 g flour', '30 g honey or 30 g maple syrup']);
+  });
+
+  it('reads like the recipe-wide GramIngredients alternative, options in order', async () => {
+    // Plain JSON-LD entries and the component may legitimately differ on
+    // compound amounts (#70: JSON-LD keeps the author's units, the component
+    // formats for buying); these fixtures use simple amounts, where both
+    // sides must read the same.
+    for (const [file, fixtureDir] of [
+      ['alternatives.gram', dir],
+      ['alternatives-fr.gram', dir],
+      ['modular.gram', dir],
+      ['kitchen-sink.gram', join(fixturesDir, 'components')],
+    ] as const) {
+      const recipe = await load(fixtureDir, file);
+      const lang = resolveLang(recipe);
+      const { or, optional } = rendererStrings(lang);
+      const marker = `(${localeLowerCase(optional, lang)})`;
+      const shown = ingredientGroups(recipe, { group: 'recipe', lang })
+        .flatMap((group) => group.items)
+        .filter((item) => item.kind === 'alternative')
+        .map((item) => (item.options ?? []).map((o) => [o.quantity, o.name, o.optional && marker].filter(Boolean).join(' ')).join(` ${or} `));
+      const published = (recipeToJsonLd(recipe).recipeIngredient as string[]).slice(-shown.length);
+
+      expect(shown.length, file).toBeGreaterThan(0);
+      expect(published, file).toEqual(shown);
+    }
   });
 });
 

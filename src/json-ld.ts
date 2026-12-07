@@ -5,13 +5,13 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import type { ProcessedStep, StepToken } from '@gram-lang/kitchen';
+import type { ProcessedStep, StepToken, Usage } from '@gram-lang/kitchen';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
 import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
-import { localeLowerCase, rendererStrings, resolveLang } from './view.ts';
+import { ingredientName, localeLowerCase, rendererStrings, resolveLang } from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -155,27 +155,46 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
  * One entry per shopping list item: its quantity, its name, then the optional
  * marker. Quantities are formatted in the recipe's own `language` (#70 keeps
  * them as they are); the marker is in the UI language of the components.
+ *
+ * An alternative (`@butter{20 g}|@margarine{20 g}`) stays one entry, as
+ * `GramIngredients` shows it: each option in order with its own quantity and
+ * marker, joined with Gram's localized `or` in the marker's language
+ * (`20 g butter or 20 g margarine`). Options are never split or chosen
+ * between. Preparations are not published, for options as for other entries.
  */
 function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: string): string[] | undefined {
-  const marker = `(${localeLowerCase(rendererStrings(uiLang).optional, uiLang)})`;
+  const strings = rendererStrings(uiLang);
+  const marker = `(${localeLowerCase(strings.optional, uiLang)})`;
   const usages = usagesById(recipe);
+  // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
+  const quantityOf = (item: unknown) => formatUsageQuantity(item as Record<string, unknown>, lang ? { lang } : undefined);
+  const withMarker = (entry: string, optional: boolean) => (optional ? `${entry} ${marker}` : entry);
   return list(
     recipe.shopping_list.map((item) => {
+      // Kitchen types an alternative as a `Usage` whose `options` are step tokens: each option is one mention.
+      const options = 'options' in item && item.type === 'alternative' ? item.options : undefined;
+      if (Array.isArray(options)) {
+        return options
+          .map((token) => {
+            const option = (typeof token === 'object' && token !== null ? token : {}) as Record<string, unknown> & Usage;
+            return withMarker(`${quantityOf(option)} ${ingredientName(recipe, option)}`.trim(), everyMentionOptional([option]));
+          })
+          .join(` ${strings.or} `);
+      }
       const name = typeof item.name === 'string' ? item.name : String(item.id ?? '');
-      // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
-      const quantity = formatUsageQuantity(item as unknown as Record<string, unknown>, lang ? { lang } : undefined);
-      const entry = `${quantity} ${name}`.trim();
-      return everyMentionOptional(entryMentions(item, usages)) ? `${entry} ${marker}` : entry;
+      return withMarker(`${quantityOf(item)} ${name}`.trim(), everyMentionOptional(entryMentions(item, usages)));
     }),
   );
 }
 
 function instructions(recipe: GramRecipeData): unknown[] | undefined {
+  // An alternative reads as `GramSteps` shows it: its options joined with the UI language's `or`.
+  const or = rendererStrings(resolveLang(recipe)).or;
   const sections = recipe.sections.map((section) => ({
     name: section.title ?? undefined,
     steps: section.steps
       .filter((step): step is ProcessedStep => step.type === 'step')
-      .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step) }))
+      .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step, or) }))
       .filter((step) => step.text !== ''),
   }));
   const named = sections.filter((section) => section.steps.length > 0);
@@ -185,22 +204,25 @@ function instructions(recipe: GramRecipeData): unknown[] | undefined {
   return list(named.flatMap((section) => section.steps));
 }
 
-function stepText(recipe: GramRecipeData, step: ProcessedStep): string {
+function stepText(recipe: GramRecipeData, step: ProcessedStep, or: string): string {
   const body = joinStepTokens(
     step.content ?? [],
-    (token) => tokenText(recipe, token),
+    (token) => tokenText(recipe, token, or),
     (token) => typeof token !== 'string' && token.type !== 'comment',
   );
   return [step.action, body].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
-function tokenText(recipe: GramRecipeData, token: StepToken): string {
+function tokenText(recipe: GramRecipeData, token: StepToken, or: string): string {
   if (typeof token === 'string') return token;
   // Kitchen's `Usage` has `type?: string`, so `StepToken` does not narrow on `type`: its fields are read as untyped JSON.
   const item = token as unknown as Record<string, unknown> & { quantity?: { text?: string } };
   switch (item.type) {
     case 'comment':
       return '';
+    // `@butter|@margarine`, and cookware (`#pan|#pot`), which Gram compiles the same way.
+    case 'alternative':
+      return Array.isArray(item.options) ? item.options.map((option: StepToken) => tokenText(recipe, option, or)).join(` ${or} `) : '';
     case 'timer':
     case 'temperature':
       return item.quantity?.text ? `${item.quantity.text} ${String(item.unit ?? '')}`.trim() : String(item.raw ?? '');

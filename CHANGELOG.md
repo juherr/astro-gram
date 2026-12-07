@@ -42,7 +42,9 @@ Schema.org structured data, a typed reading of the frontmatter and optional styl
   the ingredient amounts or the timer kind
 - Add `GramJsonLd` and `astro-gram/json-ld` (`recipeToJsonLd()`, `serializeJsonLd()`,
   `richResultGaps()`, `durationIssues()`): Schema.org `Recipe` data built only from authored
-  data, with the optimized recipe image
+  data, with the optimized recipe image; an ingredient alternative is one `recipeIngredient`
+  entry (`20 g butter or 20 g margarine`, #74), and a step names its options
+  (`butter or margarine`)
 - Publish the authored `prep_time`, `cook_time` and `total_time` durations, and Gram's computed
   total only on request (`durations="computed"`)
 - Publish the `published` and `updated` frontmatter dates as `datePublished` and `dateModified`,

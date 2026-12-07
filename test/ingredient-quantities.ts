@@ -49,10 +49,17 @@ function amountsOfItem(item: ShoppingItem): Amount[] {
   return amounts;
 }
 
-/** The amounts of the compiled model's shopping list: the source both sides are checked against. */
+const isAlternative = (item: { type?: unknown }) => item.type === 'alternative';
+
+/**
+ * The amounts of the compiled model's shopping list: the source both sides are
+ * checked against. Alternatives are left out: each is one group of options
+ * (`sourceAlternatives`), never an ingredient of its own.
+ */
 export function sourceAmounts(recipe: GramRecipeData): Amounts {
   const amounts: Amounts = {};
-  for (const item of recipe.shopping_list as ShoppingItem[]) {
+  for (const item of recipe.shopping_list as (ShoppingItem & { type?: unknown })[]) {
+    if (isAlternative(item)) continue;
     (amounts[nameOf(item)] ??= []).push(...amountsOfItem(item));
   }
   for (const list of Object.values(amounts)) list.sort(byKey);
@@ -89,6 +96,81 @@ export function readAmounts(quantities: Record<string, string[]>): Amounts {
 }
 
 /**
+ * One alternative (`@butter{20 g}|@margarine{20 g}`): its options in order,
+ * each with its own amounts and optional marker. A group is never two
+ * entries: `20 g butter or 20 g margarine` is not `20 g butter` and
+ * `20 g margarine`.
+ */
+export type AlternativeGroup = { options: { name: string; amounts: Amount[]; optional: boolean }[] };
+
+type AlternativeOption = {
+  id?: unknown;
+  qty?: unknown;
+  unit?: unknown;
+  range?: { min: number; max: number };
+  modifiers?: string[];
+};
+
+/**
+ * An option's amounts from its own compiled fields: a number (with its
+ * range), a fraction (`{ value }`), or a quantity kept as text. Any other
+ * shape fails, so that the oracle never drops an amount it cannot read.
+ */
+function optionAmounts(option: AlternativeOption): Amount[] {
+  const { qty } = option;
+  if (qty === undefined || qty === null || qty === '') return [];
+  const unit = typeof option.unit === 'string' ? option.unit : null;
+  if (typeof qty === 'number') {
+    const { min, max } = option.range ?? { min: qty, max: qty };
+    return [{ unit, min: round(min), max: round(max) }];
+  }
+  if (typeof qty === 'object' && typeof (qty as { value?: unknown }).value === 'number' && option.range === undefined) {
+    const value = round((qty as { value: number }).value);
+    return [{ unit, min: value, max: value }];
+  }
+  if (typeof qty === 'string') return [{ text: normalizeQuantity(qty) }];
+  throw new Error(`Unexpected alternative option quantity: ${JSON.stringify(option)}`);
+}
+
+/**
+ * The alternatives of the compiled model, in shopping-list order: each
+ * shopping entry `{ type: 'alternative', options }`, an option named after
+ * the registry, with its amounts and its `@?` marker. Alternatives are never
+ * added up, so each authored group is one entry.
+ */
+export function sourceAlternatives(recipe: GramRecipeData): AlternativeGroup[] {
+  const names = recipe.registry?.ingredients ?? {};
+  return (recipe.shopping_list as { type?: unknown; options?: unknown }[]).filter(isAlternative).map((item) => ({
+    options: (item.options as AlternativeOption[]).map((option) => {
+      const id = String(option.id ?? '');
+      return { name: String(names[id]?.name ?? id), amounts: optionAmounts(option).sort(byKey), optional: isOptional(option) };
+    }),
+  }));
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Reads a published alternative (`20 g butter or 20 g margarine (optional)`)
+ * as the group whose option names it gives, in order: the entry must be
+ * `[<quantity> ]<name>[ <marker>]` for each name, joined with ` <or> `. The
+ * names anchor the reading, so a name holding the conjunction
+ * (`salt or pepper flakes`) is not split. Returns `undefined` when the entry
+ * does not have that shape.
+ */
+function readAlternative(published: string, names: readonly string[], or: string, marker: string): AlternativeGroup | undefined {
+  const option = (name: string) => `(?:(.+?) )?${escapeRegExp(name)}( ${escapeRegExp(marker)})?`;
+  const match = new RegExp(`^${names.map(option).join(` ${escapeRegExp(or)} `)}$`).exec(published);
+  if (match === null) return undefined;
+  return {
+    options: names.map((name, i) => {
+      const quantity = match[2 * i + 1];
+      return { name, amounts: gramAmounts(quantity ? [quantity] : []), optional: match[2 * i + 2] !== undefined };
+    }),
+  };
+}
+
+/**
  * One shopping entry marked optional: its ingredient and its amounts, so that
  * the two entries of an ingredient bought in incompatible units (`60 g flour`,
  * `1 cup flour`) are told apart.
@@ -110,15 +192,31 @@ const isOptional = (usage: { modifiers?: string[] | undefined } | undefined) => 
  * the name itself stays, and a marker in another language or case leaves the
  * entry unmatched. The name is the longest model name the entry ends with; an
  * entry naming no ingredient of the model is kept under its own text.
+ *
+ * An entry is first read as one of the model's alternatives (`groups`, each
+ * its option names in order, joined with the localized `or`): the first
+ * group not yet read that it matches (`readAlternative`) takes it, and it is
+ * left out of `quantities` and `optional`. Never split on the conjunction:
+ * a name may hold it.
  */
 export function jsonLdIngredients(
   recipeIngredient: readonly string[],
   names: readonly string[],
   optionalMarker: string,
-): { quantities: Record<string, string[]>; optional: OptionalEntry[] } {
+  groups: readonly (readonly string[])[] = [],
+  or = '',
+): { quantities: Record<string, string[]>; optional: OptionalEntry[]; alternatives: AlternativeGroup[] } {
   const quantities: Record<string, string[]> = {};
   const optional: OptionalEntry[] = [];
+  const alternatives: AlternativeGroup[] = [];
+  const unread = [...groups];
   for (const published of recipeIngredient) {
+    const index = unread.findIndex((group) => readAlternative(published, group, or, optionalMarker) !== undefined);
+    if (index !== -1) {
+      alternatives.push(readAlternative(published, unread[index]!, or, optionalMarker)!);
+      unread.splice(index, 1);
+      continue;
+    }
     const marked = published.endsWith(` ${optionalMarker}`);
     const entry = marked ? published.slice(0, -optionalMarker.length - 1) : published;
     const name = names.filter((n) => entry === n || entry.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
@@ -127,7 +225,7 @@ export function jsonLdIngredients(
     if (quantity !== undefined) list.push(quantity);
     if (marked) optional.push(optionalEntry(name ?? published, quantity));
   }
-  return { quantities, optional: optional.sort(byEntry) };
+  return { quantities, optional: optional.sort(byEntry), alternatives };
 }
 
 /**
@@ -156,13 +254,15 @@ export function sourceOptionalEntries(recipe: GramRecipeData): OptionalEntry[] {
  * ingredient with one preparation (whatever their units), and is optional
  * when each of them is marked `@?`; an ingredient is listed when each of its
  * rows, in every section and module, is optional. Compare with
- * `visibleOptional`.
+ * `visibleOptional`. An alternative is a row of its own, whose options'
+ * markers the group comparison covers (`sourceAlternatives`).
  */
 export function sourceOptional(recipe: GramRecipeData): string[] {
   const rows = new Map<string, boolean>();
   for (const section of recipe.sections) {
     const mentions = new Map<string, NonNullable<typeof section.ingredients>>();
     for (const usage of section.ingredients ?? []) {
+      if (isAlternative(usage)) continue;
       const key = JSON.stringify([usage.id, usage.preparation ?? null]);
       mentions.set(key, [...(mentions.get(key) ?? []), usage]);
     }
@@ -184,6 +284,55 @@ export function sourceOptional(recipe: GramRecipeData): string[] {
  */
 export type ListKind = 'renderer' | 'native';
 
+/** The native rows of one ingredient: neither a reference to another recipe nor an alternative. */
+const nativeEntries = '.astro-gram-ingredient:not(.astro-gram-ingredient-reference):not(.astro-gram-ingredient-alternative)';
+
+/**
+ * The alternatives a list shows, in DOM order, each option with the amounts
+ * Gram reads in its quantity:
+ * - `native`: an `.astro-gram-ingredient-alternative` row, its options
+ *   separated by `.astro-gram-ingredient-or`, each with its quantity, name
+ *   and optional marker;
+ * - `renderer`: a shopping row holding an `.alt-group`, one `.ingredient`
+ *   (`data-name`, `.quantity`) per option. The renderer shows no optional
+ *   marker there, so `optional` is always `false`: compare names and amounts
+ *   only. Its `.kit-qty` column repeats the first option's quantity and is
+ *   not read.
+ */
+export function visibleAlternatives(html: string, kind: ListKind, scope = ''): AlternativeGroup[] {
+  const document = new JSDOM(html).window.document;
+  if (kind === 'renderer') {
+    return [...document.querySelectorAll(`${scope} .shopping-list li.kit-ingredient .alt-group`)].map((group) => ({
+      options: [...group.querySelectorAll(':scope > .ingredient')].map((option) => {
+        const quantity = option.querySelector('.quantity')?.textContent;
+        return {
+          name: normalizeQuantity(option.getAttribute('data-name') ?? ''),
+          amounts: gramAmounts(quantity ? [quantity] : []),
+          optional: false,
+        };
+      }),
+    }));
+  }
+  return [...document.querySelectorAll(`${scope} .astro-gram-ingredient-alternative`)].map((row) => {
+    const segments: Element[][] = [[]];
+    for (const child of row.children) {
+      if (child.matches('.astro-gram-ingredient-or')) segments.push([]);
+      else segments.at(-1)!.push(child);
+    }
+    return {
+      options: segments.map((segment) => {
+        const find = (selector: string) => segment.find((element) => element.matches(selector));
+        const quantity = find('.astro-gram-ingredient-quantity')?.textContent;
+        return {
+          name: normalizeQuantity(find('.astro-gram-ingredient-name')?.textContent ?? ''),
+          amounts: gramAmounts(quantity ? [quantity] : []),
+          optional: find('.astro-gram-ingredient-optional') !== undefined,
+        };
+      }),
+    };
+  });
+}
+
 /** The quantities a reader sees next to each ingredient name, read from the DOM. */
 export function visibleQuantities(html: string, kind: ListKind, scope = ''): Record<string, string[]> {
   const document = new JSDOM(html).window.document;
@@ -195,14 +344,15 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
   if (kind === 'renderer') {
     // An ingredient bought in incompatible units (Gram's `multiUnit` entries)
     // is a `list-item-group` row nesting one row per unit: only those count.
+    // An alternative is a row holding an `.alt-group` (`visibleAlternatives`).
     for (const row of document.querySelectorAll(`${scope} .shopping-list li.kit-ingredient:not(.list-item-group)`)) {
+      if (row.querySelector('.alt-group') !== null) continue;
       add(row.querySelector('.kit-name')?.textContent ?? '', row.querySelector('.kit-qty')?.textContent);
     }
   } else {
-    // References to another recipe (`&sauce{}`) are not shopping entries.
-    for (const name of document.querySelectorAll(
-      `${scope} .astro-gram-ingredient:not(.astro-gram-ingredient-reference) .astro-gram-ingredient-name`,
-    )) {
+    // References to another recipe (`&sauce{}`) are not shopping entries, and
+    // an alternative is a group of options (`visibleAlternatives`).
+    for (const name of document.querySelectorAll(`${scope} ${nativeEntries} .astro-gram-ingredient-name`)) {
       const before = name.previousElementSibling;
       add(name.textContent ?? '', before?.matches('.astro-gram-ingredient-quantity') ? before.textContent : undefined);
     }
@@ -217,7 +367,7 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
  */
 export function visibleOptionalEntries(html: string, scope: string): OptionalEntry[] {
   const document = new JSDOM(html).window.document;
-  return [...document.querySelectorAll(`${scope} .astro-gram-ingredient:not(.astro-gram-ingredient-reference)`)]
+  return [...document.querySelectorAll(`${scope} ${nativeEntries}`)]
     .filter((row) => row.querySelector('.astro-gram-ingredient-optional') !== null)
     .map((row) => {
       const name = row.querySelector('.astro-gram-ingredient-name');
@@ -236,7 +386,7 @@ export function visibleOptionalEntries(html: string, scope: string): OptionalEnt
 export function visibleOptional(html: string, scope = ''): string[] {
   const document = new JSDOM(html).window.document;
   const rows = new Map<string, boolean[]>();
-  for (const row of document.querySelectorAll(`${scope} .astro-gram-ingredient:not(.astro-gram-ingredient-reference)`)) {
+  for (const row of document.querySelectorAll(`${scope} ${nativeEntries}`)) {
     const name = normalizeQuantity(row.querySelector('.astro-gram-ingredient-name')?.textContent ?? '');
     rows.set(name, [...(rows.get(name) ?? []), row.querySelector('.astro-gram-ingredient-optional') !== null]);
   }

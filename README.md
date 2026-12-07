@@ -284,7 +284,11 @@ modules included, ends with the label `GramIngredients` shows, from Gram's UI st
 component language (`1 gousse vanille (optionnel)`, `50-75 g nuts (optional)`); one that is
 also required somewhere stays unmarked. A compound amount is published worked out into one unit
 (`1 cup + 2 tbsp` as `18 tbsp`): the shopping list keeps no authored terms, and Gram's buying
-format would turn `4 cuillères à soupe` into `1/4 cup` (#70).
+format would turn `4 cuillères à soupe` into `1/4 cup` (#70). An alternative
+(`@butter{20 g}|@margarine{20 g}`) stays one entry, as `GramIngredients` shows it: each option
+with its own amount and optional label, joined with Gram's localized `or`
+(`20 g butter or 20 g margarine`, `30 g noix (optionnel) ou 20 g graines`). In
+`recipeInstructions`, a step names its options the same way (`Knead butter or margarine…`).
 
 #### Durations
 

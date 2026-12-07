@@ -7,19 +7,22 @@ import { join } from 'node:path';
 import { build } from 'astro';
 import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { compileGramFile } from '../../src/compile.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
 import {
   jsonLdIngredients,
   readAmounts,
+  sourceAlternatives,
   sourceAmounts,
   sourceOptional,
   sourceOptionalEntries,
+  visibleAlternatives,
   visibleOptional,
   visibleOptionalEntries,
   visibleQuantities,
   withoutCounts,
+  type AlternativeGroup,
   type Amounts,
   type ListKind,
 } from '../ingredient-quantities.ts';
@@ -44,11 +47,19 @@ import {
  *   one unit (one required entry), `flour` optional in `g` and required in
  *   `cup`, and `oats` with three mentions (`60 g` optional and `40 g`
  *   required add up to a required entry, `1 cup` optional).
+ * - `alternatives` (en): alternatives (#74) with identical and different
+ *   quantities, different units, no quantity, three options, an optional
+ *   option, every option optional, one from a `@use` module, `butter` used
+ *   alone and in an alternative, and a name holding the conjunction
+ *   (`salt or pepper flakes`, next to `salt|pepper`).
+ * - `variantes` (fr): alternatives in two sections, with a decimal comma and
+ *   fractions in options, an optional option, an option without quantity, and
+ *   a name holding `ou` (`lait d'avoine ou de soja`).
  */
 const root = join(fixturesDir, 'quantities-site');
 const recipesDir = join(root, 'src/content/recipes');
 const dist = join(root, 'dist');
-const recipeIds = ['mesures', 'measures', 'unites', 'optional'];
+const recipeIds = ['mesures', 'measures', 'unites', 'optional', 'alternatives', 'variantes'];
 
 const page = (path: string) => readFile(join(dist, path, 'index.html'), 'utf-8');
 const jsonLdOf = (html: string) => {
@@ -58,6 +69,18 @@ const jsonLdOf = (html: string) => {
 const compiled = async (id: string) => (await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir })).recipe;
 /** The marker `GramIngredients` writes after an optional ingredient, from Gram's own UI strings. */
 const optionalMarker = (lang: string) => `(${localeLowerCase(rendererStrings(lang).optional, lang)})`;
+/**
+ * The structured data of a recipe read against its model: ordinary entries by
+ * the model's ingredient names, alternatives by the option names of each of
+ * the model's groups, joined with Gram's localized `or`.
+ */
+const readJsonLd = (recipe: GramRecipeData, recipeIngredient: readonly string[]) => {
+  const lang = resolveLang(recipe);
+  const groups = sourceAlternatives(recipe).map((group) => group.options.map((option) => option.name));
+  return jsonLdIngredients(recipeIngredient, Object.keys(sourceAmounts(recipe)), optionalMarker(lang), groups, rendererStrings(lang).or);
+};
+const withoutMarkers = (groups: AlternativeGroup[]): AlternativeGroup[] =>
+  groups.map((group) => ({ options: group.options.map((option) => ({ ...option, optional: false })) }));
 
 describe('ingredient quantities of a built site', () => {
   beforeAll(async () => {
@@ -180,12 +203,38 @@ describe('ingredient quantities of a built site', () => {
       const recipe = await compiled(id);
       const source = sourceAmounts(recipe);
       const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
-      const { quantities } = jsonLdIngredients(ingredients, Object.keys(source), optionalMarker(resolveLang(recipe)));
+      const { quantities } = readJsonLd(recipe, ingredients);
       const published = readAmounts(quantities);
       const shown = readAmounts(visibleQuantities(await page(path), kind, scope));
 
       expect(published).toEqual(source);
       expect(shown).toEqual(kind === 'renderer' ? withoutCounts(source) : source);
+    });
+
+    // Alternatives are never added up: each authored group is one shopping
+    // entry, in the order of the shopping list, which the per-section lists
+    // follow too (module sections first). The renderer shows no optional
+    // marker in its shopping list, so only names and amounts are compared
+    // there.
+    it.each(lists)('publishes each alternative as one entry with its options, as shown on %s', async (_, path, kind, scope) => {
+      const recipe = await compiled(id);
+      const source = sourceAlternatives(recipe);
+      const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
+      const { alternatives } = readJsonLd(recipe, ingredients);
+      const shown = visibleAlternatives(await page(path), kind, scope);
+
+      expect(alternatives).toEqual(source);
+      expect(shown).toEqual(kind === 'renderer' ? withoutMarkers(source) : source);
+    });
+
+    it('publishes one entry per shopping entry, an alternative included', async () => {
+      const recipe = await compiled(id);
+      const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
+      const { quantities, alternatives } = readJsonLd(recipe, ingredients);
+
+      expect(ingredients).toHaveLength(recipe.shopping_list.length);
+      expect(alternatives).toHaveLength(sourceAlternatives(recipe).length);
+      expect(Object.keys(quantities).sort()).toEqual(Object.keys(sourceAmounts(recipe)).sort());
     });
   });
 
@@ -198,7 +247,7 @@ describe('ingredient quantities of a built site', () => {
     it('marks optional in the structured data exactly the shopping entries the model does', async () => {
       const recipe = await compiled(id);
       const ingredients = jsonLdOf(await page(`recettes/${id}`)).recipeIngredient ?? [];
-      const { optional } = jsonLdIngredients(ingredients, Object.keys(sourceAmounts(recipe)), optionalMarker(resolveLang(recipe)));
+      const { optional } = readJsonLd(recipe, ingredients);
 
       expect(optional).toEqual(sourceOptionalEntries(recipe));
     });
@@ -257,6 +306,82 @@ describe('ingredient quantities of a built site', () => {
       '100 g oats',
       '1 cup oats (optional)',
     ]);
+  });
+
+  it('compiles the authored alternatives into the groups every side is checked against', async () => {
+    // Hand-written from alternatives.gram, _parts/glaze.gram and variantes.gram.
+    const amount = (min: number, unit: string | null) => [{ unit, min, max: min }];
+    const option = (name: string, amounts: AlternativeGroup['options'][number]['amounts'], optional = false) => ({
+      name,
+      amounts,
+      optional,
+    });
+
+    // `butter` alone adds up 10 g and the module's 5 g, never the 20 g of its alternative.
+    expect(sourceAmounts(await compiled('alternatives'))).toEqual({ butter: amount(15, 'g'), flour: amount(200, 'g') });
+    expect(sourceAlternatives(await compiled('alternatives'))).toEqual([
+      { options: [option('icing sugar', amount(60, 'g')), option('maple syrup', amount(3, 'tbsp'))] },
+      { options: [option('butter', amount(20, 'g')), option('margarine', amount(20, 'g'))] },
+      { options: [option('milk', amount(250, 'ml')), option('soy milk', amount(200, 'ml'))] },
+      { options: [option('sugar', amount(50, 'g')), option('honey', amount(2, 'tbsp'))] },
+      { options: [option('salt', []), option('pepper', [])] },
+      {
+        options: [option('cream', amount(100, 'ml')), option('yogurt', amount(150, 'g')), option('buttermilk', amount(120, 'ml'), true)],
+      },
+      { options: [option('nuts', amount(30, 'g'), true), option('seeds', amount(20, 'g'), true)] },
+      { options: [option('salt or pepper flakes', amount(1, 'pinch')), option('chives', amount(1, 'tbsp'))] },
+    ]);
+    expect(sourceAmounts(await compiled('variantes'))).toEqual({ farine: amount(200, 'g') });
+    expect(sourceAlternatives(await compiled('variantes'))).toEqual([
+      { options: [option('beurre', amount(20, 'g')), option('margarine', amount(20, 'g'))] },
+      { options: [option('lait', amount(0.25, 'l')), option("lait d'avoine ou de soja", amount(1.5, 'tasse'))] },
+      { options: [option('noix', amount(30, 'g'), true), option('graines', amount(20, 'g'))] },
+      { options: [option('sucre', amount(0.5, 'c. à s.')), option('miel', [])] },
+    ]);
+  });
+
+  it('publishes and shows each alternative as one entry, options in order', async () => {
+    const rows = async (path: string) =>
+      [...new JSDOM(await page(path)).window.document.querySelectorAll('.by-recipe .astro-gram-ingredient-alternative')].map((row) =>
+        row.textContent!.replace(/\s+/g, ' ').trim(),
+      );
+    const alternatives = [
+      '60 g icing sugar or 3 tbsp maple syrup',
+      '20 g butter or 20 g margarine',
+      '250 ml milk or 200 ml soy milk',
+      '50 g sugar or 2 tbsp honey',
+      'salt or pepper',
+      '100 ml cream or 150 g yogurt or 120 ml buttermilk (optional)',
+      '30 g nuts (optional) or 20 g seeds (optional)',
+      '1 pinch salt or pepper flakes or 1 tbsp chives',
+    ];
+    const variantes = [
+      '20 g beurre ou 20 g margarine',
+      "1/4 l lait ou 1 1/2 tasse lait d'avoine ou de soja",
+      '30 g noix (optionnel) ou 20 g graines',
+      '1/2 c. à s. sucre ou miel',
+    ];
+
+    expect(jsonLdOf(await page('recettes/alternatives')).recipeIngredient).toEqual(['15 g butter', '200 g flour', ...alternatives]);
+    expect(await rows('natif/alternatives')).toEqual(alternatives);
+    expect(jsonLdOf(await page('recettes/variantes')).recipeIngredient).toEqual(['200 g farine', ...variantes]);
+    expect(await rows('natif/variantes')).toEqual(variantes);
+  });
+
+  it('does not read a flattened alternative as the group of the model', async () => {
+    // The options of `20 g butter or 20 g margarine` published as two entries
+    // would read as two ingredients, one of them unknown to the model, and
+    // the group would be missing: the parity tests above fail on it.
+    const recipe = await compiled('alternatives');
+    const ingredients = (jsonLdOf(await page('recettes/alternatives')).recipeIngredient ?? []).flatMap((entry) =>
+      entry === '20 g butter or 20 g margarine' ? ['20 g butter', '20 g margarine'] : [entry],
+    );
+    const { quantities, alternatives } = readJsonLd(recipe, ingredients);
+
+    expect(alternatives).toHaveLength(sourceAlternatives(recipe).length - 1);
+    expect(alternatives).not.toEqual(sourceAlternatives(recipe));
+    expect(quantities).toMatchObject({ butter: ['15 g ', '20 g '], '20 g margarine': [] });
+    expect(readAmounts(quantities)).not.toEqual(sourceAmounts(recipe));
   });
 
   // A production mismatch, kept failing on purpose until #70: the structured data
