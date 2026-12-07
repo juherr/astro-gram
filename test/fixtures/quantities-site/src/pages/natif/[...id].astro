@@ -1,0 +1,22 @@
+---
+import { getCollection } from 'astro:content';
+import { GramIngredients } from 'astro-gram/components';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+---
+
+<html lang="fr">
+  <head><title>{recipe.data.title ?? recipe.id}</title></head>
+  <body>
+    <main>
+      <h1>{recipe.data.title ?? recipe.id}</h1>
+      <div class="by-section"><GramIngredients recipe={recipe.data} idPrefix={`${recipe.id}-sections`} /></div>
+      <div class="by-recipe"><GramIngredients recipe={recipe.data} group="recipe" idPrefix={`${recipe.id}-courses`} /></div>
+    </main>
+  </body>
+</html>

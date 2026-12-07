@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { a11yFindings } from '../a11y.ts';
 import { compileGramFile } from '../../src/compile.ts';
 import { exampleRoot, recipesDir, repoRoot } from '../helpers.ts';
+import { jsonLdQuantities, readAmounts, sourceAmounts, visibleQuantities, withoutCounts } from '../ingredient-quantities.ts';
 
 const dist = join(exampleRoot, 'dist');
 const recipeIds = ['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute'];
@@ -251,11 +252,28 @@ describe('example site build', () => {
     expect((jsonLdOf(html).image as string[])[0]).toBe(new URL(src!.replaceAll('&amp;', '&'), 'https://example.com').href);
   });
 
+  // Only the canonical `recettes/` page of a recipe publishes structured data;
+  // `rendu/` and `natif/` show the same recipe without it. The parity tests
+  // below therefore compare that one JSON-LD with what each variant shows.
+  it('publishes structured data on the canonical recettes/ pages only', async () => {
+    const pages = (await listFiles(dist)).filter((f) => f.endsWith('.html'));
+    const counts = Object.fromEntries(
+      await Promise.all(
+        pages.map(async (f) => [f, (await page(f)).match(/<script type="application\/ld\+json">/g)?.length ?? 0] as const),
+      ),
+    );
+
+    expect(counts).toEqual(
+      Object.fromEntries(pages.map((f) => [f, recipeIds.some((id) => f === `recettes/${id}/index.html`) ? 1 : 0])),
+    );
+  });
+
   describe.each(recipeIds)('structured data of %s', (id) => {
     const paths = [`recettes/${id}`, `rendu/${id}`, `natif/${id}`];
+    const canonical = () => page(`recettes/${id}/index.html`);
 
     it.each(paths)('publishes the steps shown on %s, in order', async (path) => {
-      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      const jsonLd = jsonLdOf(await canonical());
       // Both the renderer and the native components show each ingredient's
       // quantity in parentheses after its name (`beurre (150 g)`), which the
       // structured data leaves out. Removing those groups mirrors the current
@@ -266,14 +284,11 @@ describe('example site build', () => {
     });
 
     it.each(paths)('publishes only ingredients named on %s', async (path) => {
-      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      const jsonLd = jsonLdOf(await canonical());
       const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
       const names = recipe.shopping_list.map((item) => String(item.name ?? item.id ?? ''));
       const area = ingredientArea(await page(`${path}/index.html`));
-      // Only names are compared, not quantities: the renderer's shopping list
-      // writes the name first and leaves counts out (`œufs`, not `3 œufs`),
-      // and the native page lists quantities per section where the structured
-      // data gives the shopping list total (`80 g farine` against `280 g farine`).
+      // Names only, as text: the next test compares the quantities.
       const published = (jsonLd.recipeIngredient as string[]).map((ingredient) => {
         const name = names.filter((n) => ingredient === n || ingredient.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
         return { ingredient, name };
@@ -282,6 +297,22 @@ describe('example site build', () => {
       expect(published.filter(({ name }) => name === undefined)).toEqual([]);
       expect(area).not.toBe('');
       expect(published.filter(({ name }) => !area.includes(normalize(name!)))).toEqual([]);
+    });
+
+    it.each(paths)('publishes the quantities and units the compiled recipe gives, as shown on %s', async (path) => {
+      const jsonLd = jsonLdOf(await canonical());
+      const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
+      const source = sourceAmounts(recipe);
+      const published = readAmounts(jsonLdQuantities(jsonLd.recipeIngredient as string[], Object.keys(source)));
+      // The renderer's shopping list writes the name first and leaves counts
+      // out (`œufs`, not `3 œufs`); the native page lists quantities per
+      // section (`80 g farine` and `200 g farine`), which Gram adds up to the
+      // shopping list total the structured data gives (`280 g farine`).
+      const native = path.startsWith('natif/');
+      const shown = readAmounts(visibleQuantities(await page(`${path}/index.html`), native ? 'native' : 'renderer'));
+
+      expect(published).toEqual(source);
+      expect(shown).toEqual(native ? source : withoutCounts(source));
     });
   });
 

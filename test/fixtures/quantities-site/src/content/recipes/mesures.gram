@@ -1,0 +1,15 @@
+---
+title: Mesures
+language: fr
+---
+@use "./_parts/sauce.gram" as &sauce
+
+## Pâte
+
+[Mélanger] @farine{1/2 kg}, @sucre{1 1/2 tasse}, @levure{½ sachet} et @lait{0,75 l}.
+
+[Ajouter] @œufs{2-3}, @?vanille{1 gousse}, @muscade{une pointe}, @sel et @eau{}.
+
+## Garniture
+
+[Ajouter] @farine{80 g}, @crème{1.5 dl}, @poivre{} et &sauce{}.
