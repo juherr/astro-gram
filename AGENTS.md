@@ -28,6 +28,9 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   V8 coverage gated on Codecov with a local floor).
 - 0008: a pinned, locally reproducible security scanning toolchain (actionlint, zizmor,
   OSV-Scanner, Gitleaks, Semgrep CE), with exceptions only in reviewed files.
+- 0009: validate the npm package with a tarball check (exports targets, files, import closure)
+  and consumer builds that type-check every public export; publint and arethetypeswrong are not
+  gates.
 
 ## Commands
 
@@ -51,6 +54,8 @@ bun run test:coverage       # unit + components with V8 coverage of src/ into co
                             # index.html); CI runs it, then test:integration, and uploads to Codecov
 ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
+bun run check:package       # npm pack into a temp dir, then test/package-check.ts on the tarball:
+                            # exports targets, required/forbidden files, import closure; CI `verify`
 bunx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
 bunx playwright install chromium   # once, for the browser tests
 bun run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322

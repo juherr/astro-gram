@@ -24,6 +24,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run format:check
+      # Audits the real `npm pack` tarball: exports targets, imports, files.
+      - run: bun run check:package
       # The tests of `bun run test`, split in two: coverage is measured on the
       # unit and component tests only, as V8 coverage does not see the code
       # the integration tests' Astro builds run (see CONTRIBUTING.md).

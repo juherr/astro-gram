@@ -6,8 +6,8 @@ import { execFile } from 'node:child_process';
 import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
+import { dirname, join, sep } from 'node:path';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recipesDir, repoRoot } from '../helpers.ts';
 
@@ -28,6 +28,7 @@ let packed: PackResult;
  */
 const floorMode = process.env.ASTRO_GRAM_FLOOR === '1';
 const repoPackage = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf-8')) as {
+  version: string;
   peerDependencies: Record<string, string>;
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
@@ -67,6 +68,124 @@ async function write(path: string, content: string): Promise<void> {
   await writeFile(path, content);
 }
 
+/**
+ * The consumer's typed file, checked by `astro check` and never imported by a
+ * page. Each public export is used as documented, then misused under
+ * `@ts-expect-error`: a type that silently resolves to `any` (a module the
+ * shipped sources import is missing, say) makes the directive unused, which
+ * `astro check` reports. Neither `astro check` on its own nor `astro build`
+ * would notice, since the former skips diagnostics inside `node_modules` and
+ * the latter erases type-only imports.
+ */
+const typedExports = `import type { ComponentProps } from 'astro/types';
+import {
+  GramIngredients,
+  GramJsonLd,
+  GramMetrics,
+  GramRecipe,
+  GramRenderError,
+  GramSteps,
+  type MetricName,
+} from 'astro-gram/components';
+import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from 'astro-gram/json-ld';
+import {
+  DEFAULT_PATTERN,
+  GramLoadError,
+  gramLoader,
+  gramSchema,
+  type GramEntryData,
+  type GramLoaderOptions,
+  type GramRecipeData,
+} from 'astro-gram/loader';
+import { IMAGE_KEY, recipeMetadata, type RecipeMetadata } from 'astro-gram/meta';
+import manifest from 'astro-gram/package.json';
+
+declare const recipe: GramRecipeData;
+
+// astro-gram/loader
+const options: GramLoaderOptions = { base: './src/content/recipes', pattern: DEFAULT_PATTERN };
+export const loader = gramLoader(options);
+export const schema = gramSchema;
+export const entry: GramEntryData = recipe;
+export const loadError: GramLoadError = new GramLoadError([]);
+// @ts-expect-error base is a path
+gramLoader({ base: 42 });
+// @ts-expect-error diagnostics are objects
+new GramLoadError(['not a diagnostic']);
+// @ts-expect-error the stored data is the compiled model
+export const notEntry: GramEntryData = 42;
+
+// astro-gram/components
+export const recipeProps: ComponentProps<typeof GramRecipe> = { recipe };
+export const jsonLdProps: ComponentProps<typeof GramJsonLd> = { recipe };
+export const ingredientsProps: ComponentProps<typeof GramIngredients> = { recipe, idPrefix: 'a' };
+export const stepsProps: ComponentProps<typeof GramSteps> = { recipe, idPrefix: 'a' };
+export const metricsProps: ComponentProps<typeof GramMetrics> = { recipe, labels: { portions: 'Parts' } };
+export const metric: MetricName = 'portions';
+export const renderError: GramRenderError = new GramRenderError('Crêpes', 'formatQuantity', new Error('x'));
+// @ts-expect-error GramRecipe takes the compiled model
+export const badRecipeProps: ComponentProps<typeof GramRecipe> = { recipe: 42 };
+// @ts-expect-error GramJsonLd takes the compiled model
+export const badJsonLdProps: ComponentProps<typeof GramJsonLd> = { recipe: 42 };
+// @ts-expect-error GramIngredients takes the compiled model
+export const badIngredientsProps: ComponentProps<typeof GramIngredients> = { recipe: 42 };
+// @ts-expect-error GramSteps takes the compiled model
+export const badStepsProps: ComponentProps<typeof GramSteps> = { recipe: 42 };
+// @ts-expect-error GramMetrics takes the compiled model
+export const badMetricsProps: ComponentProps<typeof GramMetrics> = { recipe: 42 };
+// @ts-expect-error not a metric
+export const badMetric: MetricName = 'not-a-metric';
+// @ts-expect-error the recipe is named by a string
+new GramRenderError(42, 'formatQuantity', null);
+
+// astro-gram/json-ld
+export const jsonLd: string = serializeJsonLd(recipeToJsonLd(recipe, { url: 'https://example.com/' }));
+export const gaps: string[] = richResultGaps(recipeToJsonLd(recipe));
+export const issues = durationIssues(recipe);
+// @ts-expect-error recipeToJsonLd takes the compiled model
+recipeToJsonLd(42);
+// @ts-expect-error durationIssues takes the compiled model
+durationIssues(42);
+
+// astro-gram/meta
+export const metadata: RecipeMetadata = recipeMetadata(recipe);
+export const imageKey: 'image' = IMAGE_KEY;
+// @ts-expect-error recipeMetadata takes the compiled model
+recipeMetadata(42);
+// @ts-expect-error the metadata is an object
+export const notMetadata: number = recipeMetadata(recipe);
+
+// astro-gram/package.json
+export const version: string = manifest.version;
+// @ts-expect-error the version is a string
+export const notVersion: number = manifest.version;
+`;
+
+/** The exit code and the console output of `astro check` in a consumer site. */
+async function astroCheck(projectDir: string): Promise<{ code: number; output: string }> {
+  try {
+    const { stdout, stderr } = await run(join(projectDir, 'node_modules/.bin/astro'), ['check'], { cwd: projectDir });
+    return { code: 0, output: stripVTControlCharacters(stdout + stderr) };
+  } catch (error) {
+    const { code, stdout, stderr } = error as { code: number; stdout: string; stderr: string };
+    return { code, output: stripVTControlCharacters(stdout + stderr) };
+  }
+}
+
+/**
+ * Where Node's lookup finds the package `name` from `from`: the nearest
+ * `node_modules/<name>` up the tree, through symlinks to its real path.
+ */
+async function resolvePackageDir(from: string, name: string): Promise<string> {
+  for (let dir = from; ; dir = dirname(dir)) {
+    try {
+      return await realpath(join(dir, 'node_modules', name));
+    } catch {
+      if (dirname(dir) === dir) throw new Error(`${name} is not reachable from ${from}`);
+    }
+  }
+}
+
 type PackageManager = 'npm' | 'bun' | 'pnpm';
 
 /**
@@ -100,6 +219,11 @@ async function createConsumer(projectDir: string, tarball: string): Promise<void
           astro: floorMode ? floors.astro : repoPackage.devDependencies.astro,
           'astro-gram': `file:${tarball}`,
         },
+        // What `astro check` needs, as a site installs it.
+        devDependencies: {
+          '@astrojs/check': repoPackage.devDependencies['@astrojs/check'],
+          typescript: repoPackage.devDependencies.typescript,
+        },
         // `overrides` pins the transitive @gram-lang/* packages astro-gram pulls in.
         ...(floorMode && {
           overrides: Object.fromEntries(Object.entries(floors).filter(([name]) => name !== 'astro')),
@@ -112,6 +236,36 @@ async function createConsumer(projectDir: string, tarball: string): Promise<void
   await write(
     join(projectDir, 'astro.config.mjs'),
     "import { defineConfig } from 'astro/config';\n\nexport default defineConfig({ site: 'https://example.com' });\n",
+  );
+  await write(join(projectDir, 'tsconfig.json'), JSON.stringify({ extends: 'astro/tsconfigs/strict' }, null, 2));
+  await write(join(projectDir, 'src/typed.ts'), typedExports);
+  await write(
+    join(projectDir, 'src/pages/helpers/[...id].astro'),
+    `---
+import { getCollection } from 'astro:content';
+import { recipeToJsonLd, serializeJsonLd } from 'astro-gram/json-ld';
+import { recipeMetadata } from 'astro-gram/meta';
+import manifest from 'astro-gram/package.json';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+const metadata = recipeMetadata(recipe.data);
+const jsonLd = recipeToJsonLd(recipe.data, { url: new URL(Astro.url.pathname, Astro.site).href });
+---
+
+<html lang="fr">
+  <head><title>{metadata.title}</title></head>
+  <body>
+    <p id="json-ld-type">{String(jsonLd['@type'])}</p>
+    <p id="json-ld-length">{serializeJsonLd(jsonLd).length}</p>
+    <p id="package">{manifest.name}@{manifest.version}</p>
+  </body>
+</html>
+`,
   );
   await write(
     join(projectDir, 'src/content.config.ts'),
@@ -322,6 +476,34 @@ describe('packaged library', () => {
       expect(html).toMatch(/"image":\["https:\/\/example\.com\/_astro\/crepes\.[^"/]+\.webp"\]/);
     });
 
+    it('runs the json-ld and meta helpers and reads astro-gram/package.json in a built page', async () => {
+      const html = await page(projectDir, 'helpers/crepes/index.html');
+
+      expect(html).toContain('<title>Crêpes du dimanche</title>');
+      expect(html).toContain('<p id="json-ld-type">Recipe</p>');
+      expect(html).toMatch(/<p id="json-ld-length">[1-9]\d+<\/p>/);
+      expect(html).toContain(`<p id="package">astro-gram@${repoPackage.version}</p>`);
+    });
+
+    // A dependency found in the repository or a parent folder (a workspace
+    // symlink, a dev dependency) would hide a missing or misdeclared one.
+    it("resolves astro-gram and its dependencies inside the consumer's own node_modules", async () => {
+      const site = await realpath(projectDir);
+      const astroGram = await resolvePackageDir(site, 'astro-gram');
+      const names = [...Object.keys(repoPackage.dependencies), ...Object.keys(repoPackage.peerDependencies)];
+      const resolved = await Promise.all(names.map(async (name) => [name, await resolvePackageDir(astroGram, name)]));
+
+      expect(astroGram.startsWith(site + sep)).toBe(true);
+      expect(resolved.filter(([, dir]) => !dir!.startsWith(site + sep))).toEqual([]);
+    });
+
+    it('type-checks every public export, misuse included, with astro check', async () => {
+      const { code, output } = await astroCheck(projectDir);
+
+      expect(output).toMatch(/0 errors/);
+      expect(code).toBe(0);
+    }, 120_000);
+
     it('renders the recipe through render(entry) with the packaged stylesheet', async () => {
       const html = await page(projectDir, 'rendu/crepes/index.html');
 
@@ -375,5 +557,33 @@ describe('packaged library', () => {
         `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
       );
     });
+
+    // Runs last in this site: it mutates the installed copy, then restores it.
+    // One package manager is enough, the check reads the same files in all three.
+    it.runIf(packageManager === 'npm')(
+      'fails astro check when a public export of the installed package loses its types',
+      async () => {
+        const jsonLdSource = join(await realpath(join(projectDir, 'node_modules/astro-gram')), 'src/json-ld.ts');
+        const original = await readFile(jsonLdSource, 'utf-8');
+        const typeImport = "import type { GramRecipeData } from './compile.ts';";
+        // The type of `recipe` in `recipeToJsonLd(recipe)` now resolves to `any`.
+        const broken = original.replace(typeImport, "import type { GramRecipeData } from './missing.ts';");
+        const probeLine =
+          typedExports.split('\n').findIndex((line) => line.includes('@ts-expect-error recipeToJsonLd')) + 1;
+
+        expect(broken).not.toBe(original);
+        await writeFile(jsonLdSource, broken);
+        try {
+          const { code, output } = await astroCheck(projectDir);
+
+          expect(code).not.toBe(0);
+          expect(probeLine).toBeGreaterThan(0);
+          expect(output).toMatch(new RegExp(`typed\\.ts:${probeLine}:\\d+ - error ts\\(2578\\)`));
+        } finally {
+          await writeFile(jsonLdSource, original);
+        }
+      },
+      120_000,
+    );
   });
 });
