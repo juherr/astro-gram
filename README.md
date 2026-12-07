@@ -287,7 +287,8 @@ also required somewhere stays unmarked. A compound amount is published worked ou
 format would turn `4 cuillères à soupe` into `1/4 cup` (#70). An alternative
 (`@butter{20 g}|@margarine{20 g}`) stays one entry, as `GramIngredients` shows it: each option
 with its own amount and optional label, joined with Gram's localized `or`
-(`20 g butter or 20 g margarine`, `30 g noix (optionnel) ou 20 g graines`).
+(`20 g butter or 20 g margarine`, `30 g noix (optionnel) ou 20 g graines`). In
+`recipeInstructions`, a step names its options the same way (`Knead butter or margarine…`).
 
 #### Durations
 

@@ -4,7 +4,7 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileGramFile } from '../../src/compile.ts';
+import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
 import { ingredientGroups, localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 import { fixturesDir, recipesDir } from '../helpers.ts';
@@ -51,6 +51,18 @@ describe('recipeToJsonLd', () => {
       "Cuire 25 min, jusqu'à ce que le dessus soit doré.",
       'Refroidir 1 h avant de découper.',
     ]);
+  });
+
+  it('writes an alternative in a step as its options joined with the localized or, never as "alternative" (#74)', async () => {
+    const steps = (recipe: GramRecipeData) => JSON.stringify(recipeToJsonLd(recipe).recipeInstructions);
+    const kitchenSink = await load(join(fixturesDir, 'components'), 'kitchen-sink.gram');
+    const french = await load(join(fixturesDir, 'alternatives'), 'alternatives-fr.gram');
+    const cookware = await load(join(fixturesDir, 'alternatives'), 'cookware.gram');
+
+    expect(steps(kitchenSink)).toContain('Knead butter or margarine into the bowl');
+    expect(steps(french)).toContain('beurre ou margarine');
+    expect(steps(cookware)).toContain('Heat oil in a pan or pot.');
+    expect(steps(kitchenSink) + steps(french) + steps(cookware)).not.toMatch(/\balternative\b/);
   });
 
   it('uses a flat step list for a recipe without sections', async () => {

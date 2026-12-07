@@ -188,11 +188,13 @@ function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: s
 }
 
 function instructions(recipe: GramRecipeData): unknown[] | undefined {
+  // An alternative reads as `GramSteps` shows it: its options joined with the UI language's `or`.
+  const or = rendererStrings(resolveLang(recipe)).or;
   const sections = recipe.sections.map((section) => ({
     name: section.title ?? undefined,
     steps: section.steps
       .filter((step): step is ProcessedStep => step.type === 'step')
-      .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step) }))
+      .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step, or) }))
       .filter((step) => step.text !== ''),
   }));
   const named = sections.filter((section) => section.steps.length > 0);
@@ -202,22 +204,25 @@ function instructions(recipe: GramRecipeData): unknown[] | undefined {
   return list(named.flatMap((section) => section.steps));
 }
 
-function stepText(recipe: GramRecipeData, step: ProcessedStep): string {
+function stepText(recipe: GramRecipeData, step: ProcessedStep, or: string): string {
   const body = joinStepTokens(
     step.content ?? [],
-    (token) => tokenText(recipe, token),
+    (token) => tokenText(recipe, token, or),
     (token) => typeof token !== 'string' && token.type !== 'comment',
   );
   return [step.action, body].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
-function tokenText(recipe: GramRecipeData, token: StepToken): string {
+function tokenText(recipe: GramRecipeData, token: StepToken, or: string): string {
   if (typeof token === 'string') return token;
   // Kitchen's `Usage` has `type?: string`, so `StepToken` does not narrow on `type`: its fields are read as untyped JSON.
   const item = token as unknown as Record<string, unknown> & { quantity?: { text?: string } };
   switch (item.type) {
     case 'comment':
       return '';
+    // `@butter|@margarine`, and cookware (`#pan|#pot`), which Gram compiles the same way.
+    case 'alternative':
+      return Array.isArray(item.options) ? item.options.map((option: StepToken) => tokenText(recipe, option, or)).join(` ${or} `) : '';
     case 'timer':
     case 'temperature':
       return item.quantity?.text ? `${item.quantity.text} ${String(item.unit ?? '')}`.trim() : String(item.raw ?? '');
