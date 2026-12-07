@@ -787,6 +787,8 @@ Decisions:
 - **Sources shipped as TypeScript and `.astro`**, like Starlight: Astro and Vite compile them, so
   there is no build step. The loader therefore only runs inside Astro (or Vite).
 
+The architecture decision records behind these choices are in [docs/adr/](docs/adr/README.md).
+
 ## Trust boundary
 
 Recipe files, the modules they `@use` and `<base>/.gram/config.yaml` are trusted author input,
