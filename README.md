@@ -874,7 +874,13 @@ mise install         # Node 26 and Bun, from mise.toml
 bun install
 bun run typecheck    # tsc, then astro check on src/ components and on the example
 bun run test             # unit, component and integration tests (Astro builds of the example)
+bun run check            # fast loop: lint, format check, unit and component tests
+bun run verify           # what CI's verify job runs, coverage floor and package check included
+mise exec -- bun run verify:full   # verify, then REUSE, ADRs, security self-test, browser tests
 ```
+
+CONTRIBUTING's *Quality gates* section lists every check, the two required ones and what only
+CI runs.
 
 Browser tests (Playwright, Chromium only for now) live in `test/e2e/` and run against the built
 example site, served by `astro preview` on port 4322. They are not part of `bun run test`; CI runs
@@ -913,7 +919,7 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
 is pushed. A `build` job, with read access only, runs `bun install` and `bun run verify`, checks
-that the tag matches the `version` of `package.json` and uploads the `npm pack` tarball as an
+the licensing metadata (REUSE) and the ADRs as CI does, checks that the tag matches the `version` of `package.json` and uploads the `npm pack` tarball as an
 artifact. A `publish` job, the only one allowed to request an OIDC token, checks nothing out,
 installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
 from `mise.toml`): it publishes that very tarball with
