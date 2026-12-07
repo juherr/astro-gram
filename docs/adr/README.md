@@ -19,7 +19,7 @@ summarize the same decisions for daily work.
 | [0004](0004-ship-sources-without-build-step.md) | Ship TypeScript and Astro sources without a build step | accepted |
 | [0005](0005-gpl-with-output-exception-and-mit-stylesheets.md) | License under GPL-3.0-or-later with an output exception and MIT stylesheets | accepted |
 | [0006](0006-isolated-npm-publication-with-provenance.md) | Publish to npm with provenance from an isolated job | accepted |
-| [0007](0007-astro-specific-quality-toolchain.md) | Adopt an Astro-specific quality toolchain | proposed |
+| [0007](0007-astro-specific-quality-toolchain.md) | Adopt an Astro-specific quality toolchain | accepted |
 
 ## Status
 
