@@ -207,8 +207,11 @@ CodeQL, GitHub secret scanning and push protection are evaluated at the public r
    here; the weekly run surfaces it outside pull requests.
 2. **Semgrep is not hash-pinned**: mise installs it from PyPI through uv by version, without
    hashes of the package and its dependencies.
-3. **The `.astro` gap remains**: Semgrep sees `set:html` but not what reaches it; tests on the
-   renderer's output (`test/active-content.ts`) pin the escaping behind the reviewed sinks.
+3. **The `.astro` gap remains**: the local rules inventory the `set:html` sinks; they do not
+   prove what flows into `html` or `json`. Tests pin that: `test/active-content.ts` on the
+   renderer's output (used by `test/components/gram-recipe.test.ts` and
+   `test/unit/loader.test.ts`) and the `serializeJsonLd` tests of `test/unit/json-ld.test.ts` on
+   the JSON-LD escaping. The two allowed sinks are permanent reviewed exceptions on that ground.
 4. **Network needed**: OSV-Scanner queries the OSV database and Semgrep downloads the registry
    packs at each run.
 

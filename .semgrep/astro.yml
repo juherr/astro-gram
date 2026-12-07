@@ -7,6 +7,16 @@
 # without escaping it, so each sink is reviewed: the two below are the only
 # ones allowed, each pinned to its file and to the exact expression that was
 # reviewed. Any other `set:html`, in any .astro file, is a finding.
+#
+# These rules inventory the sinks; they do not prove what flows into `html`
+# or `json`. Tests pin that: test/active-content.ts (the renderer output,
+# used by test/components/gram-recipe.test.ts and test/unit/loader.test.ts)
+# and the `serializeJsonLd` tests of test/unit/json-ld.test.ts ("cannot
+# close the script element or inject markup", "escapes ampersands and
+# JavaScript line separators"). The two allowed sinks are permanent
+# reviewed exceptions on that ground (review: permanent, ref: #88): they
+# are the components' purpose, and the tests, not a review date, guard
+# what reaches them.
 rules:
   - id: astro-set-html
     languages: [generic]
@@ -22,9 +32,10 @@ rules:
         - src/components/GramJsonLd.astro
     pattern-regex: set:html
 
-  # The official @gram-lang/renderer output, stored by the loader in
-  # rendered.html (test/active-content.ts, used by test/components/gram-recipe.test.ts
-  # and test/unit/loader.test.ts, pins its escaping).
+  # Permanent reviewed exception: the official @gram-lang/renderer output,
+  # stored by the loader in rendered.html (test/active-content.ts, used by
+  # test/components/gram-recipe.test.ts and test/unit/loader.test.ts, pins
+  # its escaping).
   - id: astro-set-html-gram-recipe
     languages: [generic]
     severity: ERROR
@@ -37,7 +48,9 @@ rules:
       - pattern-regex: set:html
       - pattern-not-regex: '<Fragment set:html=\{html\} />'
 
-  # JSON-LD serialized by serializeJsonLd(), which escapes `<` and `>`.
+  # Permanent reviewed exception: JSON-LD serialized by serializeJsonLd(),
+  # which escapes `<`, `>`, `&` and the JavaScript line separators
+  # (test/unit/json-ld.test.ts, `serializeJsonLd`).
   - id: astro-set-html-gram-json-ld
     languages: [generic]
     severity: ERROR
