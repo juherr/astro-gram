@@ -236,6 +236,8 @@ Each gate passes on the repository and rejects its negative cases in
 - [Issue #88](https://github.com/juherr/astro-gram/issues/88) - dependency, secret and static scanning.
 - [Issue #110](https://github.com/juherr/astro-gram/issues/110) - code scanning, CodeQL, secret scanning and push protection once public.
 - [Issue #111](https://github.com/juherr/astro-gram/issues/111) - image path and glob symlink confinement.
+- [Issue #119](https://github.com/juherr/astro-gram/issues/119) - mise tool pin updates.
+- [Issue #120](https://github.com/juherr/astro-gram/issues/120) - Semgrep rule pinning.
 - [CodeQL CLI license](https://github.com/github/codeql-cli-binaries/blob/main/LICENSE.md) - analysis of open-source codebases only.
 
 ## More Information
