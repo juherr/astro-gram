@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { repoRoot } from '../helpers.ts';
+
+// The contributor and agent instructions name ADRs, scripts and banned suppressions that live
+// elsewhere in the repository. These checks keep them from drifting apart.
+
+const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf-8');
+
+const agents = read('AGENTS.md');
+
+const adrDir = join(repoRoot, 'docs/adr');
+const adrs = readdirSync(adrDir)
+  .filter((file) => /^\d{4}-.+\.md$/.test(file))
+  .sort()
+  .map((file) => {
+    const frontmatter = /^---\n([\s\S]*?)\n---/.exec(readFileSync(join(adrDir, file), 'utf-8'));
+    if (!frontmatter?.[1]) throw new Error(`${file} has no frontmatter`);
+    const body = frontmatter[1];
+    const field = (name: string) => new RegExp(`^${name}: *"?(.*?)"?$`, 'm').exec(body)?.[1];
+    return { number: file.slice(0, 4), file, status: field('status'), title: field('title') };
+  });
+const accepted = adrs.filter((adr) => adr.status === 'accepted');
+
+describe('docs consistency', () => {
+  it('finds the ADRs and at least one accepted one', () => {
+    expect(accepted.length).toBeGreaterThan(0);
+  });
+
+  it('lists in AGENTS.md exactly the ADRs whose status is accepted', () => {
+    const intro = agents.slice(0, agents.indexOf('\n## '));
+    const list = intro.slice(intro.indexOf('The accepted ones:'));
+    const listed = [...list.matchAll(/^- (\d{4}): /gm)].map((match) => match[1]);
+    expect(listed).toEqual(accepted.map((adr) => adr.number));
+  });
+
+  it('indexes every ADR in docs/adr/README.md with its frontmatter title and status', () => {
+    const index = [...read('docs/adr/README.md').matchAll(/^\| \[(\d{4})\]\((.+?)\) \| (.+?) \| (\w+) \|$/gm)].map(
+      ([, number, file, title, status]) => ({ number, file, status, title }),
+    );
+    expect(index).toEqual(adrs);
+  });
+
+  it.each(['AGENTS.md', 'CONTRIBUTING.md', '.github/pull_request_template.md'])(
+    'names only package.json scripts after `bun run` in %s',
+    (path) => {
+      const scripts = Object.keys((JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts);
+      const named = [...read(path).matchAll(/\bbun run ([\w:-]+)/g)].map((match) => match[1] ?? '');
+      expect(named.length).toBeGreaterThan(0);
+      expect(named.filter((name) => !scripts.includes(name))).toEqual([]);
+    },
+  );
+
+  it('keeps CLAUDE.md a thin import of AGENTS.md', () => {
+    const claude = read('CLAUDE.md');
+    expect(claude.split('\n')).toContain('@AGENTS.md');
+    // Shared instructions belong in AGENTS.md: CLAUDE.md holds only short Claude-specific notes.
+    expect(claude).not.toMatch(/^#{1,6} /m);
+    expect(claude.trimEnd().split('\n').length).toBeLessThanOrEqual(20);
+  });
+});

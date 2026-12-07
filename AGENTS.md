@@ -31,6 +31,8 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
 - 0009: validate the npm package with a tarball check (exports targets, files, import closure)
   and consumer builds that type-check every public export; publint and arethetypeswrong are not
   gates.
+- 0010: accept contributions inbound = outbound, under the license of the file they go into,
+  without a CLA or DCO sign-off; contributors keep their copyright.
 - 0011: consolidate the mandatory CI checks into one aggregate gate per workflow
   (`quality-gate`, `security-gate`), failing closed; CODEOWNERS stays advisory until a ruleset
   requires review.
