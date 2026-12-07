@@ -935,6 +935,14 @@ publishes nothing and works while the package is still private. `rehearse` stays
 `npm` environment on purpose: that environment only deploys from `v*` tags, and a rehearsal runs
 from any branch.
 
+## Contributing and security
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to propose a change, review, commit conventions, the
+  compatibility, deprecation and support policies, and the licensing terms of contributions.
+- [SECURITY.md](SECURITY.md): report a vulnerability privately, never in a public issue.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): the Contributor Covenant 2.1.
+- [AGENTS.md](AGENTS.md): instructions for coding agents (`CLAUDE.md` imports it).
+
 ## Licensing
 
 astro-gram is free software, licensed under the GNU General Public License, version 3 or later

@@ -65,5 +65,8 @@ and the fix belongs upstream (#70).
 - License astro-gram under GPL-3.0-or-later with a GPLv3 Section 7 exception for the output it
   produces from your recipes (`LICENSE-EXCEPTIONS.md`); the two stylesheets are MIT
   (`LICENSE-MIT`)
+- Document the security policy (`SECURITY.md`), the code of conduct (Contributor Covenant 2.1)
+  and the contribution policies: public API, semantic versioning before 1.0, deprecation,
+  supported versions and inbound = outbound licensing (`CONTRIBUTING.md`)
 
 [0.1.0]: https://github.com/juherr/astro-gram/releases/tag/v0.1.0
