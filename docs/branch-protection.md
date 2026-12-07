@@ -31,7 +31,7 @@ button. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
 | `deletion`, `non_fast_forward` | on | `main` cannot be deleted or force-pushed |
 | `pull_request` | on, 0 approvals, code-owner review not required, conversations resolved | every change goes through a pull request; a sole maintainer cannot approve their own |
 | Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368) | the two aggregate gates; `codecov/patch` and `codecov/project` are added at activation, once seen on fork and Dependabot pull requests (step 3 below) |
-| Up-to-date branch (`strict`) | off | stacked pull requests and a sole maintainer: strict mode forces a rebase after every merge below |
+| Up-to-date branch (`strict`) | on | the gates must have passed on the tree that lands on `main`, not on a stale base. Only `main` is targeted, so pull requests stacked on another branch are unaffected; the cost is a branch update and a new CI run before each merge into `main`. A merge queue would remove that wait, but GitHub offers it only "in any public repository owned by an organization, or in private repositories owned by organizations using GitHub Enterprise Cloud" (github/docs, `data/reusables/gated-features/merge-queue.md`, 2026-12-07), and this repository is user-owned |
 | Bypass | the repository admin role (actor id 5, unverified: see *Open items*), `pull_request` mode only | an admin may merge a pull request past a stuck check (a Codecov outage, an Actions billing stop), never push to `main` directly |
 | Merge methods | merge, squash, rebase | the three enabled in the repository settings |
 

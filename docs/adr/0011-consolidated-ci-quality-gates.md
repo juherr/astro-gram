@@ -160,8 +160,8 @@ the Pages `build` stay advisory. Alongside:
 - **Release build**: the release `build` job also checks REUSE and the ADRs, as CI does.
 - **Review**: `.github/CODEOWNERS` owns the sensitive paths, advisory while no rule requires
   code-owner review; `.github/rulesets/main.json` is prepared (pull request required, no force
-  push or deletion, the two gates, admin bypass in `pull_request` mode) and imported at the
-  public switch.
+  push or deletion, the two gates on a branch up to date with `main`, admin bypass in
+  `pull_request` mode) and imported at the public switch.
 - **Weakening a gate** (removing a job, lowering a threshold, a skip, a scanner flag) needs a
   superseding ADR and the maintainer's approval; agents may not do it.
 
@@ -182,6 +182,10 @@ the Pages `build` stay advisory. Alongside:
    review.
 3. **Codecov coupling**: a Codecov outage blocks merges, through `fail_ci_if_error` and the
    required statuses; the admin bypass is the escape hatch.
+4. **Up-to-date branches**: the ruleset requires a pull request to be up to date with `main`, so
+   each merge into `main` waits for a branch update and a new CI run. Only `main` is targeted, so
+   pull requests stacked on another branch are unaffected. A merge queue would remove the wait
+   once the repository is owned by an organization, the only owners GitHub offers it to.
 
 ### Neutral
 

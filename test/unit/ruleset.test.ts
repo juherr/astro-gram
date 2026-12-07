@@ -56,6 +56,12 @@ describe('.github/rulesets/main.json', () => {
     for (const check of checks) expect(check.integration_id).toBe(GITHUB_ACTIONS_APP_ID);
   });
 
+  // A gate that passed on a stale base says nothing about the merge result;
+  // the ruleset targets only main, so stacked pull requests are unaffected.
+  it('requires the branch to be up to date with main before merging', () => {
+    expect(rule('required_status_checks')?.parameters?.strict_required_status_checks_policy).toBe(true);
+  });
+
   // docs/branch-protection.md: the Codecov statuses are added only after a
   // fork and a Dependabot pull request have been seen reporting them.
   it('does not require the Codecov statuses before they are seen on fork and Dependabot pull requests', () => {
