@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import { GramJsonLd, GramRecipe } from 'astro-gram/components';
+import 'astro-gram/styles.css';
 
 export async function getStaticPaths() {
   const recipes = await getCollection('recipes');
