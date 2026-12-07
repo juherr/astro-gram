@@ -94,6 +94,43 @@ describe('recipeToJsonLd', () => {
   });
 });
 
+describe('recipeToJsonLd optional ingredients', () => {
+  const dir = join(fixturesDir, 'optional');
+
+  it('marks an optional ingredient with the localized label, as GramIngredients does', async () => {
+    // A mention marked `@?` in every one of its mentions, a bare one, one in
+    // two sections, one in incompatible units (two shopping entries).
+    expect(recipeToJsonLd(await load(dir, 'options.gram')).recipeIngredient).toEqual([
+      '100 g sucre',
+      '1 gousse vanille (optionnel)',
+      'sel (optionnel)',
+      '30 g beurre',
+      '60 g farine (optionnel)',
+      '1 c. à s. farine (optionnel)',
+      '2 c. à c. zeste (optionnel)',
+    ]);
+  });
+
+  it('keeps an ingredient required when one of its mentions is, a module included', async () => {
+    // `sugar` is optional in the recipe and required in the imported module;
+    // `zest` is optional in both. Quantities stay as Gram formats them (#70).
+    expect(recipeToJsonLd(await load(dir, 'extras.gram')).recipeIngredient).toEqual([
+      '2 tsp zest (optional)',
+      '15 g sugar',
+      '200 g flour',
+      '50-75 g nuts (optional)',
+      '18 tbsp butter (optional)',
+    ]);
+  });
+
+  it("labels in the loader's default language a recipe without a language of its own", async () => {
+    const recipe = await load(dir, 'untagged.gram');
+
+    expect(recipeToJsonLd(recipe).recipeIngredient).toEqual(['salt (optional)', 'pepper']);
+    expect(recipeToJsonLd({ ...recipe, astroGram: { lang: 'fr' } }).recipeIngredient).toEqual(['salt (optionnel)', 'pepper']);
+  });
+});
+
 describe('recipeToJsonLd durations', () => {
   const withMeta = async (meta: Record<string, string>) => {
     const recipe = await load(recipesDir, 'salade-minute.gram');

@@ -45,6 +45,8 @@ Schema.org structured data, a typed reading of the frontmatter and optional styl
   total only on request (`durations="computed"`)
 - Publish the `published` and `updated` frontmatter dates as `datePublished` and `dateModified`,
   validated against an ISO 8601 profile
+- Mark an optional ingredient in `recipeIngredient` with the localized label `GramIngredients`
+  shows (`1 gousse vanille (optionnel)`), only when every mention of it is optional (#71)
 - Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
   that lists unreadable values in `issues` instead of guessing them
 - Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`

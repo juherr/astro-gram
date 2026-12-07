@@ -276,6 +276,14 @@ one the page shows.
 in practice `image`, which Gram does not hold) and `durationIssues()` (the authored durations
 left out, and why).
 
+#### Ingredients
+
+`recipeIngredient` lists Gram's compiled shopping list, one string per entry: the amount Gram
+adds up, then the name (`600 g farine`). An ingredient marked `@?` in every one of its mentions,
+modules included, ends with the label `GramIngredients` shows, from Gram's UI strings in the
+component language (`1 gousse vanille (optionnel)`, `50-75 g nuts (optional)`); one that is
+also required somewhere stays unmarked.
+
 #### Durations
 
 Structured data publishes the durations the author wrote, under three astro-gram frontmatter

@@ -1,0 +1,7 @@
+---
+title: Extras
+language: en
+---
+@use "./_parts/topping.gram" as &topping
+
+[Mix] @flour{200 g}, @?nuts{50-75 g}, @?butter{1 cup + 2 tbsp}, @?sugar{5 g}, @?zest{1 tsp} and &topping{}.

@@ -89,18 +89,60 @@ export function readAmounts(quantities: Record<string, string[]>): Amounts {
 }
 
 /**
- * The quantity written before each `recipeIngredient` entry, by ingredient:
- * an entry is `<quantity> <name>`, matched on the longest model name it ends
- * with. An entry naming no ingredient of the model is kept under its own text.
+ * The quantity written before each `recipeIngredient` entry, by ingredient,
+ * and the ingredient of each entry marked optional, once per entry: an
+ * ingredient bought in two units is listed twice when both entries carry the
+ * marker, once when only one does (compare with `sourceOptionalEntries`). An entry is
+ * `<quantity> <name>`, then ` <marker>` when it is optional: only that exact
+ * suffix is taken off, so a parenthesis of the name itself stays, and a
+ * marker in another language or case leaves the entry unmatched. The name is
+ * the longest model name the entry ends with; an entry naming no ingredient
+ * of the model is kept under its own text.
  */
-export function jsonLdQuantities(recipeIngredient: readonly string[], names: readonly string[]): Record<string, string[]> {
+export function jsonLdIngredients(
+  recipeIngredient: readonly string[],
+  names: readonly string[],
+  optionalMarker: string,
+): { quantities: Record<string, string[]>; optional: string[] } {
   const quantities: Record<string, string[]> = {};
-  for (const entry of recipeIngredient) {
+  const optional: string[] = [];
+  for (const published of recipeIngredient) {
+    const marked = published.endsWith(` ${optionalMarker}`);
+    const entry = marked ? published.slice(0, -optionalMarker.length - 1) : published;
     const name = names.filter((n) => entry === n || entry.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
-    const list = (quantities[name ?? entry] ??= []);
+    const list = (quantities[name ?? published] ??= []);
     if (name !== undefined && entry !== name) list.push(entry.slice(0, -name.length));
+    if (marked) optional.push(name ?? published);
   }
-  return quantities;
+  return { quantities, optional: optional.sort() };
+}
+
+/**
+ * The ingredients the compiled model makes optional: every mention of the
+ * ingredient, in every section and module, is marked `@?`. Read from the
+ * sections' usages by id, not from the shopping list, whose `modifiers` is
+ * the union of the mentions.
+ */
+export function sourceOptional(recipe: GramRecipeData): string[] {
+  return sourceOptionalEntries(recipe)
+    .filter((name, index, all) => all.indexOf(name) === index)
+    .sort();
+}
+
+/**
+ * `sourceOptional`, once per shopping list entry: an optional ingredient
+ * bought in incompatible units (Gram's `multiUnit` entries) is listed once
+ * per unit, as the structured data publishes it.
+ */
+export function sourceOptionalEntries(recipe: GramRecipeData): string[] {
+  const usages = recipe.sections.flatMap((section) => section.ingredients ?? []);
+  return (recipe.shopping_list as ShoppingItem[])
+    .filter((item) => {
+      const mentions = usages.filter((usage) => usage.id === item.id);
+      return mentions.length > 0 && mentions.every((usage) => usage.modifiers?.includes('optional'));
+    })
+    .map(nameOf)
+    .sort();
 }
 
 /**
@@ -136,6 +178,21 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
     }
   }
   return quantities;
+}
+
+/**
+ * The ingredients a native list marks optional (`GramIngredients`): those
+ * whose every row carries the optional marker. The renderer's shopping list
+ * shows no marker.
+ */
+export function visibleOptional(html: string, scope = ''): string[] {
+  const document = new JSDOM(html).window.document;
+  const rows = new Map<string, boolean[]>();
+  for (const row of document.querySelectorAll(`${scope} .astro-gram-ingredient:not(.astro-gram-ingredient-reference)`)) {
+    const name = normalizeQuantity(row.querySelector('.astro-gram-ingredient-name')?.textContent ?? '');
+    rows.set(name, [...(rows.get(name) ?? []), row.querySelector('.astro-gram-ingredient-optional') !== null]);
+  }
+  return [...rows].filter(([, marks]) => marks.every(Boolean)).map(([name]) => name).sort();
 }
 
 /**

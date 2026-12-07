@@ -10,7 +10,15 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { a11yFindings } from '../a11y.ts';
 import { compileGramFile } from '../../src/compile.ts';
 import { exampleRoot, recipesDir, repoRoot } from '../helpers.ts';
-import { jsonLdQuantities, readAmounts, sourceAmounts, visibleQuantities, withoutCounts } from '../ingredient-quantities.ts';
+import {
+  jsonLdIngredients,
+  readAmounts,
+  sourceAmounts,
+  sourceOptionalEntries,
+  visibleQuantities,
+  withoutCounts,
+} from '../ingredient-quantities.ts';
+import { localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 
 const dist = join(exampleRoot, 'dist');
 const recipeIds = ['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute'];
@@ -303,7 +311,13 @@ describe('example site build', () => {
       const jsonLd = jsonLdOf(await canonical());
       const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
       const source = sourceAmounts(recipe);
-      const published = readAmounts(jsonLdQuantities(jsonLd.recipeIngredient as string[], Object.keys(source)));
+      const lang = resolveLang(recipe);
+      const { quantities, optional } = jsonLdIngredients(
+        jsonLd.recipeIngredient as string[],
+        Object.keys(source),
+        `(${localeLowerCase(rendererStrings(lang).optional, lang)})`,
+      );
+      const published = readAmounts(quantities);
       // The renderer's shopping list writes the name first and leaves counts
       // out (`œufs`, not `3 œufs`); the native page lists quantities per
       // section (`80 g farine` and `200 g farine`), which Gram adds up to the
@@ -312,6 +326,7 @@ describe('example site build', () => {
       const shown = readAmounts(visibleQuantities(await page(`${path}/index.html`), native ? 'native' : 'renderer'));
 
       expect(published).toEqual(source);
+      expect(optional).toEqual(sourceOptionalEntries(recipe));
       expect(shown).toEqual(native ? source : withoutCounts(source));
     });
   });
