@@ -71,9 +71,13 @@ export function checkExports(manifest: PackageManifest, paths: string[]): string
   if (manifest.exports === undefined) {
     return ['package.json has no "exports" map: the public entry points are undefined'];
   }
+  const targets = exportTargets(manifest.exports);
+  if (targets.length === 0) {
+    return ['package.json "exports" has no usable export target: the public entry points are undefined'];
+  }
   const packed = new Set(paths);
   const problems: string[] = [];
-  for (const { subpath, target } of exportTargets(manifest.exports)) {
+  for (const { subpath, target } of targets) {
     const label = `exports "${subpath}" → "${target}"`;
     const path = posix.normalize(target);
     const invalid = invalidSegment(target);

@@ -120,6 +120,20 @@ describe('checkExports', () => {
     ]);
   });
 
+  it.each([
+    ['null', null],
+    ['{}', {}],
+    ['[]', []],
+    ['{ "./x": {} }', { './x': {} }],
+    ['{ "./x": null }', { './x': null }],
+    ['{ "./x": { "import": null } }', { './x': { import: null } }],
+  ])('fails when exports %s has no usable export target', (_, exports) => {
+    const { files } = validPackage();
+    expect(checkExports({ name: 'astro-gram', exports }, Object.keys(files))).toEqual([
+      'package.json "exports" has no usable export target: the public entry points are undefined',
+    ]);
+  });
+
   it('reports an export target missing from the tarball though `files` covers it', () => {
     const { manifest, files } = validPackage();
     expect(checkExports(manifest, Object.keys(without(files, 'src/loader.ts')))).toEqual([
