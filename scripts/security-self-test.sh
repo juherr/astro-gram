@@ -360,6 +360,68 @@ case_secrets() {
     bash "$secrets" "$work/secrets-shallow"
 }
 
+# gitleaks_ignore <repository> <reason> <reference> <review> <fingerprint>:
+# writes the repository's .gitleaksignore with one documented exception;
+# an empty field leaves its comment line out.
+gitleaks_ignore() {
+  {
+    [ -z "$2" ] || printf '# reason: %s\n' "$2"
+    [ -z "$3" ] || printf '# ref: %s\n' "$3"
+    [ -z "$4" ] || printf '# review: %s\n' "$4"
+    printf '%s\n' "$5"
+  } > "$1/.gitleaksignore"
+}
+
+# run_in <directory> <command>...: runs the command from <directory>.
+run_in() (
+  cd "$1" && shift && "$@"
+)
+
+case_secret_exceptions() {
+  local secrets="$root/scripts/security-secrets.sh" dir fingerprint soon yesterday
+
+  dir="$work/secrets-excepted"
+  git init -q "$dir"
+  printf 'export GITHUB_TOKEN=%s\n' "gh""p_$(openssl rand -hex 18)" > "$dir/deploy.sh"
+  commit_all "$dir" 'canary: committed token'
+  fingerprint="$(git -C "$dir" rev-parse HEAD):deploy.sh:github-pat:1"
+  soon="$(bun -e 'console.log(new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10))')"
+  yesterday="$(bun -e 'console.log(new Date(Date.now() - 864e5).toISOString().slice(0, 10))')"
+
+  # A documented fingerprint silences that one finding.
+  gitleaks_ignore "$dir" 'Canary token, revoked.' '#117' "$soon" "$fingerprint"
+  expect_pass gitleaks-exception-documented -- bash "$secrets" "$dir"
+
+  gitleaks_ignore "$dir" '' '#117' "$soon" "$fingerprint"
+  expect_reject gitleaks-exception-without-reason "$fingerprint: missing reason" -- \
+    bash "$secrets" "$dir"
+
+  gitleaks_ignore "$dir" 'Canary token, revoked.' '#117' "$yesterday" "$fingerprint"
+  expect_reject gitleaks-exception-review-past "$fingerprint: review date $yesterday is past" -- \
+    bash "$secrets" "$dir"
+
+  # Gitleaks also honours a fingerprint without its commit, which silences
+  # the finding in every commit: the scope must name the commit.
+  gitleaks_ignore "$dir" 'Canary token, revoked.' '#117' "$soon" 'deploy.sh:github-pat:1'
+  expect_reject gitleaks-exception-without-commit \
+    'deploy.sh:github-pat:1: not a <commit>:<file>:<rule>:<line> fingerprint' -- \
+    bash "$secrets" "$dir"
+  # Only the scanned repository's .gitleaksignore counts, the one the
+  # policy check reads: Gitleaks would also read one from the current
+  # directory.
+  mv "$dir/.gitleaksignore" "$work/.gitleaksignore"
+  gitleaks_ignore "$work" 'Canary token, revoked.' '#117' "$soon" "$fingerprint"
+  expect_reject gitleaks-ignore-outside-repository 'RuleID:      github-pat' -- \
+    run_in "$work" bash "$secrets" "$dir"
+  rm "$work/.gitleaksignore"
+
+  # A config that does not extend the default rules replaces them: the
+  # token would go unreported.
+  printf '[[rules]]\nid = "canary-rule"\nregex = %s\n' "'''canary-[0-9]{40}'''" > "$dir/.gitleaks.toml"
+  expect_reject gitleaks-config-without-default-rules '[extend] useDefault = true' -- \
+    bash "$secrets" "$dir"
+}
+
 # A Git work tree holding a copy of the directories security:sast scans,
 # where Semgrep resolves the `paths:` of the local rules.
 new_sast_project() {
@@ -430,6 +492,7 @@ EOF
 case_repository_scanners() {
   expect_pass osv-exception-policy -- bun "$root/scripts/check-osv-exceptions.mjs" "$root/osv-scanner.toml"
   expect_pass security:dependencies -- bun run --cwd "$root" security:dependencies
+  expect_pass gitleaks-exception-policy -- bun "$root/scripts/check-gitleaks-exceptions.mjs" "$root"
   expect_pass security:secrets -- bun run --cwd "$root" security:secrets
   expect_pass security:sast -- bun run --cwd "$root" security:sast
 }
@@ -440,6 +503,7 @@ main() {
   case_repository_workflows
   case_dependencies
   case_secrets
+  case_secret_exceptions
   case_sast
   case_repository_scanners
   if [ "$failures" -gt 0 ]; then

@@ -15,7 +15,12 @@
 # repository without commits, and on a directory that is not a repository.
 # Gitleaks exits 1 when it finds a leak; this script keeps that status.
 # Inline `gitleaks:allow` comments are ignored: an exception goes only
-# through a reviewed configuration file (.gitleaks.toml).
+# through a reviewed file of the scanned repository, checked against the
+# policy first (scripts/check-gitleaks-exceptions.mjs): a documented
+# fingerprint in .gitleaksignore, or a .gitleaks.toml that keeps the
+# default rules. Gitleaks reads .gitleaksignore from the current directory
+# too by default; --gitleaks-ignore-path limits it to the scanned
+# repository's, the one the policy check reads.
 
 set -euo pipefail
 
@@ -27,10 +32,13 @@ if [ "$(git -C "$repo" rev-parse --is-shallow-repository)" != "false" ]; then
   exit 1
 fi
 
+bun "$root/scripts/check-gitleaks-exceptions.mjs" "$repo"
+
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 status=0
-gitleaks git --redact --ignore-gitleaks-allow --verbose --no-banner --no-color "$repo" > "$log" 2>&1 || status=$?
+gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path "$repo" \
+  --verbose --no-banner --no-color "$repo" > "$log" 2>&1 || status=$?
 cat "$log"
 
 # The log lines carry colour codes even with --no-color.
