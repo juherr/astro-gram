@@ -7,7 +7,7 @@ tags:
   - packaging
   - npm
   - testing
-status: proposed
+status: accepted
 created: 2026-12-07
 updated: 2026-12-07
 author: Julien Herr
@@ -29,7 +29,7 @@ related:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -218,14 +218,17 @@ npm consumer fails `astro check` when a type import of the installed package is 
 
 ### 2026-12-07
 
-**Status:** Pending
+**Status:** Compliant
 
 **Findings:**
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Awaiting maintainer approval | - | - | pending |
+| Tarball check on the packed package | `scripts/check-package.ts`, `test/package-check.ts`, `package.json` | `scripts.check:package` | compliant |
+| Tarball check in CI and before publication | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | job `verify`, job `build` | compliant |
+| Consumer builds with typed misuse probes | `test/integration/packaged-build.test.ts` | - | compliant |
 
-**Summary:** ADR proposed with its implementation, awaiting approval.
+**Summary:** Accepted by the maintainer on 2026-12-07, with its implementation on the #90 branch;
+checked the scripts, tests and workflows against the decision.
 
-**Action Required:** Maintainer review
+**Action Required:** None
