@@ -1,5 +1,5 @@
 ---
-title: "Adopt an pinned, locally reproducible security scanning toolchain"
+title: "Adopt a pinned, locally reproducible security scanning toolchain"
 description: "Gate workflows with actionlint and zizmor (#89), dependencies with OSV-Scanner, secrets with Gitleaks next to GitGuardian, and code with Semgrep CE (#88); CodeQL and GitHub secret scanning are deferred to the public release (#110)."
 type: adr
 category: security
@@ -9,7 +9,7 @@ tags:
   - sast
   - dependencies
   - secrets
-status: proposed
+status: accepted
 created: 2026-12-07
 updated: 2026-12-07
 author: Julien Herr
@@ -28,11 +28,11 @@ related:
   - 0007-astro-specific-quality-toolchain.md
 ---
 
-# ADR-0008: Adopt an pinned, locally reproducible security scanning toolchain
+# ADR-0008: Adopt a pinned, locally reproducible security scanning toolchain
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -212,6 +212,8 @@ CodeQL, GitHub secret scanning and push protection are evaluated at the public r
 ### Neutral
 
 1. **Two secret scanners**: GitGuardian on pull requests, Gitleaks everywhere.
+2. **Status**: proposed with the implementation of #89 and #88 (#117), accepted by the maintainer
+   on 2026-12-07 during the review of #117.
 
 ## Decision Outcome
 
@@ -246,8 +248,10 @@ Each gate passes on the repository and rejects its negative cases in
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Awaiting review | - | - | pending |
+| Implementation not yet audited | - | - | pending |
 
-**Summary:** ADR proposed with the implementation of #89 and #88.
+**Summary:** Decision accepted by the maintainer; the implementation of #89 and #88 (#117) is
+not audited against it here.
 
-**Action Required:** Accept once the maintainer approves it.
+**Action Required:** Audit the `Security` workflow and its scripts against the decision once #117
+is merged.
