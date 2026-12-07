@@ -1,5 +1,5 @@
 ---
-title: "Adopt an offline-reproducible security scanning toolchain"
+title: "Adopt an pinned, locally reproducible security scanning toolchain"
 description: "Gate workflows with actionlint and zizmor (#89), dependencies with OSV-Scanner, secrets with Gitleaks next to GitGuardian, and code with Semgrep CE (#88); CodeQL and GitHub secret scanning are deferred to the public release (#110)."
 type: adr
 category: security
@@ -28,7 +28,7 @@ related:
   - 0007-astro-specific-quality-toolchain.md
 ---
 
-# ADR-0008: Adopt an offline-reproducible security scanning toolchain
+# ADR-0008: Adopt an pinned, locally reproducible security scanning toolchain
 
 ## Status
 

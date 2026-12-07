@@ -23,7 +23,8 @@ rules:
     pattern-regex: set:html
 
   # The official @gram-lang/renderer output, stored by the loader in
-  # rendered.html (test/components/xss.test.ts pins its escaping).
+  # rendered.html (test/active-content.ts, used by test/components/gram-recipe.test.ts
+  # and test/unit/loader.test.ts, pins its escaping).
   - id: astro-set-html-gram-recipe
     languages: [generic]
     severity: ERROR
