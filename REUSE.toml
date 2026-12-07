@@ -9,6 +9,14 @@ path = ["**/*.md", "**/*.json", "bun.lock"]
 SPDX-FileCopyrightText = "2026 Julien Herr"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The ADR template is adapted from the Structured MADR template (MIT); its
+# frontmatter must start the file, so it carries no header.
+[[annotations]]
+path = "docs/adr/template.md"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Robert Allen", "2026 Julien Herr"]
+SPDX-License-Identifier = "MIT"
+
 # Example recipes and their assets. `.gram` files stay without a header:
 # their frontmatter must start the file.
 [[annotations]]
