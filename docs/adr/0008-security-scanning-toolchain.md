@@ -236,6 +236,8 @@ Each gate passes on the repository and rejects its negative cases in
 - [Issue #88](https://github.com/juherr/astro-gram/issues/88) - dependency, secret and static scanning.
 - [Issue #110](https://github.com/juherr/astro-gram/issues/110) - code scanning, CodeQL, secret scanning and push protection once public.
 - [Issue #111](https://github.com/juherr/astro-gram/issues/111) - image path and glob symlink confinement.
+- [Issue #119](https://github.com/juherr/astro-gram/issues/119) - mise tool pin updates.
+- [Issue #120](https://github.com/juherr/astro-gram/issues/120) - Semgrep rule pinning.
 - [CodeQL CLI license](https://github.com/github/codeql-cli-binaries/blob/main/LICENSE.md) - analysis of open-source codebases only.
 
 ## More Information
@@ -261,3 +263,48 @@ not audited against it here.
 
 **Action Required:** Audit the `Security` workflow and its scripts against the decision once #117
 is merged.
+
+### 2026-12-07
+
+**Status:** Compliant
+
+**Findings:**
+
+Audited commit: `f8f82dd53d653f4d2364d36c5a39980cc3e5ee3a` (`main` after #115, #116 and #117).
+Evidence: CI run [47905323170](https://github.com/juherr/astro-gram/actions/runs/47905323170)
+(`verify`, `e2e`, `reuse`, `adr`, `engines-floor`, `dependencies-floor`: success), Security run
+[47905322816](https://github.com/juherr/astro-gram/actions/runs/47905322816) (`workflows`,
+`dependencies`, `secrets`, `sast`, `self-test`: success), Pages run
+[47905323114](https://github.com/juherr/astro-gram/actions/runs/47905323114) (success), and a local
+`bun run security:self-test` on that commit (57 cases ok, 0 failed, exit 0, 35.7 s). Line numbers
+are those of the audited commit.
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Tools pinned in `mise.security.toml`, loaded only with `MISE_ENV=security` and reached through `bun run security:*` | `mise.security.toml`; `package.json`; `.github/workflows/security.yml` | 10-26; 69-75; 47-50, 66-69, 81-84, 96-99, 111-116 | compliant: implemented and verified by the Security run (each job installs only its pinned tools) |
+| actionlint with ShellCheck over the workflows' `run:` scripts and `scripts/*.sh` | `package.json`; `.github/workflows/security.yml`; `scripts/security-self-test.sh` | 69; 41-51; 80-149, 196-199 | compliant: implemented and verified by the `workflows` job and self-test cases `actionlint-invalid-syntax`, `actionlint-broken-references`, `actionlint-shellcheck`, `actionlint-no-workflow`, `lint:workflows-shellcheck-script` |
+| zizmor online with the read-only job token, offline without `GH_TOKEN` | `package.json`; `.github/workflows/security.yml`; `scripts/security-self-test.sh` | 70; 52-56; 166-199 | compliant: online verified by the `workflows` job; offline verified by self-test cases `zizmor-insecure-workflow`, `zizmor-no-workflow` and by the `self-test` job, which runs `security:workflows` on the repository without `GH_TOKEN` |
+| OSV-Scanner over the real Bun dependency graph: `bun.lock` only, every dependency type, fails when nothing is extracted | `scripts/security-dependencies.sh`; `.github/workflows/security.yml`; `scripts/security-self-test.sh` | 23-43; 58-70; 231-268 | compliant: verified by the `dependencies` job, self-test cases `osv-known-advisory`, `osv-no-package`, and a local run on the audited commit: 525 packages scanned, the 525 entries of `bun.lock`'s `packages` (dev and transitive), no issue found |
+| OSV exceptions advisory-specific, with reason, `Ref:` and an `effectiveUntil` at most 90 days ahead; no `PackageOverrides` | `scripts/check-osv-exceptions.mjs`; `scripts/exception-reference.mjs`; `osv-scanner.toml`; `scripts/security-self-test.sh` | 25-77; 10-12; 5-17; 241-334 | compliant: verified by twelve self-test cases (applied, removed, expired, no expiry, no or invalid `Ref:`, over 90 days, package override, valid forms); `osv-scanner.toml` holds no exception today |
+| Gitleaks over the full history, redacted, refusing a shallow clone or an empty scan | `scripts/security-secrets.sh`; `.github/workflows/security.yml`; `scripts/security-self-test.sh` | 30-52; 72-85, 104-110; 344-388 | compliant: verified by the `secrets` job (`fetch-depth: 0`) and self-test cases `gitleaks-committed-token` (with the redaction check, 356-361), `gitleaks-no-commit`, `gitleaks-shallow-clone` |
+| Gitleaks exceptions are documented, time-boxed fingerprints naming their commit, read only from the scanned repository | `scripts/check-gitleaks-exceptions.mjs`; `scripts/security-secrets.sh`; `scripts/security-self-test.sh` | 102-150; 35, 40; 407-443, 486-489 | compliant: verified by self-test cases `gitleaks-exception-documented`, `-without-reason`, `-review-past`, `-without-commit`, `gitleaks-ignore-outside-repository`, `gitleaks-exception-issue-url`; the repository has no `.gitleaksignore`, so no exception today |
+| Gitleaks default rules preserved: a `.gitleaks.toml` must keep `useDefault`, and holds no allowlist, `disabledRules`, `[extend] path`/`url` nor rule override | `scripts/check-gitleaks-exceptions.mjs`; `scripts/security-self-test.sh` | 56-100; 445-484 | compliant: verified by thirteen self-test cases (`gitleaks-config-*`); the repository has no `.gitleaks.toml`, so Gitleaks runs its default rules |
+| Inline scanner suppressions banned: `gitleaks:allow` and `nosemgrep` have no effect | `scripts/security-secrets.sh`; `scripts/security-sast.sh`; `scripts/security-self-test.sh`; `CONTRIBUTING.md` | 40; 43; 363-371, 521-532; 121-123 | compliant: verified by self-test cases `gitleaks-inline-allow-ignored` and `semgrep-registry-eval`; the ban covers Gitleaks and Semgrep, as decided; zizmor ignore comments are not banned, and no workflow holds one |
+| Semgrep with `--strict`, failing on any entry of the report's `errors` (partial analysis) | `scripts/security-sast.sh`; `scripts/security-self-test.sh` | 41-48, 66-74; 534-542 | compliant: verified by the `sast` job and self-test case `semgrep-unparsable-file` |
+| Every tracked SAST target (`.ts`, `.js` and `.astro` families under `src/`, `scripts/`, `examples/basic/src/`) is in the scanned paths | `scripts/security-sast.sh`; `scripts/security-self-test.sh` | 36, 50-87; 544-556 | compliant: verified by self-test cases `semgrep-target-left-out` and `semgrep-no-target` |
+| Astro `set:html` sinks inventoried: any new sink fails, the two reviewed ones are pinned to their exact expression | `.semgrep/astro.yml`; `src/components/GramRecipe.astro`; `src/components/GramJsonLd.astro`; `scripts/security-self-test.sh` | 20-64; 30; 48; 507-519 | compliant: verified by self-test cases `semgrep-astro-new-sink` and `semgrep-astro-second-sink` |
+| XSS regression tests on what reaches the two sinks: renderer output and JSON-LD escaping | `test/active-content.ts`; `test/components/gram-recipe.test.ts`; `test/unit/loader.test.ts`; `test/unit/json-ld.test.ts` | 13-27; 35-44; 891-901; 487-507 | compliant: implemented and verified by the CI `verify` job |
+| Least-privilege workflows: `Security` has `contents: read`, no secret, no job-level grant; write grants elsewhere are scoped to the job that needs them | `.github/workflows/security.yml`; `.github/workflows/ci.yml`; `.github/workflows/pages.yml`; `.github/workflows/release.yml` | 17-18, 29-36; 12-13, 70-71; 23-24, 57-59; 36-37, 51-52, 115-116, 154-156 | compliant: implemented; checked by zizmor in the `workflows` job (`excessive-permissions`); the only token `security.yml` reads is `github.token` (56) |
+| Weekly scheduled scan and manual trigger | `.github/workflows/security.yml` | 13-15 | implemented only: no scheduled run exists yet on the audited commit (`gh run list --event schedule` empty) |
+| Negative and positive self-tests of each gate, then every gate on the repository | `scripts/security-self-test.sh`; `.github/workflows/security.yml` | 23-69, 559-583; 102-117 | compliant: verified by the `self-test` job and the local run (57 cases, 0 failed) |
+| GitGuardian kept as the pull request secret check | GitHub App (no file) | - | implemented: success on the #117 head `efd356c`; it does not run on pushes to `main`, so it did not run on the audited commit, as Current Limitations 2 records |
+| Limitations and follow-ups documented | this ADR; `CONTRIBUTING.md` | 46-54, 204-216; 134-148 | compliant: unversioned Semgrep registry packs (#120), no automated tool updates (#119) and CodeQL, GitHub secret scanning and push protection at the public release (#110) are open issues and accepted limitations, not gaps; Semgrep's missing hash pin is the accepted Negative 2 |
+
+**Summary:** Every control of the decision is implemented on `f8f82dd`, and all but the weekly
+schedule are verified by a CI job or a self-test case. The remaining gaps are the limitations
+the decision accepts (#110, #119, #120) and the first scheduled run, which no change can bring
+forward. The package count measured in *Technical Characteristics* (518, on `90deee9`) is 525
+on the audited commit; the gate reads the count at each run.
+
+**Action Required:** None for compliance. Check the first scheduled `Security` run, and audit again
+when #110, #119 or #120 changes a gate.
