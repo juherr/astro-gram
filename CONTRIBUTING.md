@@ -73,6 +73,47 @@ no concurrency group: every push is checked to the end), `undocumented-permissio
 and `id-token: write` in `pages.yml` are the grants `actions/deploy-pages` documents) and
 `anonymous-definition` (jobs are named by their key, as everywhere in this repository).
 
+Why these tools, and the alternatives set aside, are in
+[ADR-0008](docs/adr/0008-security-scanning-toolchain.md).
+
+### Triage and exceptions
+
+- **Any known advisory in `bun.lock` fails**, in development dependencies as in runtime ones: the
+  development tools run in CI and on contributors' machines. Upgrade first (the dependency, or
+  the parent that pins it, with an `overrides` entry as a last resort).
+- **When no fixed version exists**, or the vulnerable code is unreachable, add a time-boxed
+  exception to `osv-scanner.toml`: the advisory `id`, an `effectiveUntil` at most 90 days ahead,
+  and a `reason` that names the affected package, why it is not exploitable here or what is
+  awaited, and the scope (dev or runtime). It is reviewed in its pull request like code; at
+  expiry the scan fails again, and the entry is renewed with a new reason or removed.
+- **A secret or SAST false positive** is excepted in `.gitleaks.toml` or in `.semgrep/`, in a
+  reviewed pull request. Inline `gitleaks:allow` and `nosemgrep` comments have no effect.
+- **A real secret** that reached a commit is revoked first; rewriting history does not
+  un-publish it.
+
+### In CI
+
+The `Security` workflow runs one job per gate, plus `self-test`, on every pull request, on
+pushes to `main`, weekly (advisories and Semgrep's registry rules change without a commit here)
+and on demand. It uses no secret and only `contents: read`, so Dependabot and fork pull requests
+get the same checks.
+
+### Known limitations
+
+- Semgrep's TypeScript rules do not parse `.astro` files: the local rules only see `set:html`,
+  and the escaping of what reaches the reviewed sinks is pinned by tests
+  (`test/active-content.ts`).
+- The registry packs are not versioned, and Semgrep is installed from PyPI by version, without
+  hashes.
+- `security:dependencies` and `security:sast` need network access (OSV database, Semgrep
+  registry).
+
+### External configuration
+
+GitGuardian's GitHub App checks every pull request for secrets, as a second scanner. GitHub
+secret scanning, push protection and code scanning with CodeQL are not available on this
+private repository; they are to be enabled at the public release (#110).
+
 ## Licensing
 
 astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* section). By

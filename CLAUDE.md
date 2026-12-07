@@ -126,6 +126,11 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   the MIT stylesheets do not carry it. Markdown and JSON are covered by `REUSE.toml`; test fixtures and example recipes (with their
   images) are CC0-1.0 and carry no header. `uvx reuse lint` checks it locally, and the `reuse`
   job in CI. See `CONTRIBUTING.md`.
+- **Security gates take exceptions only in reviewed files** (`osv-scanner.toml`, ≤ 90 days with
+  a reason; `.gitleaks.toml`; `.semgrep/`), never inline comments. A new `set:html` sink fails
+  `security:sast` until it is reviewed and added to `.semgrep/astro.yml`; never commit an insecure
+  input, even as a fixture: `scripts/security-self-test.sh` generates them at runtime
+  (CONTRIBUTING *Security checks*, ADR-0008).
 
 ## Tests
 
