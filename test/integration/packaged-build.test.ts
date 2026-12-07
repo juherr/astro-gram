@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { execFile } from 'node:child_process';
-import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -131,6 +132,7 @@ export const collections = {
   await write(
     join(projectDir, 'src/pages/recettes/[...id].astro'),
     `---
+import 'astro-gram/styles.css';
 import { getCollection } from 'astro:content';
 import { GramJsonLd, GramRecipe } from 'astro-gram/components';
 
@@ -174,7 +176,7 @@ const { Content } = await render(Astro.props.recipe);
     `---
 import 'astro-gram/components.css';
 import { getCollection } from 'astro:content';
-import { GramIngredients, GramSteps } from 'astro-gram/components';
+import { GramIngredients, GramMetrics, GramSteps } from 'astro-gram/components';
 
 export async function getStaticPaths() {
   const recipes = await getCollection('recipes');
@@ -186,6 +188,7 @@ const { recipe } = Astro.props;
 
 <html lang="fr">
   <body>
+    <GramMetrics recipe={recipe.data} />
     <GramIngredients recipe={recipe.data} idPrefix={recipe.id} />
     <GramSteps recipe={recipe.data} idPrefix={recipe.id} />
   </body>
@@ -202,6 +205,26 @@ const stylesOf = async (projectDir: string, path: string) => {
   const inline = [...html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gs)].map(([, css]) => css!);
   return [...(await Promise.all(hrefs.map((href) => page(projectDir, href)))), ...inline].join('\n');
 };
+
+/**
+ * What identifies `gram.css` in a bundle, read from the copy the consumer
+ * site installed (its version follows the floor mode): the custom properties
+ * its first `:root` block declares, and its top-level `.gram-*` selectors.
+ */
+async function gramCssMarkers(projectDir: string): Promise<{ tokens: string[]; selectors: string[] }> {
+  const astroGram = await realpath(join(projectDir, 'node_modules/astro-gram'));
+  const gramCss = createRequire(join(astroGram, 'package.json')).resolve('@gram-lang/renderer/gram.css');
+  const css = await readFile(gramCss, 'utf-8');
+  const root = /^:root\s*\{([^}]*)\}/m.exec(css)?.[1] ?? '';
+  return {
+    tokens: [...root.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map(([, token]) => token!),
+    selectors: [...new Set([...css.matchAll(/^(\.gram-[\w-]+)\s*[{,]/gm)].map(([, selector]) => selector!))],
+  };
+}
+
+/** The custom properties among `tokens` that `css` declares (not only reads). */
+const declaredTokens = (css: string, tokens: string[]) =>
+  tokens.filter((token) => new RegExp(`(?:^|[;{\\s])${token}\\s*:`).test(css));
 
 describe('packaged library', () => {
   beforeAll(async () => {
@@ -306,9 +329,35 @@ describe('packaged library', () => {
       expect(styles).toContain('@media print');
     });
 
+    // #57: a page that shows only native components must not ship the
+    // renderer's stylesheet, its `:root` tokens or its global element rules.
+    it('keeps gram.css out of a page that imports only native components', async () => {
+      const { tokens, selectors } = await gramCssMarkers(projectDir);
+      const styles = await stylesOf(projectDir, 'natif/crepes/index.html');
+
+      expect(tokens.length).toBeGreaterThan(10);
+      expect(selectors.length).toBeGreaterThan(0);
+      expect(declaredTokens(styles, tokens)).toEqual([]);
+      expect(selectors.filter((selector) => styles.includes(selector))).toEqual([]);
+      expect(styles).not.toMatch(/:root\b/);
+      expect(styles).not.toMatch(/\[data-tooltip|details\s*>\s*summary/);
+    });
+
+    // The absence above is only meaningful if the same markers are found where
+    // gram.css is expected: on the GramRecipe page, through its explicit
+    // `import 'astro-gram/styles.css'`.
+    it('ships gram.css on the GramRecipe page that imports astro-gram/styles.css', async () => {
+      const { tokens, selectors } = await gramCssMarkers(projectDir);
+      const styles = await stylesOf(projectDir, 'recettes/crepes/index.html');
+
+      expect(declaredTokens(styles, tokens)).toEqual(tokens);
+      expect(selectors.filter((selector) => !styles.includes(selector))).toEqual([]);
+    });
+
     // The MIT license of the stylesheets must reach the CSS a site serves,
     // through the installed tarball and the site's bundler and minifier.
     it.each([
+      ['styles.css', 'recettes/crepes/index.html'],
       ['styles.css', 'rendu/crepes/index.html'],
       ['components.css', 'natif/crepes/index.html'],
     ])('keeps the MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {

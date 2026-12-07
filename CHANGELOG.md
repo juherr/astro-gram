@@ -32,7 +32,8 @@ Schema.org structured data, a typed reading of the frontmatter and optional styl
 - Resolve the `image` frontmatter key (a relative path or an http(s) URL) through Astro's image
   pipeline with `gramSchema`, and read its text alternative from `image_alt`
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
-  client-side JavaScript (`astro-gram/components`)
+  client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
+  and a page importing only native components does not bundle `gram.css`
 - Add the native components `GramMetrics`, `GramIngredients` and `GramSteps`, which build their
   own static markup from the compiled model, with ids unique per entry and instance
 - Add the `quantities` and `timerKind` props of `GramSteps`, which render the step text without

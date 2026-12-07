@@ -6,8 +6,8 @@
 
 /*
  * The official Gram stylesheet, plus the overrides astro-gram needs for
- * static pages. Import it on pages that show `render(entry)` output;
- * <GramRecipe> imports it already.
+ * static pages. Import it on every page that shows <GramRecipe> or
+ * `render(entry)` output: neither imports it.
  */
 @import '@gram-lang/renderer/gram.css';
 

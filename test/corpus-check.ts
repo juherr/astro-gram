@@ -138,6 +138,7 @@ export const collections = {
   await write(
     'src/pages/[...id].astro',
     `---
+import 'astro-gram/styles.css';
 import { Image } from 'astro:assets';
 import { getCollection } from 'astro:content';
 import { GramJsonLd, GramRecipe } from 'astro-gram/components';

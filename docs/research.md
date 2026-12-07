@@ -159,10 +159,11 @@ Not legal advice; a decision for the maintainer.
   still imports the GPL packages at build time to compile and format, so the combined-work
   analysis above is unchanged; only what is copied into built sites shrinks, as long as
   `GramRecipe` and `gram.css` are not used.
-- That holds only when no page of the site imports `astro-gram/styles.css` or `GramRecipe`:
-  Astro can bundle the stylesheets together. Measured in `examples/basic`: the native pages
-  (`natif/*`, `deux-fois`) import only `astro-gram/components.css`, yet link the single built
-  stylesheet that also holds `gram.css`, because the `rendu/*` pages import `styles.css`.
+- That holds per page: `gram.css` reaches only the pages that import `astro-gram/styles.css`
+  (#57). Until then `GramRecipe` imported it itself, and the `astro-gram/components` barrel
+  pulled it into every page that imported a native component. Measured in `examples/basic`
+  after the fix: the native pages (`natif/*`, `deux-fois`) carry only `components.css`
+  (4035 bytes raw, 909 gzip), the `recettes/*` and `rendu/*` pages link the `gram.css` bundle.
 
 **Decision (2026-12-06).** astro-gram is licensed **GPL-3.0-or-later**, consistent with its direct
 dependencies on the official Gram packages, and the repository follows the REUSE specification

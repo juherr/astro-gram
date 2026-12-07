@@ -73,9 +73,16 @@ the `@gram-lang/*` packages resolve from astro-gram's own dependencies.
 The two stylesheets are opt-in imports:
 
 - `import 'astro-gram/styles.css'` styles the default view, what `GramRecipe` and
-  `render(entry)` output; it wraps Gram's `gram.css` (see [Theming](#theming)).
+  `render(entry)` output; it wraps Gram's `gram.css` (see [Theming](#theming)). Import it on
+  every page that shows them: `GramRecipe` does not import it, so a page that imports only the
+  native components from `astro-gram/components` ships none of `gram.css`.
 - `import 'astro-gram/components.css'` is optional: minimal defaults for the native components
   (see [Styles of the native components](#styles-of-the-native-components)).
+
+**Migrating from a pre-release build.** `GramRecipe` used to import `astro-gram/styles.css`
+itself, which put `gram.css` in the bundle of any page importing `astro-gram/components`, even
+for a native component alone. Add `import 'astro-gram/styles.css'` to every page that renders
+`GramRecipe`.
 
 ## Usage
 
@@ -96,6 +103,7 @@ A recipe page, `src/pages/recipes/[...id].astro`:
 
 ```astro
 ---
+import 'astro-gram/styles.css';
 import { getCollection } from 'astro:content';
 import { GramJsonLd, GramRecipe } from 'astro-gram/components';
 
@@ -508,7 +516,7 @@ dark scheme that switches on by itself, since only the site knows when it is dar
 on `:root` (`--color-bg`, `--color-text`, `--color-border`, `--gray-0` to `--gray-1000`,
 `--item-*-text`, `--gram-font-sans`, `--bg-dark-anchor`…), and their dark values on any
 element with a `dark` class and on `:root[data-theme="dark"]`. On a page that loads
-`astro-gram/styles.css` (every page with `GramRecipe`), a site variable of the same name
+`astro-gram/styles.css` (every page with `GramRecipe` or `render(entry)`), a site variable of the same name
 clashes:
 
 - declared on `:root` too, whichever comes last in the bundled CSS wins, an order Astro does
@@ -969,10 +977,9 @@ What a site built with astro-gram distributes:
   covered by astro-gram's output exception; their text (amounts, durations, labels) comes from
   Gram's helpers and dictionaries at build time. `@gram-lang/i18n`, which holds those
   dictionaries, is not among the packages Gram's exception names.
-- Astro may bundle `astro-gram/styles.css` and `astro-gram/components.css` into one stylesheet.
-  In `examples/basic`, the native-component pages, which import only `components.css`, load the
-  same stylesheet as the default view, `gram.css` included. A site that wants none of `gram.css`
-  must not import `styles.css` or `GramRecipe` on any page.
+- `gram.css` reaches only the pages that import `astro-gram/styles.css`. In `examples/basic`, the
+  native-component pages, which import only `components.css` and the native components, load
+  none of it, while the `GramRecipe` and `render(entry)` pages of the same site do.
 - The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. Up to 1.6.3, `gram.css`
   has no header, and the build drops plain comments.
 
