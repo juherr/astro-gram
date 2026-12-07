@@ -30,6 +30,8 @@ bun run format              # Prettier (with prettier-plugin-astro) rewrites; fo
 bun run test:unit           # vitest project "unit" (test/unit)
 bun run test:components     # vitest project "components": .astro components via the container API
 bun run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
+bun run test:coverage       # unit + components with V8 coverage of src/ into coverage/ (lcov.info,
+                            # index.html); CI runs it, then test:integration, and uploads to Codecov
 ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
 bunx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
@@ -129,6 +131,13 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
 - JSON-LD output is validated with `@adobe/structured-data-validator`.
+- Coverage (`vitest.config.ts`, with a local floor; gates in `codecov.yml`) counts the unit and component tests only.
+  The `.astro` components map back to their source lines (frontmatter and template expressions),
+  though V8 marks a one-line `if (…) return …` as missed when only the return is never taken.
+  The integration tests run without it: V8 does not see the code their Astro builds run
+  (measured: `loader.ts` 2 %, `json-ld.ts` 0 %, no component), so what they guard is tested but
+  not measured. CSS, `src/env.d.ts` and the re-export barrel `src/components/index.ts` hold
+  nothing to instrument.
 - Ingredient quantities (`test/ingredient-quantities.ts`): every `recipeIngredient` quantity and
   every quantity shown on a built page (read with jsdom) is parsed back through
   `@gram-lang/parser` and `@gram-lang/kitchen`, then compared with the compiled `shopping_list`,

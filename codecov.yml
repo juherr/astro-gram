@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Codecov quality gates for the coverage report CI uploads
+# (`bun run test:coverage`: unit and component tests, `src/` only).
+#
+# Baseline when the gates were set (2026-12, Vitest V8 provider, 772 lines):
+# lines 99.1 %, branches 91.7 %, functions 98.7 %, statements 98.4 %.
+# Codecov counts a line with an untaken branch as a partial, not a hit,
+# which puts the same report at about 93.0 % in Codecov's own ratio.
+coverage:
+  precision: 2
+  round: down
+  status:
+    # New and changed lines come with their tests. 90 % sits just under the
+    # weakest baseline figures (branches 91.7 %, Codecov ratio 93.0 %), so a
+    # change tested like the rest of the code passes and an untested one fails.
+    patch:
+      default:
+        target: 90%
+    # The whole project may not drop more than 1 point (about 8 of 772
+    # lines) below the base commit; no fixed floor, the base is the floor.
+    project:
+      default:
+        target: auto
+        threshold: 1%

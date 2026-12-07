@@ -16,6 +16,16 @@ before committing; an exception to a lint rule carries a comment saying why.
 The other commands (browser tests, the example site, a single test) are listed in the README's
 *Development* section and in `CLAUDE.md`.
 
+## Coverage
+
+`bun run test:coverage` runs the unit and component tests with coverage of `src/` and writes
+`coverage/` (open `coverage/index.html`). CI uploads `coverage/lcov.info` to Codecov, whose
+gates live in [`codecov.yml`](codecov.yml): changed lines must be 90 % covered, and the project
+may not drop more than one point. `test:coverage` itself fails below a floor set in
+`vitest.config.ts` (the baseline minus one point), so a drop also shows locally. Add the tests with the change; do not write tests only to
+raise a figure. The integration tests are not measured: V8 coverage does not see the code their
+Astro builds run.
+
 ## Licensing
 
 astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* section). By
