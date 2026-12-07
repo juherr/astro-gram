@@ -8,7 +8,7 @@ its validator): YAML frontmatter checked against the official JSON Schema, then 
 Related Decisions, Links, More Information, Audit).
 
 An **accepted** decision is the project's rule: follow it, and change it only through a new ADR
-that supersedes it. The README's *Architecture* section and `CLAUDE.md`'s *Constraints to keep*
+that supersedes it. The README's *Architecture* section and `AGENTS.md`'s *Constraints to keep*
 summarize the same decisions for daily work.
 
 | ADR | Title | Status |

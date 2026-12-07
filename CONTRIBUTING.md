@@ -14,7 +14,7 @@ Code is formatted by Prettier and linted by ESLint. Run `bun run format` and `bu
 before committing; an exception to a lint rule carries a comment saying why.
 
 The other commands (browser tests, the example site, a single test) are listed in the README's
-*Development* section and in `CLAUDE.md`.
+*Development* section and in `AGENTS.md`.
 
 ## Coverage
 
