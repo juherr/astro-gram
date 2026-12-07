@@ -208,7 +208,7 @@ describe('example site build', () => {
     const html = await page('natif/quiche-petits-pois/index.html');
 
     expect(html).toMatch(
-      /<dt class="astro-gram-metric-label">Préparation<\/dt>\s*<dd class="astro-gram-metric-value"><time datetime="PT20M">20( |&nbsp;)min<\/time><\/dd>/,
+      /<dt class="astro-gram-metric-label">Préparation<\/dt>\s*<dd class="astro-gram-metric-value"><time datetime="PT20M">20(\u00a0|&nbsp;)min<\/time><\/dd>/,
     );
   });
 

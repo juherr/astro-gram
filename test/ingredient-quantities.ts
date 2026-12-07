@@ -74,7 +74,7 @@ export function sourceAmounts(recipe: GramRecipeData): Amounts {
 export const normalizeQuantity = (text: string) =>
   text
     .replace(/⁠/g, '')
-    .replace(/[\s  ]+/g, ' ')
+    .replace(/[\s\u00a0\u202f]+/g, ' ')
     .replace(/\s*[–—]\s*/g, '-')
     .trim();
 

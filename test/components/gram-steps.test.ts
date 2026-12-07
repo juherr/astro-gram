@@ -353,7 +353,7 @@ describe('GramSteps', () => {
       expect(texts(html, 'astro-gram-step').at(1)).toBe(
         'Knead butter (20 g) or margarine (20 g) into the bowl for 10 min.',
       );
-      expect(html).toMatch(/<time class="astro-gram-step-timer" datetime="PT1H">1 h<\/time> before serving/);
+      expect(html).toMatch(/<time class="astro-gram-step-timer" datetime="PT1H">1\u00a0h<\/time> before serving/);
       expect(html).not.toContain('astro-gram-step-passive');
     });
 
