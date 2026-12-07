@@ -1,6 +1,6 @@
 ---
 title: "Adopt an Astro-specific quality toolchain"
-description: "Proposed: lint and format with ESLint and Prettier and their Astro plugins (#86), and measure Vitest coverage with Codecov gates (#87), while Vite+ (#101) and TypeScript 7 (#58) are evaluated without displacing them."
+description: "Lint and format with ESLint and Prettier and their Astro plugins (#86), and measure Vitest V8 coverage with Codecov gates and a local floor (#87); Vite+ (#101) and TypeScript 7 (#58) are evaluated against this toolchain."
 type: adr
 category: tooling
 tags:
@@ -8,7 +8,7 @@ tags:
   - linting
   - formatting
   - coverage
-status: proposed
+status: accepted
 created: 2026-12-07
 updated: 2026-12-07
 author: Julien Herr
@@ -30,7 +30,7 @@ related:
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -71,11 +71,28 @@ bumps `typescript` from 6.0.3 to 7.0.2.
 - Vitest coverage of the unit and component tests, integration coverage evaluated separately,
   LCOV uploaded to Codecov, failing on missing reports or regressions when supported (#87).
 
+As merged (`e1cfd6f`, #103; `c6da6f6`, #104):
+
+- `eslint.config.js`: `@eslint/js` recommended, `typescript-eslint` recommended without type
+  information, `eslint-plugin-astro` recommended and its `jsx-a11y-recommended` config (backed by
+  `eslint-plugin-jsx-a11y-x`, as `eslint-plugin-jsx-a11y` accepts ESLint 9 at most), and
+  `eslint-config-prettier`. `prettier.config.js` with `prettier-plugin-astro`. `bun run verify`
+  and the CI `verify` job run `lint` and `format:check`.
+- `vitest.config.ts`: V8 coverage of `src/**/*.ts` and `src/**/*.astro`, with a local floor
+  (`coverage.thresholds`: lines 98, branches 90, functions 97, statements 97). `bun run
+  test:coverage` runs the unit and component projects; CI checks that `coverage/lcov.info`
+  covers `src/` and uploads it with `codecov/codecov-action`, `fail_ci_if_error: true`.
+- `codecov.yml`: patch target 90 %, project target `auto` with a 1 % threshold.
+
 **Advantages**:
 - Not recorded in the repository.
 
 **Disadvantages**:
-- Not recorded in the repository.
+- `typescript-eslint` accepts `typescript >=4.8.4 <6.1.0`, so `typescript` is declared `~6.0.3`
+  and TypeScript 7 (#58) cannot land as a plain bump; typed linting is left out (#106).
+- The integration tests are not measured: V8 coverage does not see the code their Astro builds
+  run (`CONTRIBUTING.md`, *Coverage*).
+- `bun run verify` does not run coverage, while the CI `verify` job does (#93).
 
 **Risk Assessment**:
 - Not recorded in the repository.
@@ -100,7 +117,7 @@ timings, and documenting compatibility with TypeScript 7 (#58).
 
 ## Decision
 
-Proposed: adopt Option 1 as the repository's quality toolchain once #86 and #87 are merged.
+Adopt Option 1 as the repository's quality toolchain, as merged by #103 (#86) and #104 (#87).
 Vite+ (#101) and TypeScript 7 (#58) are evaluated against it, and replace a control only through
 a new ADR that supersedes this one.
 
@@ -112,16 +129,18 @@ Not recorded in the repository.
 
 ### Negative
 
-Not recorded in the repository.
+1. **TypeScript 7 waits on `typescript-eslint`**: see *Disadvantages* of Option 1, #58 and #106.
 
 ### Neutral
 
-1. **Status follows the pull requests**: this ADR becomes `accepted` in a follow-up once #86 and
-   #87 are merged, with their evidence.
+1. **Status follows the pull requests**: this ADR was proposed with #105 and accepted once #103
+   and #104 were merged (#107).
 
 ## Decision Outcome
 
-Pending: requires the maintainer's approval and the merge of #86 and #87.
+Implemented by `e1cfd6f` (#103, 2026-12-07) and `c6da6f6` (#104, 2026-12-07). The CI `verify`
+job runs `lint`, `format:check`, `test:coverage` and `test:integration` and uploads the coverage
+report to Codecov, which reports `codecov/patch` and `codecov/project` on pull requests.
 
 ## Related Decisions
 
@@ -133,25 +152,30 @@ Pending: requires the maintainer's approval and the merge of #86 and #87.
 - [Issue #87](https://github.com/juherr/astro-gram/issues/87) - Vitest coverage and Codecov quality gates.
 - [Issue #101](https://github.com/juherr/astro-gram/issues/101) - Vite+ compatibility with Astro tooling.
 - [PR #58](https://github.com/juherr/astro-gram/pull/58) - TypeScript 7.0.2.
+- [PR #103](https://github.com/juherr/astro-gram/pull/103) - ESLint and Prettier, merged as `e1cfd6f`.
+- [PR #104](https://github.com/juherr/astro-gram/pull/104) - Vitest coverage and Codecov, merged as `c6da6f6`.
+- [Issue #106](https://github.com/juherr/astro-gram/issues/106) - typed linting once TypeScript 7 is supported.
 
 ## More Information
 
-- **Date:** 2026-12-07 (issues #86, #87 and #101 opened; no commit implements the decision yet).
-- **Source:** issues #86, #87, #101 and PR #58.
+- **Date:** 2026-12-07 (issues #86, #87 and #101 opened; #103 and #104 merged the same day).
+- **Source:** issues #86, #87, #101, PR #58, `e1cfd6f`, `c6da6f6`.
 - **Related ADRs:** ADR-0004.
 
 ## Audit
 
 ### 2026-12-07
 
-**Status:** Pending
+**Status:** Compliant
 
 **Findings:**
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Awaiting implementation | - | - | pending |
+| Lint and format gates in `verify` and CI | `package.json`, `.github/workflows/ci.yml` | `scripts.verify`, job `verify` | compliant |
+| V8 coverage with a local floor | `vitest.config.ts` | `coverage` | compliant |
+| Codecov gates | `codecov.yml`, `.github/workflows/ci.yml` | `coverage.status`, job `verify` | compliant |
 
-**Summary:** ADR proposed, awaiting approval and implementation.
+**Summary:** Accepted after #103 and #104 were merged; checked the configuration files against the decision.
 
-**Action Required:** Accept or revise once #86 and #87 are merged.
+**Action Required:** None
