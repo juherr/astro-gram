@@ -120,3 +120,9 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
 - JSON-LD output is validated with `@adobe/structured-data-validator`.
+- Ingredient quantities (`test/ingredient-quantities.ts`): every `recipeIngredient` quantity and
+  every quantity shown on a built page (read with jsdom) is parsed back through
+  `@gram-lang/parser` and `@gram-lang/kitchen`, then compared with the compiled `shopping_list`,
+  so both sides are anchored to the source. `example-build.test.ts` runs it on the demo;
+  `ingredient-quantities.test.ts` builds `test/fixtures/quantities-site/` for the edge cases
+  (fractions, ranges, sections, `@use`, text quantities), kept out of the public demo.
