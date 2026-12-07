@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Feature, improvement or documentation
+description: Propose a new feature, a change of behaviour or a documentation improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the existing issues first. Changes to the Gram language or its compiler belong in [Gram's repository](https://git.gram-lang.org/gram-lang/gram); the project's scope is set by its [accepted ADRs](https://github.com/juherr/astro-gram/tree/main/docs/adr).
+
+        This issue is public. Do not paste private recipe content, credentials or tokens, and report vulnerabilities through [SECURITY.md](https://github.com/juherr/astro-gram/blob/main/SECURITY.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you need, and why?
+      description: The use case or the problem, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would change (an option, a component, a prop, a documentation section), and the alternatives you considered.
