@@ -855,6 +855,45 @@ hand-written corpus, `test/fixtures/corpus/`.
 ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.ts
 ```
 
+### Releasing
+
+`.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
+is pushed. A `build` job, with read access only, runs `bun install` and `bun run verify`, checks
+that the tag matches the `version` of `package.json` and uploads the `npm pack` tarball as an
+artifact. A `publish` job, the only one allowed to request an OIDC token, checks nothing out,
+installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
+from `mise.toml`): it publishes that very tarball with
+`npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later). The
+maintainer decides each publication:
+
+1. Bump `version` in `package.json` and replace the "Not released yet" line under its
+   `CHANGELOG.md` heading with the release date.
+2. Only once the licensing boxes of issue #11 are ticked, remove `"private": true` from
+   `package.json` and update `test/unit/package-metadata.test.ts`, which asserts it. Until then
+   the workflow refuses any real publication.
+3. Commit, tag `vX.Y.Z` on that commit and push the tag.
+
+Before the first publication, and in this order, the repository settings must have:
+
+1. the repository public (npm does not generate provenance from a private repository);
+2. a tag ruleset that restricts the creation of `v*` tags to the maintainer;
+3. on the `npm` environment, the maintainer as required reviewer and deployments limited to `v*`
+   tags.
+
+The workflow does not check them: without them, anyone who can push a `v*` tag publishes.
+
+0.1.0 is published with a short-lived granular npm token stored as the `NPM_TOKEN` secret of the
+repository. After that release, configure the package's trusted publisher on npmjs.com (this
+repository, workflow `release.yml`, environment `npm`), delete the secret and revoke the token:
+the workflow then authenticates through OIDC only.
+
+To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
+ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
+`rehearse` job that holds no credential (no `npm` environment, no OIDC token, no secret). It
+publishes nothing and works while the package is still private. `rehearse` stays outside the
+`npm` environment on purpose: that environment only deploys from `v*` tags, and a rehearsal runs
+from any branch.
+
 ## Licensing
 
 astro-gram is free software, licensed under the GNU General Public License, version 3 or later
