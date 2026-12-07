@@ -121,7 +121,9 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
     if (quantity) list.push(quantity);
   };
   if (kind === 'renderer') {
-    for (const row of document.querySelectorAll(`${scope} .shopping-list li.kit-ingredient`)) {
+    // An ingredient bought in incompatible units (Gram's `multiUnit` entries)
+    // is a `list-item-group` row nesting one row per unit: only those count.
+    for (const row of document.querySelectorAll(`${scope} .shopping-list li.kit-ingredient:not(.list-item-group)`)) {
       add(row.querySelector('.kit-name')?.textContent ?? '', row.querySelector('.kit-qty')?.textContent);
     }
   } else {
