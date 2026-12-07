@@ -841,16 +841,26 @@ maintainer decides each publication:
    the workflow refuses any real publication.
 3. Commit, tag `vX.Y.Z` on that commit and push the tag.
 
+Before the first publication, and in this order, the repository settings must have:
+
+1. the repository public (npm does not generate provenance from a private repository);
+2. a tag ruleset that restricts the creation of `v*` tags to the maintainer;
+3. on the `npm` environment, the maintainer as required reviewer and deployments limited to `v*`
+   tags.
+
+The workflow does not check them: without them, anyone who can push a `v*` tag publishes.
+
 0.1.0 is published with a short-lived granular npm token stored as the `NPM_TOKEN` secret of the
-repository, which must be public by then (npm does not generate provenance from a private
-repository). After that release, configure the package's trusted publisher on npmjs.com (this
+repository. After that release, configure the package's trusted publisher on npmjs.com (this
 repository, workflow `release.yml`, environment `npm`), delete the secret and revoke the token:
 the workflow then authenticates through OIDC only.
 
 To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
 ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
 `rehearse` job that holds no credential (no `npm` environment, no OIDC token, no secret). It
-publishes nothing and works while the package is still private.
+publishes nothing and works while the package is still private. `rehearse` stays outside the
+`npm` environment on purpose: that environment only deploys from `v*` tags, and a rehearsal runs
+from any branch.
 
 ## Licensing
 

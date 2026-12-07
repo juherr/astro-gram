@@ -147,8 +147,9 @@ jobs:
     needs: build
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
     runs-on: ubuntu-latest
-    # Protection rules (required reviewers, tag-only deployments) can be added
-    # to this environment once the repository is public.
+    # Required before the first publication (README "Releasing"): a required
+    # reviewer and deployments limited to `v*` tags on this environment, and a
+    # ruleset that restricts who can create `v*` tags.
     environment: npm
     permissions:
       contents: read
