@@ -179,6 +179,17 @@ describe('GramSteps', () => {
     expect(texts(html, 'astro-gram-step-timer-name')).toEqual(['(eggs)']);
   });
 
+  it('shows a cookware count, the notes of a temperature and a target state, and no space before a note mark', async () => {
+    const html = await render(GramSteps, { recipe: await compile('annotated.gram') });
+
+    expect(texts(html, 'astro-gram-step')).toEqual([
+      'Bake the dough in tins (×2) at 160 °C (fan) until golden (a skewer comes out clean).',
+      'Leave it to cool[1]',
+    ]);
+    expect(texts(html, 'astro-gram-step-temperature-note')).toEqual(['(fan)']);
+    expect(texts(html, 'astro-gram-step-checkpoint-note')).toEqual(['(a skewer comes out clean)']);
+  });
+
   it('loses no word of the official rendering', async () => {
     for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
       const recipe = await compile(file);

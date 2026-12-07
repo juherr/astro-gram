@@ -73,4 +73,22 @@ describe('recipeImage', () => {
 
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL', file: 'galette.gram' });
   });
+
+  it('refuses a list of images with a located error, publishing none of them', async () => {
+    const images = ['./photo.jpg', 'https://example.com/galette.jpg'];
+    const recipe = { meta: { title: 'Galette', image: images } } as unknown as GramRecipeData;
+    const source = `---\ntitle: 'Galette'\nimage:\n  - ./photo.jpg\n  - https://example.com/galette.jpg\n---\n`;
+
+    const result = await recipeImage(recipe, entry, 'galette.gram', source);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({
+      severity: 'error',
+      code: 'ASTRO_GRAM_IMAGE_INVALID',
+      file: 'galette.gram',
+      line: 3,
+      column: 1,
+    });
+  });
 });
