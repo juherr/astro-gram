@@ -14,6 +14,8 @@
 # Gitleaks reports no scanned commit: Gitleaks 8.30.1 exits 0 on a
 # repository without commits, and on a directory that is not a repository.
 # Gitleaks exits 1 when it finds a leak; this script keeps that status.
+# Inline `gitleaks:allow` comments are ignored: an exception goes only
+# through a reviewed configuration file (.gitleaks.toml).
 
 set -euo pipefail
 
@@ -28,7 +30,7 @@ fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 status=0
-gitleaks git --redact --verbose --no-banner --no-color "$repo" > "$log" 2>&1 || status=$?
+gitleaks git --redact --ignore-gitleaks-allow --verbose --no-banner --no-color "$repo" > "$log" 2>&1 || status=$?
 cat "$log"
 
 # The log lines carry colour codes even with --no-color.

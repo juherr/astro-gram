@@ -56,7 +56,8 @@ bun run security:self-test   # each gate must reject an input written to fail it
   `scripts/check-osv-exceptions.mjs` enforces before the scan. CI also runs it weekly.
 - `bun run security:secrets`: [Gitleaks](https://github.com/gitleaks/gitleaks) scans the whole Git
   history for secrets, redacted in its output. It refuses a shallow clone, and reads only what Git
-  tracks, never ignored scratch files.
+  tracks, never ignored scratch files. Inline `gitleaks:allow` comments are ignored: a false
+  positive is excepted only in a `.gitleaks.toml` reviewed in its pull request.
 - `scripts/security-self-test.sh` writes its insecure inputs to a temporary directory at runtime:
   none is committed.
 

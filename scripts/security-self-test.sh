@@ -296,6 +296,16 @@ case_secrets() {
     echo "       the secret value is redacted"
   fi
 
+  # An inline `gitleaks:allow` comment must not silence a finding: an
+  # exception goes through a reviewed configuration file only.
+  dir="$work/secrets-inline-allow"
+  git init -q "$dir"
+  token="gh""p_$(openssl rand -hex 18)"
+  printf 'export GITHUB_TOKEN=%s # gitleaks:allow\n' "$token" > "$dir/deploy.sh"
+  commit_all "$dir" 'canary: token with an inline allow comment'
+  expect_reject gitleaks-inline-allow-ignored 'RuleID:      github-pat' -- \
+    bash "$secrets" "$dir"
+
   dir="$work/secrets-no-commit"
   git init -q "$dir"
   expect_reject gitleaks-no-commit 'no commit was scanned' -- \
