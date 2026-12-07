@@ -208,8 +208,11 @@ by billing on the repository, so the gate behaviour is shown by local runs and u
 ## More Information
 
 - **Date:** 2026-12-07
-- **Source:** issue #93 and its comments; commits `3f4b580`, `7db6c05`, `9858ffa`, `e4d321f`,
-  `32b37ce`, `463b5dd`, `45fc315`.
+- **Source:** issue #93 and its comments; the pull request that closes it, whose commits add
+  the gate script and its tests (`scripts/quality-gate*.ts`, `test/unit/quality-gate*.test.ts`),
+  the `quality-gate` and `security-gate` jobs, the zizmor exception ban, the local check tiers
+  (`package.json`), the release build checks (`.github/workflows/release.yml`), the ruleset
+  (`.github/rulesets/main.json`) and `.github/CODEOWNERS`.
 - **Related ADRs:** ADR-0006, ADR-0007, ADR-0008.
 
 ## Audit
