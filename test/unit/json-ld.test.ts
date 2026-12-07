@@ -37,7 +37,11 @@ describe('recipeToJsonLd', () => {
 
   it('groups instructions by section, in order, as plain text', async () => {
     const jsonLd = recipeToJsonLd(await load(recipesDir, 'brookie.gram'));
-    const sections = jsonLd.recipeInstructions as { '@type': string; name: string; itemListElement: { text: string }[] }[];
+    const sections = jsonLd.recipeInstructions as {
+      '@type': string;
+      name: string;
+      itemListElement: { text: string }[];
+    }[];
 
     expect(sections.map((s) => [s['@type'], s.name])).toEqual([
       ['HowToSection', 'Pâte à brownie'],
@@ -45,7 +49,10 @@ describe('recipeToJsonLd', () => {
       ['HowToSection', 'Montage'],
       ['HowToSection', 'Cuisson'],
     ]);
-    expect(sections[0]?.itemListElement[0]).toEqual({ '@type': 'HowToStep', text: 'Fondre chocolat noir avec beurre.' });
+    expect(sections[0]?.itemListElement[0]).toEqual({
+      '@type': 'HowToStep',
+      text: 'Fondre chocolat noir avec beurre.',
+    });
     expect(sections[2]?.itemListElement[0]?.text).toBe('Préchauffer Le four à 180 °C.');
     expect(sections[3]?.itemListElement.map((s) => s.text)).toEqual([
       "Cuire 25 min, jusqu'à ce que le dessus soit doré.",
@@ -140,7 +147,10 @@ describe('recipeToJsonLd optional ingredients', () => {
     const recipe = await load(dir, 'untagged.gram');
 
     expect(recipeToJsonLd(recipe).recipeIngredient).toEqual(['salt (optional)', 'pepper']);
-    expect(recipeToJsonLd({ ...recipe, astroGram: { lang: 'fr' } }).recipeIngredient).toEqual(['salt (optionnel)', 'pepper']);
+    expect(recipeToJsonLd({ ...recipe, astroGram: { lang: 'fr' } }).recipeIngredient).toEqual([
+      'salt (optionnel)',
+      'pepper',
+    ]);
   });
 });
 
@@ -148,9 +158,18 @@ describe('recipeToJsonLd ingredient alternatives', () => {
   const dir = join(fixturesDir, 'alternatives');
 
   it('publishes an alternative as one entry, as GramIngredients shows it, never as "alternative"', async () => {
-    const recipeIngredient = recipeToJsonLd(await load(join(fixturesDir, 'components'), 'kitchen-sink.gram')).recipeIngredient;
+    const recipeIngredient = recipeToJsonLd(
+      await load(join(fixturesDir, 'components'), 'kitchen-sink.gram'),
+    ).recipeIngredient;
 
-    expect(recipeIngredient).toEqual(['600 g flour', '1 tsp salt (optional)', '300 ml water', '3 eggs', '7 g yeast', '20 g butter or 20 g margarine']);
+    expect(recipeIngredient).toEqual([
+      '600 g flour',
+      '1 tsp salt (optional)',
+      '300 ml water',
+      '3 eggs',
+      '7 g yeast',
+      '20 g butter or 20 g margarine',
+    ]);
     expect(recipeIngredient).not.toContain('alternative');
   });
 
@@ -181,7 +200,10 @@ describe('recipeToJsonLd ingredient alternatives', () => {
   });
 
   it('publishes an alternative written in an imported @use module', async () => {
-    expect(recipeToJsonLd(await load(dir, 'modular.gram')).recipeIngredient).toEqual(['200 g flour', '30 g honey or 30 g maple syrup']);
+    expect(recipeToJsonLd(await load(dir, 'modular.gram')).recipeIngredient).toEqual([
+      '200 g flour',
+      '30 g honey or 30 g maple syrup',
+    ]);
   });
 
   it('reads like the recipe-wide GramIngredients alternative, options in order', async () => {
@@ -202,7 +224,11 @@ describe('recipeToJsonLd ingredient alternatives', () => {
       const shown = ingredientGroups(recipe, { group: 'recipe', lang })
         .flatMap((group) => group.items)
         .filter((item) => item.kind === 'alternative')
-        .map((item) => (item.options ?? []).map((o) => [o.quantity, o.name, o.optional && marker].filter(Boolean).join(' ')).join(` ${or} `));
+        .map((item) =>
+          (item.options ?? [])
+            .map((o) => [o.quantity, o.name, o.optional && marker].filter(Boolean).join(' '))
+            .join(` ${or} `),
+        );
       const published = (recipeToJsonLd(recipe).recipeIngredient as string[]).slice(-shown.length);
 
       expect(shown.length, file).toBeGreaterThan(0);
@@ -225,7 +251,7 @@ describe('recipeToJsonLd durations', () => {
 
   it('writes seconds, and days as hours', async () => {
     const jsonLd = recipeToJsonLd(await withMeta({ total_time: '2 j 1 h 5 min 30 s' }));
-    const seconds = recipeToJsonLd(await withMeta({ total_time: "5'30\"" }));
+    const seconds = recipeToJsonLd(await withMeta({ total_time: '5\'30"' }));
 
     expect(jsonLd.totalTime).toBe('PT49H5M30S');
     expect(seconds.totalTime).toBe('PT5M30S');
@@ -296,7 +322,14 @@ describe('recipeToJsonLd vocabulary', () => {
     const recipe = await load(recipesDir, 'brookie.gram');
     const full = {
       ...recipe,
-      meta: { ...recipe.meta, cuisine: 'française', source: 'https://example.com/source', prep_time: '20 min', cook_time: '25 min', total_time: '2 h' },
+      meta: {
+        ...recipe.meta,
+        cuisine: 'française',
+        source: 'https://example.com/source',
+        prep_time: '20 min',
+        cook_time: '25 min',
+        total_time: '2 h',
+      },
     };
 
     const jsonLd = recipeToJsonLd(full, {
@@ -339,7 +372,10 @@ describe('recipeToJsonLd dates', () => {
       dateModified: new Date('2026-12-07T10:00:00+01:00'),
     });
 
-    expect(jsonLd).toMatchObject({ datePublished: '2026-12-06T08:30:00.000Z', dateModified: '2026-12-07T09:00:00.000Z' });
+    expect(jsonLd).toMatchObject({
+      datePublished: '2026-12-06T08:30:00.000Z',
+      dateModified: '2026-12-07T09:00:00.000Z',
+    });
   });
 
   it('leaves an empty date out, like any empty option', async () => {
@@ -432,9 +468,7 @@ describe('durationIssues', () => {
     const recipe = await load(recipesDir, 'salade-minute.gram');
 
     expect(durationIssues(recipe)).toEqual([]);
-    expect(
-      durationIssues({ ...recipe, meta: { prep_time: '20 min', total_time: '1h75', portions: 'x' } }),
-    ).toEqual([
+    expect(durationIssues({ ...recipe, meta: { prep_time: '20 min', total_time: '1h75', portions: 'x' } })).toEqual([
       { key: 'total_time', value: '1h75', reason: 'overflow60' },
       { key: 'prep_time', value: '20 min', reason: 'unpaired' },
     ]);

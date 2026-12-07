@@ -109,11 +109,15 @@ const fallbackMetricLabels = {
  */
 export function metricLabels(lang: string): { cookTime: string; makes: string } {
   const code = (lang.split('-')[0] || 'en').toLowerCase();
-  return Object.hasOwn(fallbackMetricLabels, code) ? fallbackMetricLabels[code as keyof typeof fallbackMetricLabels] : fallbackMetricLabels.en;
+  return Object.hasOwn(fallbackMetricLabels, code)
+    ? fallbackMetricLabels[code as keyof typeof fallbackMetricLabels]
+    : fallbackMetricLabels.en;
 }
 
 /** How a composed section names its origin, as the renderer does: the module title, else its binding. */
-export function moduleLabel(module: Pick<NonNullable<ComposedSection['module']>, 'binding' | 'title'> | undefined): string | undefined {
+export function moduleLabel(
+  module: Pick<NonNullable<ComposedSection['module']>, 'binding' | 'title'> | undefined,
+): string | undefined {
   return module ? (module.title ?? module.binding) : undefined;
 }
 
@@ -170,13 +174,20 @@ export function ingredientGroups(recipe: GramRecipeData, options: IngredientGrou
     const items = list(recipe.shopping_list).map((item) => {
       const view = ingredientView(recipe, item, options.lang, strings.or, true);
       // An alternative's options are mentions of their own: each keeps its own marker.
-      return view.kind === 'alternative' ? view : { ...view, optional: everyMentionOptional(entryMentions(item, usages)) };
+      return view.kind === 'alternative'
+        ? view
+        : { ...view, optional: everyMentionOptional(entryMentions(item, usages)) };
     });
     return items.length > 0 ? [{ items }] : [];
   }
   return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
     const usages = list(section.ingredients);
-    const items = safely<AggregatedIngredient[]>(recipe, 'aggregateSectionIngredients', () => aggregateSectionIngredients(usages), []).map((agg) => ({
+    const items = safely<AggregatedIngredient[]>(
+      recipe,
+      'aggregateSectionIngredients',
+      () => aggregateSectionIngredients(usages),
+      [],
+    ).map((agg) => ({
       ...ingredientView(recipe, sectionItem(agg), options.lang, strings.or, false),
       optional: isOptionalInSection(agg, usages),
     }));
@@ -197,11 +208,23 @@ function sectionItem(agg: AggregatedIngredient): Item {
   return { ...agg, qty: first.qty, unit: first.unit ?? null, mentions: quantities };
 }
 
-function ingredientView(recipe: GramRecipeData, raw: unknown, lang: string, or: string, buying: boolean): IngredientView {
+function ingredientView(
+  recipe: GramRecipeData,
+  raw: unknown,
+  lang: string,
+  or: string,
+  buying: boolean,
+): IngredientView {
   const item = asItem(raw);
   if (item.type === 'alternative' && Array.isArray(item.options)) {
     const options = item.options.map((option) => ingredientView(recipe, option, lang, or, buying));
-    return { kind: 'alternative', name: options.map((o) => o.name).join(` ${or} `), quantity: '', optional: false, options };
+    return {
+      kind: 'alternative',
+      name: options.map((o) => o.name).join(` ${or} `),
+      quantity: '',
+      optional: false,
+      options,
+    };
   }
   const view: IngredientView = {
     kind: item.type === 'reference' ? 'reference' : 'ingredient',
@@ -226,7 +249,9 @@ export function ingredientName(recipe: GramRecipeData, item: Item): string {
  * every mention it groups (same id and preparation) is marked `@?`.
  */
 function isOptionalInSection(agg: AggregatedIngredient, usages: Usage[]): boolean {
-  return everyMentionOptional(usages.filter((u) => u.id === agg.id && (u.preparation ?? null) === (agg.preparation ?? null)));
+  return everyMentionOptional(
+    usages.filter((u) => u.id === agg.id && (u.preparation ?? null) === (agg.preparation ?? null)),
+  );
 }
 
 /** An item of unknown shape read as one mention: its `modifiers` only when it is a list. */
@@ -293,7 +318,11 @@ export function metricsView(recipe: GramRecipeData, options: MetricsOptions): Me
   const meta = recipeMetadata(recipe);
   const metrics: MetricView[] = [];
   if (meta.portions !== undefined) {
-    metrics.push({ name: 'portions', value: formatDecimalToFraction(meta.portions, undefined, { lang }), estimate: false });
+    metrics.push({
+      name: 'portions',
+      value: formatDecimalToFraction(meta.portions, undefined, { lang }),
+      estimate: false,
+    });
   }
   if (meta.makes !== undefined) metrics.push({ name: 'makes', value: meta.makes, estimate: false });
   const time = (name: MetricName, minutes: unknown, estimate: boolean): void => {
@@ -390,7 +419,12 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
     if (origin) result.origin = origin;
     if (section.intermediate_preparation) {
       const id = section.intermediate_preparation;
-      result.output = safely(recipe, 'intermediateLabel', () => intermediateLabel(recipe.registry?.ingredients ?? {}, id), id);
+      result.output = safely(
+        recipe,
+        'intermediateLabel',
+        () => intermediateLabel(recipe.registry?.ingredients ?? {}, id),
+        id,
+      );
     }
     return result;
   });
@@ -404,8 +438,12 @@ interface StepContext {
 }
 
 function stepView(recipe: GramRecipeData, step: Item, number: number, context: StepContext): StepView {
-  const content = (Array.isArray(step.content) ? step.content : []).filter((token) => token !== null && token !== undefined);
-  const results = content.filter((token) => asItem(token).type === 'declaration').map((token) => declarationName(recipe, asItem(token)));
+  const content = (Array.isArray(step.content) ? step.content : []).filter(
+    (token) => token !== null && token !== undefined,
+  );
+  const results = content
+    .filter((token) => asItem(token).type === 'declaration')
+    .map((token) => declarationName(recipe, asItem(token)));
   // The renderer shows declarations after the text, and trims the text before an inline comment.
   const tokens = trimBeforeComments(content.filter((token) => asItem(token).type !== 'declaration'));
   const parts = tokens.map((token, i) => ({
@@ -447,7 +485,10 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
     }
     case 'alternative':
       return Array.isArray(item.options)
-        ? { kind: 'alternative', options: item.options.map((option) => ({ ...partView(recipe, option, context), space: false })) }
+        ? {
+            kind: 'alternative',
+            options: item.options.map((option) => ({ ...partView(recipe, option, context), space: false })),
+          }
         : { kind: 'text', text: '' };
     case 'reference': {
       const id = text(item.id);
@@ -473,12 +514,21 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       }
       if (text(item.name)) view.name = text(item.name);
       // The renderer's `relativeRow`: a ratio is shown once it resolved to a duration.
-      const ratio = item.ratio && item.minutes !== undefined ? safely(recipe, 'formatRelative', () => formatRelative(item.ratio, lang), undefined) : undefined;
+      const ratio =
+        item.ratio && item.minutes !== undefined
+          ? safely(recipe, 'formatRelative', () => formatRelative(item.ratio, lang), undefined)
+          : undefined;
       if (ratio) view.ratio = ratio;
       return view;
     }
     case 'temperature':
-      return withNote({ kind: 'temperature', text: safely(recipe, 'formatTemperature', () => formatTemperature(item, lang), text(item.text)) }, item.note);
+      return withNote(
+        {
+          kind: 'temperature',
+          text: safely(recipe, 'formatTemperature', () => formatTemperature(item, lang), text(item.text)),
+        },
+        item.note,
+      );
     case 'checkpoint':
       return withNote({ kind: 'checkpoint', state: text(item.state) }, item.note);
     case 'comment':
@@ -504,7 +554,12 @@ function compositeParent(recipe: GramRecipeData, composite: unknown, lang: strin
   const { parent, quantity, unit, parts } = asItem(composite);
   if (typeof parent !== 'string' || !parent) return undefined;
   const name = recipe.registry?.ingredients?.[parent]?.name || parent;
-  const amount = safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity({ qty: quantity, unit, parts }, { lang, buying: false }), '');
+  const amount = safely(
+    recipe,
+    'formatUsageQuantity',
+    () => formatUsageQuantity({ qty: quantity, unit, parts }, { lang, buying: false }),
+    '',
+  );
   return amount ? `${amount} ${name}` : name;
 }
 
@@ -522,7 +577,12 @@ function hasSpaceAfter(recipe: GramRecipeData, token: unknown, next: unknown): b
   if (next === undefined) return false;
   const spaceable = (t: unknown) => t === token && typeof t !== 'string' && asItem(t).type !== 'comment';
   // The view reads tokens as untyped JSON (unknown kinds fall back to text); `joinStepTokens` takes Gram's `StepToken`.
-  return safely(recipe, 'joinStepTokens', () => joinStepTokens([token, next] as StepToken[], () => '', spaceable) !== '', false);
+  return safely(
+    recipe,
+    'joinStepTokens',
+    () => joinStepTokens([token, next] as StepToken[], () => '', spaceable) !== '',
+    false,
+  );
 }
 
 /** The renderer's (unexported) `trimBeforeComments`: no space is left before an inline comment's marker. */

@@ -17,7 +17,15 @@
  */
 import type { GramRecipeData } from '../compile.ts';
 import type { RecipeJsonLdOptions } from '../json-ld.ts';
-import { componentIdPrefix, domId, metricLabels, metricsView, rendererStrings, resolveLang, type MetricName } from '../view.ts';
+import {
+  componentIdPrefix,
+  domId,
+  metricLabels,
+  metricsView,
+  rendererStrings,
+  resolveLang,
+  type MetricName,
+} from '../view.ts';
 
 export interface Props {
   /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
@@ -52,7 +60,11 @@ export interface Props {
 const { recipe, durations } = Astro.props;
 const lang = resolveLang(recipe, Astro.props.lang);
 const strings = rendererStrings(lang);
-const prefix = componentIdPrefix(recipe, { component: 'metrics', locals: Astro.locals, idPrefix: Astro.props.idPrefix });
+const prefix = componentIdPrefix(recipe, {
+  component: 'metrics',
+  locals: Astro.locals,
+  idPrefix: Astro.props.idPrefix,
+});
 // Gram's UI strings have no label for `makes` nor for a cook time: astro-gram's own, in English or French.
 const labels: Partial<Record<MetricName, string>> = {
   ...metricLabels(lang),
@@ -70,15 +82,17 @@ const metrics = metricsView(recipe, { lang, durations }).flatMap((metric) => {
 const kebab = (name: string) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 ---
 
-{
-  metrics.length > 0 && (
-    <dl id={domId(prefix, 'metrics')} class="astro-gram-metrics">
-      {metrics.map((metric) => (
-        <div class={`astro-gram-metric astro-gram-metric-${kebab(metric.name)}${metric.estimate ? ' astro-gram-metric-estimate' : ''}`}>
-          <dt class="astro-gram-metric-label">{metric.label}</dt>
-          <dd class="astro-gram-metric-value">{metric.duration ? <time datetime={metric.duration}>{metric.value}</time> : metric.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
+{metrics.length > 0 && (
+  <dl id={domId(prefix, 'metrics')} class="astro-gram-metrics">
+    {metrics.map((metric) => (
+      <div
+        class={`astro-gram-metric astro-gram-metric-${kebab(metric.name)}${metric.estimate ? ' astro-gram-metric-estimate' : ''}`}
+      >
+        <dt class="astro-gram-metric-label">{metric.label}</dt>
+        <dd class="astro-gram-metric-value">
+          {metric.duration ? <time datetime={metric.duration}>{metric.value}</time> : metric.value}
+        </dd>
+      </div>
+    ))}
+  </dl>
+)}

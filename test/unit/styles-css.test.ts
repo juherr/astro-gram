@@ -26,7 +26,10 @@ function block(css: string, selector: string): string {
 function captures(): Map<string, string> {
   const declarations = block(styles, ':where(.gram-recipe)');
   return new Map(
-    [...declarations.matchAll(/(--_astro-gram-[\w-]+)\s*:\s*var\(\s*(--[\w-]+)\s*\)/g)].map(([, copy, token]) => [copy!, token!]),
+    [...declarations.matchAll(/(--_astro-gram-[\w-]+)\s*:\s*var\(\s*(--[\w-]+)\s*\)/g)].map(([, copy, token]) => [
+      copy!,
+      token!,
+    ]),
   );
 }
 
@@ -34,9 +37,11 @@ function captures(): Map<string, string> {
 function bridges(): Map<string, { property: string; fallback: string }> {
   const declarations = block(styles, ':where(.gram-recipe > *)');
   return new Map(
-    [...declarations.matchAll(/(--[\w-]+)\s*:\s*var\(\s*(--astro-gram-[\w-]+)\s*,\s*var\(\s*(--_astro-gram-[\w-]+)\s*\)\s*\)/g)].map(
-      ([, token, property, fallback]) => [token!, { property: property!, fallback: fallback! }],
-    ),
+    [
+      ...declarations.matchAll(
+        /(--[\w-]+)\s*:\s*var\(\s*(--astro-gram-[\w-]+)\s*,\s*var\(\s*(--_astro-gram-[\w-]+)\s*\)\s*\)/g,
+      ),
+    ].map(([, token, property, fallback]) => [token!, { property: property!, fallback: fallback! }]),
   );
 }
 

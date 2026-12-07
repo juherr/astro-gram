@@ -44,26 +44,26 @@
 
   /* Muted text: where a part comes from, preparations, optional marks. */
   :where(
-      .astro-gram-ingredients-origin,
-      .astro-gram-ingredient-preparation,
-      .astro-gram-ingredient-optional,
-      .astro-gram-ingredient-or,
-      .astro-gram-steps-origin,
-      .astro-gram-steps-output,
-      .astro-gram-step-comment,
-      .astro-gram-step-result,
-      .astro-gram-step-preparation,
-      .astro-gram-step-optional,
-      .astro-gram-step-parent,
-      .astro-gram-step-or,
-      .astro-gram-step-timer-name,
-      .astro-gram-step-timer-ratio,
-      .astro-gram-step-passive,
-      .astro-gram-step-temperature-note,
-      .astro-gram-step-checkpoint-note,
-      .astro-gram-metric-label,
-      .astro-gram-steps-notes
-    ) {
+    .astro-gram-ingredients-origin,
+    .astro-gram-ingredient-preparation,
+    .astro-gram-ingredient-optional,
+    .astro-gram-ingredient-or,
+    .astro-gram-steps-origin,
+    .astro-gram-steps-output,
+    .astro-gram-step-comment,
+    .astro-gram-step-result,
+    .astro-gram-step-preparation,
+    .astro-gram-step-optional,
+    .astro-gram-step-parent,
+    .astro-gram-step-or,
+    .astro-gram-step-timer-name,
+    .astro-gram-step-timer-ratio,
+    .astro-gram-step-passive,
+    .astro-gram-step-temperature-note,
+    .astro-gram-step-checkpoint-note,
+    .astro-gram-metric-label,
+    .astro-gram-steps-notes
+  ) {
     color: var(--astro-gram-muted-color, #595959);
   }
 
@@ -118,12 +118,12 @@
   }
 
   :where(
-      .astro-gram-step-action,
-      .astro-gram-step-ingredient-name,
-      .astro-gram-step-timer,
-      .astro-gram-step-temperature,
-      .astro-gram-steps-output-name
-    ) {
+    .astro-gram-step-action,
+    .astro-gram-step-ingredient-name,
+    .astro-gram-step-timer,
+    .astro-gram-step-temperature,
+    .astro-gram-steps-output-name
+  ) {
     font-weight: var(--astro-gram-strong-font-weight, 600);
   }
 
@@ -172,19 +172,25 @@
     }
 
     /* A step, an ingredient line, a metric or a note is never cut in two. */
-    :where(.astro-gram-metrics, .astro-gram-metric, .astro-gram-ingredient, .astro-gram-step, .astro-gram-steps-notes-list li) {
+    :where(
+      .astro-gram-metrics,
+      .astro-gram-metric,
+      .astro-gram-ingredient,
+      .astro-gram-step,
+      .astro-gram-steps-notes-list li
+    ) {
       break-inside: avoid;
     }
 
     /* A heading stays with what follows it. */
     :where(
-        .astro-gram-ingredients-title,
-        .astro-gram-ingredients-group-title,
-        .astro-gram-steps-title,
-        .astro-gram-steps-section-title,
-        .astro-gram-steps-notes-title,
-        .astro-gram-steps-output
-      ) {
+      .astro-gram-ingredients-title,
+      .astro-gram-ingredients-group-title,
+      .astro-gram-steps-title,
+      .astro-gram-steps-section-title,
+      .astro-gram-steps-notes-title,
+      .astro-gram-steps-output
+    ) {
       break-after: avoid-page;
     }
   }

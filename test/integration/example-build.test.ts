@@ -38,8 +38,11 @@ const stylesOf = async (path: string) => {
   const inline = [...html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gs)].map(([, css]) => css!);
   return [...(await Promise.all(hrefs.map(page))), ...inline].join('\n');
 };
-const jsonLdOf =(html: string) =>
-  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
+const jsonLdOf = (html: string) =>
+  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<
+    string,
+    unknown
+  >;
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 /**
  * Whitespace (no-break spaces and the renderer's U+2060 word joiners
@@ -58,7 +61,9 @@ const visibleText = (html: string) =>
       .replace(/<[^>]+>/g, ' ')
       .replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (entity, name: string) => {
         if (name[0] !== '#') return entities[name.toLowerCase()] ?? entity;
-        return String.fromCodePoint(name[1]?.toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1)));
+        return String.fromCodePoint(
+          name[1]?.toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1)),
+        );
       }),
   );
 /** The `text` of every `HowToStep`, in order, in sections or not. */
@@ -193,7 +198,9 @@ describe('example site build', () => {
     const styles = await stylesOf('natif/brookie/index.html');
 
     expect(styles).toContain('@layer astro-gram');
-    expect(styles).toMatch(/:where\(\.astro-gram-steps-list\)\{[^}]*padding-inline-start:var\(--astro-gram-list-indent,1\.25em\)/);
+    expect(styles).toMatch(
+      /:where\(\.astro-gram-steps-list\)\{[^}]*padding-inline-start:var\(--astro-gram-list-indent,1\.25em\)/,
+    );
     expect(styles).toMatch(/@media print\{[^]*:where\([^)]*\.astro-gram-step\b[^)]*\)\{break-inside:avoid\}/);
   });
 
@@ -201,7 +208,7 @@ describe('example site build', () => {
     const html = await page('natif/quiche-petits-pois/index.html');
 
     expect(html).toMatch(
-      /<dt class="astro-gram-metric-label">Préparation<\/dt>\s*<dd class="astro-gram-metric-value"><time datetime="PT20M">20( |&nbsp;)min<\/time><\/dd>/,
+      /<dt class="astro-gram-metric-label">Préparation<\/dt>\s*<dd class="astro-gram-metric-value"><time datetime="PT20M">20(\u00a0|&nbsp;)min<\/time><\/dd>/,
     );
   });
 
@@ -241,7 +248,9 @@ describe('example site build', () => {
     const crepes = await page('recettes/crepes/index.html');
     const salade = await page('recettes/salade-minute/index.html');
 
-    expect(crepes).toMatch(/<img\b[^>]*\balt="Illustration d’une crêpe dorée dans une assiette blanche, sur fond vert"/);
+    expect(crepes).toMatch(
+      /<img\b[^>]*\balt="Illustration d’une crêpe dorée dans une assiette blanche, sur fond vert"/,
+    );
     // Astro writes an empty attribute as a bare `alt`, the same as `alt=""` in HTML.
     expect(salade).toMatch(/<img\b[^>]*\salt(=""|(?=[\s/>]))/);
   });
@@ -251,7 +260,9 @@ describe('example site build', () => {
     const salade = jsonLdOf(await page('recettes/salade-minute/index.html'));
 
     expect(crepes.image).toEqual([expect.stringMatching(/^https:\/\/example\.com\/_astro\/crepes\.[^/]+\.webp$/)]);
-    expect(salade.image).toEqual(['https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Salad_bowl%2C_Kiedrich.jpg/1280px-Salad_bowl%2C_Kiedrich.jpg']);
+    expect(salade.image).toEqual([
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Salad_bowl%2C_Kiedrich.jpg/1280px-Salad_bowl%2C_Kiedrich.jpg',
+    ]);
   });
 
   it.each(illustrated)('publishes the image shown on the %s page in the structured data', async (id) => {
@@ -259,7 +270,9 @@ describe('example site build', () => {
     const src = html.match(/<img\b[^>]*\bsrc="([^"]+)"/)?.[1];
 
     expect(src, `visible image of ${id}`).toBeDefined();
-    expect((jsonLdOf(html).image as string[])[0]).toBe(new URL(src!.replaceAll('&amp;', '&'), 'https://example.com').href);
+    expect((jsonLdOf(html).image as string[])[0]).toBe(
+      new URL(src!.replaceAll('&amp;', '&'), 'https://example.com').href,
+    );
   });
 
   // Only the canonical `recettes/` page of a recipe publishes structured data;
@@ -269,7 +282,9 @@ describe('example site build', () => {
     const pages = (await listFiles(dist)).filter((f) => f.endsWith('.html'));
     const counts = Object.fromEntries(
       await Promise.all(
-        pages.map(async (f) => [f, (await page(f)).match(/<script type="application\/ld\+json">/g)?.length ?? 0] as const),
+        pages.map(
+          async (f) => [f, (await page(f)).match(/<script type="application\/ld\+json">/g)?.length ?? 0] as const,
+        ),
       ),
     );
 
@@ -288,7 +303,9 @@ describe('example site build', () => {
       // quantity in parentheses after its name (`beurre (150 g)`), which the
       // structured data leaves out. Removing those groups mirrors the current
       // Gram rendering: follow it if that rendering changes.
-      const shown = visibleSteps(await page(`${path}/index.html`)).map((step) => normalize(step.replace(/\([^()]*\)/g, ' ')));
+      const shown = visibleSteps(await page(`${path}/index.html`)).map((step) =>
+        normalize(step.replace(/\([^()]*\)/g, ' ')),
+      );
 
       expect(shown).toEqual(stepTexts(jsonLd.recipeInstructions).map(normalize));
     });
@@ -300,7 +317,9 @@ describe('example site build', () => {
       const area = ingredientArea(await page(`${path}/index.html`));
       // Names only, as text: the next test compares the quantities.
       const published = (jsonLd.recipeIngredient as string[]).map((ingredient) => {
-        const name = names.filter((n) => ingredient === n || ingredient.endsWith(` ${n}`)).sort((a, b) => b.length - a.length)[0];
+        const name = names
+          .filter((n) => ingredient === n || ingredient.endsWith(` ${n}`))
+          .sort((a, b) => b.length - a.length)[0];
         return { ingredient, name };
       });
 
@@ -338,7 +357,9 @@ describe('example site build', () => {
       expect(shown).toEqual(native ? source : withoutCounts(source));
       expect(alternatives).toEqual(groups);
       expect(shownAlternatives).toEqual(
-        native ? groups : groups.map((group) => ({ options: group.options.map((option) => ({ ...option, optional: false })) })),
+        native
+          ? groups
+          : groups.map((group) => ({ options: group.options.map((option) => ({ ...option, optional: false })) })),
       );
     });
   });
@@ -354,7 +375,10 @@ describe('example site build', () => {
 
       // A recipe without an `image` keeps the one gap richResultGaps() reports.
       const expected = illustrated.includes(id) ? [] : [['image']];
-      expect(issues.filter((i) => i.severity === 'ERROR').map((i) => i.fieldNames), id).toEqual(expected);
+      expect(
+        issues.filter((i) => i.severity === 'ERROR').map((i) => i.fieldNames),
+        id,
+      ).toEqual(expected);
       // Recommended properties may be missing; none may be malformed (durations included).
       const malformed = issues.filter((i) => !/^(Missing field|Required attribute "image")/.test(i.issueMessage));
       expect(malformed, id).toEqual([]);
@@ -367,7 +391,10 @@ describe('example site build', () => {
 
     for (const file of files.filter((f) => f.endsWith('.html'))) {
       const scripts = (await page(file)).match(/<script\b[^>]*>/g) ?? [];
-      expect(scripts.filter((tag) => !tag.includes('application/ld+json')), file).toEqual([]);
+      expect(
+        scripts.filter((tag) => !tag.includes('application/ld+json')),
+        file,
+      ).toEqual([]);
     }
   });
 

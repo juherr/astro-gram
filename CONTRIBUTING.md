@@ -6,9 +6,12 @@ Set up the tools and run the checks CI runs before opening a pull request:
 
 ```bash
 mise install && bun install
-bun run verify      # typecheck and all tests
+bun run verify      # typecheck, lint, format check and all tests
 uvx reuse lint      # licensing metadata
 ```
+
+Code is formatted by Prettier and linted by ESLint. Run `bun run format` and `bun run lint:fix`
+before committing; an exception to a lint rule carries a comment saying why.
 
 The other commands (browser tests, the example site, a single test) are listed in the README's
 *Development* section and in `CLAUDE.md`.

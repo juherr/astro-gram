@@ -167,7 +167,8 @@ function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: s
   const marker = `(${localeLowerCase(strings.optional, uiLang)})`;
   const usages = usagesById(recipe);
   // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
-  const quantityOf = (item: unknown) => formatUsageQuantity(item as Record<string, unknown>, lang ? { lang } : undefined);
+  const quantityOf = (item: unknown) =>
+    formatUsageQuantity(item as Record<string, unknown>, lang ? { lang } : undefined);
   const withMarker = (entry: string, optional: boolean) => (optional ? `${entry} ${marker}` : entry);
   return list(
     recipe.shopping_list.map((item) => {
@@ -176,8 +177,12 @@ function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: s
       if (Array.isArray(options)) {
         return options
           .map((token) => {
-            const option = (typeof token === 'object' && token !== null ? token : {}) as Record<string, unknown> & Usage;
-            return withMarker(`${quantityOf(option)} ${ingredientName(recipe, option)}`.trim(), everyMentionOptional([option]));
+            const option = (typeof token === 'object' && token !== null ? token : {}) as Record<string, unknown> &
+              Usage;
+            return withMarker(
+              `${quantityOf(option)} ${ingredientName(recipe, option)}`.trim(),
+              everyMentionOptional([option]),
+            );
           })
           .join(` ${strings.or} `);
       }
@@ -222,7 +227,9 @@ function tokenText(recipe: GramRecipeData, token: StepToken, or: string): string
       return '';
     // `@butter|@margarine`, and cookware (`#pan|#pot`), which Gram compiles the same way.
     case 'alternative':
-      return Array.isArray(item.options) ? item.options.map((option: StepToken) => tokenText(recipe, option, or)).join(` ${or} `) : '';
+      return Array.isArray(item.options)
+        ? item.options.map((option: StepToken) => tokenText(recipe, option, or)).join(` ${or} `)
+        : '';
     case 'timer':
     case 'temperature':
       return item.quantity?.text ? `${item.quantity.text} ${String(item.unit ?? '')}`.trim() : String(item.raw ?? '');

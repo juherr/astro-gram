@@ -19,6 +19,8 @@ describe('build with an invalid recipe', () => {
   it('fails and names the file, line, column and Gram error code', async () => {
     const building = build({ root, logLevel: 'silent' });
 
-    await expect(building).rejects.toThrow(/src\/content\/recipes\/broken\.gram:6:19 error MODULE_PARSE_ERROR: .*Unclosed quantity/);
+    await expect(building).rejects.toThrow(
+      /src\/content\/recipes\/broken\.gram:6:19 error MODULE_PARSE_ERROR: .*Unclosed quantity/,
+    );
   });
 });

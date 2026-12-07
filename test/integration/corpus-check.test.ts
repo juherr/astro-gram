@@ -25,7 +25,15 @@ describe('corpus check on the fixture corpus', () => {
 
   it('reports a recipe without image and one whose image file is missing as conversion defects', () => {
     expect(idsByKind(report.conversion)).toMatchObject({
-      'image-missing': ['dates-lookalike', 'dates-misnamed', 'dates-mixed', 'dates-named', 'dates-variants', 'dates-wordpress', 'without-image'],
+      'image-missing': [
+        'dates-lookalike',
+        'dates-misnamed',
+        'dates-mixed',
+        'dates-named',
+        'dates-variants',
+        'dates-wordpress',
+        'without-image',
+      ],
       'image-file-missing': ['missing-image'],
     });
   });

@@ -35,7 +35,10 @@ const referencedUrls = (html: string) => [
 /** A root-relative URL (`/…`, not `//…`): the only kind the base path concerns. */
 const isRootRelative = (url: string) => url.startsWith('/') && !url.startsWith('//');
 const jsonLdOf = (html: string) =>
-  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
+  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<
+    string,
+    unknown
+  >;
 
 describe('example site built for GitHub Pages', () => {
   beforeAll(async () => {

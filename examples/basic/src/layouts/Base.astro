@@ -21,7 +21,9 @@ const { title, lang = 'fr' } = Astro.props;
     <slot name="head" />
   </head>
   <body>
-    <header><a href={sitePath('/')}>astro-gram — exemple</a></header>
+    <header>
+      <a href={sitePath('/')}>astro-gram — exemple</a>
+    </header>
     <main>
       <slot />
     </main>

@@ -74,7 +74,7 @@ export function sourceAmounts(recipe: GramRecipeData): Amounts {
 export const normalizeQuantity = (text: string) =>
   text
     .replace(/⁠/g, '')
-    .replace(/[\s  ]+/g, ' ')
+    .replace(/[\s\u00a0\u202f]+/g, ' ')
     .replace(/\s*[–—]\s*/g, '-')
     .trim();
 
@@ -143,7 +143,11 @@ export function sourceAlternatives(recipe: GramRecipeData): AlternativeGroup[] {
   return (recipe.shopping_list as { type?: unknown; options?: unknown }[]).filter(isAlternative).map((item) => ({
     options: (item.options as AlternativeOption[]).map((option) => {
       const id = String(option.id ?? '');
-      return { name: String(names[id]?.name ?? id), amounts: optionAmounts(option).sort(byKey), optional: isOptional(option) };
+      return {
+        name: String(names[id]?.name ?? id),
+        amounts: optionAmounts(option).sort(byKey),
+        optional: isOptional(option),
+      };
     }),
   }));
 }
@@ -158,7 +162,12 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
  * (`salt or pepper flakes`) is not split. Returns `undefined` when the entry
  * does not have that shape.
  */
-function readAlternative(published: string, names: readonly string[], or: string, marker: string): AlternativeGroup | undefined {
+function readAlternative(
+  published: string,
+  names: readonly string[],
+  or: string,
+  marker: string,
+): AlternativeGroup | undefined {
   const option = (name: string) => `(?:(.+?) )?${escapeRegExp(name)}( ${escapeRegExp(marker)})?`;
   const match = new RegExp(`^${names.map(option).join(` ${escapeRegExp(or)} `)}$`).exec(published);
   if (match === null) return undefined;
@@ -182,7 +191,8 @@ const optionalEntry = (name: string, quantity: string | null | undefined): Optio
   name,
   amounts: gramAmounts(quantity ? [quantity] : []),
 });
-const isOptional = (usage: { modifiers?: string[] | undefined } | undefined) => usage?.modifiers?.includes('optional') === true;
+const isOptional = (usage: { modifiers?: string[] | undefined } | undefined) =>
+  usage?.modifiers?.includes('optional') === true;
 
 /**
  * The quantity written before each `recipeIngredient` entry, by ingredient,
@@ -238,7 +248,9 @@ export function jsonLdIngredients(
  * `_usageIds` (a composite) or with an unknown one is required.
  */
 export function sourceOptionalEntries(recipe: GramRecipeData): OptionalEntry[] {
-  const usages = new Map(recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]));
+  const usages = new Map(
+    recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]),
+  );
   return (recipe.shopping_list as (ShoppingItem & { _usageIds?: string[] })[])
     .filter((item) => {
       const mentions = (item._usageIds ?? []).map((id) => usages.get(id));
@@ -272,7 +284,10 @@ export function sourceOptional(recipe: GramRecipeData): string[] {
       rows.set(name, (rows.get(name) ?? true) && group.every(isOptional));
     }
   }
-  return [...rows].filter(([, optional]) => optional).map(([name]) => name).sort();
+  return [...rows]
+    .filter(([, optional]) => optional)
+    .map(([name]) => name)
+    .sort();
 }
 
 /**
@@ -285,7 +300,8 @@ export function sourceOptional(recipe: GramRecipeData): string[] {
 export type ListKind = 'renderer' | 'native';
 
 /** The native rows of one ingredient: neither a reference to another recipe nor an alternative. */
-const nativeEntries = '.astro-gram-ingredient:not(.astro-gram-ingredient-reference):not(.astro-gram-ingredient-alternative)';
+const nativeEntries =
+  '.astro-gram-ingredient:not(.astro-gram-ingredient-reference):not(.astro-gram-ingredient-alternative)';
 
 /**
  * The alternatives a list shows, in DOM order, each option with the amounts
@@ -390,7 +406,10 @@ export function visibleOptional(html: string, scope = ''): string[] {
     const name = normalizeQuantity(row.querySelector('.astro-gram-ingredient-name')?.textContent ?? '');
     rows.set(name, [...(rows.get(name) ?? []), row.querySelector('.astro-gram-ingredient-optional') !== null]);
   }
-  return [...rows].filter(([, marks]) => marks.every(Boolean)).map(([name]) => name).sort();
+  return [...rows]
+    .filter(([, marks]) => marks.every(Boolean))
+    .map(([name]) => name)
+    .sort();
 }
 
 /**
@@ -400,5 +419,8 @@ export function visibleOptional(html: string, scope = ''): string[] {
  */
 export const withoutCounts = (amounts: Amounts): Amounts =>
   Object.fromEntries(
-    Object.entries(amounts).map(([name, list]) => [name, list.filter((amount) => 'text' in amount || amount.unit !== null)]),
+    Object.entries(amounts).map(([name, list]) => [
+      name,
+      list.filter((amount) => 'text' in amount || amount.unit !== null),
+    ]),
   );

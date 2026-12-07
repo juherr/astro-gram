@@ -64,7 +64,9 @@ export async function axeFindings(html: string): Promise<string[]> {
       resultTypes: ['violations'],
     });
     return results.violations.flatMap((violation) =>
-      violation.nodes.map((node) => `${violation.id}: ${node.failureSummary ?? violation.help} (${node.target.join(' ')})`),
+      violation.nodes.map(
+        (node) => `${violation.id}: ${node.failureSummary ?? violation.help} (${node.target.join(' ')})`,
+      ),
     );
   } finally {
     dom.window.close();
@@ -75,7 +77,9 @@ export async function axeFindings(html: string): Promise<string[]> {
 export async function htmlFindings(html: string): Promise<string[]> {
   const report = await htmlValidate.validateString(html, 'component.html');
   return report.results.flatMap((result) =>
-    result.messages.map((m) => `${m.line}:${m.column} ${m.ruleId}: ${m.message}${m.selector ? ` (${m.selector})` : ''}`),
+    result.messages.map(
+      (m) => `${m.line}:${m.column} ${m.ruleId}: ${m.message}${m.selector ? ` (${m.selector})` : ''}`,
+    ),
   );
 }
 

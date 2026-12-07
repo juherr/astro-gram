@@ -249,7 +249,9 @@ function importedUri(graph: ModuleGraph, warning: Warning, entry: string): strin
 function relativizeMessage(message: string, root: string): string {
   // A path under the root, or the root itself when no path character follows it (`/base` in `/base-2` is not it).
   const pattern = new RegExp(`${escapeRegExp(root)}(?:${escapeRegExp(sep)}([^\\s"'()]+)|(?![^\\s"'().,;:]))`, 'g');
-  return message.replace(pattern, (_, tail: string | undefined) => (tail === undefined ? '.' : tail.split(sep).join('/')));
+  return message.replace(pattern, (_, tail: string | undefined) =>
+    tail === undefined ? '.' : tail.split(sep).join('/'),
+  );
 }
 
 function escapeRegExp(text: string): string {
