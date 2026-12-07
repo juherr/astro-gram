@@ -9,8 +9,9 @@
 #
 # Two jobs: `build` installs the dependencies, verifies and packs with read
 # access only; `publish` holds `id-token: write` (and the bootstrap token) but
-# runs no dependency or repository code: it publishes the tarball `build`
-# uploaded, with `--ignore-scripts`.
+# runs no dependency or repository code: it checks nothing out, takes Node
+# from actions/setup-node and publishes the tarball `build` uploaded, with
+# `--ignore-scripts`.
 #
 # Authentication: when the NPM_TOKEN secret is set (bootstrap of 0.1.0), it is
 # written to ~/.npmrc as a fallback; npm >= 11.5.1 first tries trusted
@@ -116,17 +117,13 @@ jobs:
       HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
       TARBALL: ${{ needs.build.outputs.tarball }}
     steps:
-      # Only mise.toml, so mise installs the same Node (and npm) as `build`;
-      # no repository code is checked out or run here.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No checkout: nothing from the repository (not even mise.toml, whose
+      # hooks and templates could run code) reaches this job. Node 26 is the
+      # major of mise.toml; every 26.x bundles npm >= 11.12.1.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          persist-credentials: false
-          sparse-checkout: mise.toml
-          sparse-checkout-cone-mode: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          cache: false
-          install_args: node
+          node-version: '26'
+          package-manager-cache: false
 
       - name: Check the npm version (trusted publishing needs >= 11.5.1)
         run: |

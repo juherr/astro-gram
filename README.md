@@ -828,8 +828,9 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
 is pushed. A `build` job, with read access only, runs `bun install` and `bun run verify`, checks
 that the tag matches the `version` of `package.json` and uploads the `npm pack` tarball as an
-artifact. A `publish` job, the only one allowed to request an OIDC token, installs no dependency
-and runs no repository code: it publishes that very tarball with
+artifact. A `publish` job, the only one allowed to request an OIDC token, checks nothing out,
+installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
+from `mise.toml`): it publishes that very tarball with
 `npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later). The
 maintainer decides each publication:
 
