@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Paths that decide what CI and the release check, and how. A change to one
+# requests the maintainer's review. Advisory until a ruleset requires
+# code-owner review (.github/rulesets/main.json does not): a sole maintainer
+# cannot approve their own pull request, so this file enforces nothing alone.
+
+/.github/workflows/                @juherr
+/.github/CODEOWNERS                @juherr
+/.github/rulesets/                 @juherr
+/.github/dependabot.yml            @juherr
+
+# Absent today (zizmor runs with --no-config; no Gitleaks exception yet),
+# owned so that adding one needs review.
+/.github/zizmor.yml                @juherr
+/.gitleaks.toml                    @juherr
+/.gitleaksignore                   @juherr
+
+# Tool versions, scanner rules and exceptions, coverage gates.
+/mise.toml                         @juherr
+/mise.security.toml                @juherr
+/.semgrep/                         @juherr
+/osv-scanner.toml                  @juherr
+/codecov.yml                       @juherr
+/vitest.config.ts                  @juherr
+/test/components/vitest.config.ts  @juherr
+
+# Security, ADR, package and gate scripts; check:package's rules; the tests
+# that pin the gates, the ruleset and the license headers.
+/scripts/                          @juherr
+/test/package-check.ts             @juherr
+/test/unit/quality-gate*.test.ts   @juherr
+/test/unit/ruleset.test.ts         @juherr
+/test/unit/license-headers.test.ts @juherr
+
+# Scripts, dependencies, licensing and decisions.
+/package.json                      @juherr
+/bun.lock                          @juherr
+/REUSE.toml                        @juherr
+/LICENSE*                          @juherr
+/LICENSES/                         @juherr
+/docs/adr/                         @juherr

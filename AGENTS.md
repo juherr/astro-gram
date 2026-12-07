@@ -31,6 +31,9 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
 - 0009: validate the npm package with a tarball check (exports targets, files, import closure)
   and consumer builds that type-check every public export; publint and arethetypeswrong are not
   gates.
+- 0011: consolidate the mandatory CI checks into one aggregate gate per workflow
+  (`quality-gate`, `security-gate`), failing closed; CODEOWNERS stays advisory until a ruleset
+  requires review.
 
 ## Commands
 
@@ -43,7 +46,11 @@ would; its floor mode with npm only.
 
 ```bash
 mise install && bun install
-bun run verify              # typecheck + lint + format:check + all tests: what CI runs
+bun run check               # fast loop: lint + format:check + unit and component tests (~8 s)
+bun run verify              # what CI's `verify` job runs: typecheck + lint + format:check +
+                            # check:package + test:coverage (floor) + test:integration (~40 s)
+mise exec -- bun run verify:full   # verify + reuse lint + ADR validation + security:self-test
+                            # + test:e2e; needs `MISE_ENV=security mise install` and Chromium once
 bun run typecheck           # tsc --noEmit, astro check (src/ components), then on examples/basic
 bun run lint                # ESLint (typescript-eslint, eslint-plugin-astro, jsx-a11y); lint:fix to fix
 bun run format              # Prettier (with prettier-plugin-astro) rewrites; format:check only checks
@@ -55,7 +62,8 @@ bun run test:coverage       # unit + components with V8 coverage of src/ into co
 ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
 bun run check:package       # npm pack into a temp dir, then test/package-check.ts on the tarball:
-                            # exports targets, required/forbidden files, import closure; CI `verify`
+                            # exports targets, required/forbidden files, import closure; CI `verify`;
+                            # `check:package <tarball>` checks a given tarball (release `build`)
 bunx vitest run test/unit/loader.test.ts -t "part of the test name"   # a single test
 bunx playwright install chromium   # once, for the browser tests
 bun run test:e2e            # builds examples/basic, then Playwright (test/e2e) on astro preview :4322
@@ -71,7 +79,8 @@ uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `r
 MISE_ENV=security mise install   # once: the security tools of mise.security.toml
 bun run lint:workflows      # actionlint (+ shellcheck on `run:` scripts) over .github/workflows,
                             # then shellcheck over scripts/*.sh
-bun run security:workflows  # zizmor, default persona; online with GH_TOKEN, else offline
+bun run security:workflows  # zizmor, default persona, --no-ignores --no-config; online with
+                            # GH_TOKEN, else offline
 bun run security:dependencies  # OSV-Scanner over bun.lock; exceptions in osv-scanner.toml (≤ 90 days)
 bun run security:secrets    # Gitleaks over the full Git history (fails on a shallow clone;
                             # ignores inline gitleaks:allow)

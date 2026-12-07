@@ -80,9 +80,12 @@ Set up the tools and run the checks CI runs before opening a pull request:
 
 ```bash
 mise install && bun install
-bun run verify      # typecheck, lint, format check and all tests
-uvx reuse lint      # licensing metadata
+bun run check                     # fast loop: lint, format check, unit and component tests
+bun run verify                    # what CI's `verify` job runs
+mise exec -- bun run verify:full  # before review: verify, REUSE, ADRs, security, browser tests
 ```
+
+*Quality gates* below says what each tier covers and what only CI can check.
 
 Code is formatted by Prettier and linted by ESLint. Run `bun run format` and `bun run lint:fix`
 before committing; an exception to a lint rule carries a comment saying why.
@@ -90,13 +93,132 @@ before committing; an exception to a lint rule carries a comment saying why.
 The other commands (browser tests, the example site, a single test) are listed in the README's
 *Development* section and in `AGENTS.md`.
 
+## Quality gates
+
+A pull request merges when two checks pass: `quality-gate`, the last job of the `CI` workflow,
+and `security-gate`, the last job of the `Security` workflow. Each one needs every other job of
+its workflow and runs `scripts/quality-gate.ts`, which passes only when all of them concluded
+`success`. Why one aggregate job per workflow, and the alternatives set aside, are in
+[ADR-0011](docs/adr/0011-consolidated-ci-quality-gates.md); the repository settings that make
+the two checks required are in [`docs/branch-protection.md`](docs/branch-protection.md).
+
+### Check matrix
+
+| Check | Source | Class | What it guarantees |
+|---|---|---|---|
+| `verify` | CI | Mandatory, through `quality-gate` | typecheck, lint, format, `check:package`, coverage floor, coverage report present, Codecov upload, integration tests |
+| `e2e` | CI | Mandatory, through `quality-gate` | Playwright on the built example site |
+| `reuse` | CI | Mandatory, through `quality-gate` | REUSE 3.3: every file states its copyright and license |
+| `adr` | CI | Mandatory, through `quality-gate` | the ADRs pass the Structured MADR validator |
+| `engines-floor` | CI | Mandatory, through `quality-gate` | the tests on Node 22.23.4, the `engines` floor |
+| `dependencies-floor` | CI | Mandatory, through `quality-gate` | a packed consumer on the lowest declared `astro` and `@gram-lang/*` |
+| **`quality-gate`** | CI | **Required check** | every CI job above succeeded |
+| `workflows` | Security | Mandatory, through `security-gate` | actionlint, shellcheck, zizmor |
+| `dependencies` | Security | Mandatory, through `security-gate` | OSV-Scanner over `bun.lock` |
+| `secrets` | Security | Mandatory, through `security-gate` | Gitleaks over the full history |
+| `sast` | Security | Mandatory, through `security-gate` | Semgrep CE |
+| `self-test` | Security | Mandatory, through `security-gate` | each gate rejects an input written to fail it |
+| **`security-gate`** | Security | **Required check** | every Security job above succeeded |
+| `codecov/patch`, `codecov/project` | Codecov app | Advisory; required once a fork and a Dependabot pull request have been seen reporting them (see `docs/branch-protection.md`) | the `codecov.yml` thresholds, which no job can read |
+| Security jobs, weekly and on demand | Security | Scheduled | new advisories and registry rules on `main`; no merge waits on them |
+| `build` | Pages | Advisory | the example site built under its `/astro-gram/` base path; pull requests to `main` only |
+| `deploy` | Pages | Conditional | runs on a manual dispatch from `main`, so it reports `skipped` on every pull request |
+| `build`, `rehearse`, `publish` | Release | Release-specific | tags and manual runs only, never on a pull request |
+| `GitGuardian Security Checks` | GitGuardian app | Advisory | a second secret scanner, on pull requests only |
+| `CodeRabbit` | CodeRabbit app | Advisory | an automated review; it may skip, so it is never required |
+
+- **Job ids are the check names.** No job has a `name:`, so a check is named after its job id,
+  and `quality-gate` and `security-gate` are what the ruleset requires. Renaming either is a
+  change of the required-check contract; the other jobs can be renamed, as long as the gate's
+  `needs:` and `scripts/quality-gate-rules.ts` follow, which
+  `test/unit/quality-gate-workflows.test.ts` checks.
+- **Fail closed.** A job that failed, was cancelled, was skipped or is missing from `needs:`
+  fails the gate, and so does malformed input. The gate jobs run with `if: always()`: a gate
+  that was skipped would report a pass, and one that runs after a cancellation reports a
+  failure. No job is declared conditional today; a future one would come with a rule tied to an
+  explicit input (the event name), and an input missing at runtime fails the gate.
+- **No `continue-on-error`.** The gates trust each job's conclusion, and a job or step allowed
+  to fail turns a failed control into a `success` job. No job or step of any workflow carries
+  `continue-on-error`, whatever its value; `test/unit/quality-gate-workflows.test.ts` rejects it.
+- **External checks are not aggregated.** Codecov, GitGuardian and CodeRabbit report through
+  their own apps; a job could only read them through the API, with more permissions. Codecov's
+  statuses are required on their own instead; the other two stay advisory.
+- Both workflows run on every pull request, whatever its base, and on every push to `main`,
+  with no `paths:` filter, so the required checks always report.
+
+### Local tiers
+
+| Tier | Command | Time (measured) | Covers |
+|---|---|---|---|
+| Fast loop | `bun run check` | ~8 s | lint, format check, unit and component tests |
+| Pre-merge | `bun run verify` | ~40 s | CI's `verify` job, without the Codecov upload: typecheck, lint, format check, `check:package`, unit and component tests with the coverage floor, integration tests |
+| Pre-merge, full | `mise exec -- bun run verify:full` | minutes | `verify`, then `uvx reuse lint`, `scripts/validate-adrs.sh`, `security:self-test` and `test:e2e` |
+| Compatibility | the two floor commands below | 1-2 min each | CI's `engines-floor` and `dependencies-floor` |
+| Release | the release workflow's `build` job | | `verify`, REUSE and ADR validation, the publication lock and `npm pack` |
+
+No test runs twice in a tier: `verify` splits the tests of `bun run test` into the measured
+unit and component projects and the unmeasured integration project, and `verify:full` runs
+`security:self-test` rather than `security:check`, since the self-test already runs every
+scanner on the repository after its negative cases. `verify:full` needs, once,
+`MISE_ENV=security mise install` (its REUSE and security steps use the tools of
+`mise.security.toml`) and `bunx playwright install chromium`.
+
+The floors are left out of `verify:full` for time; they run locally as well:
+
+```bash
+MISE_NODE_VERSION=22.23.4 mise exec -- bun run test
+ASTRO_GRAM_FLOOR=1 MISE_NODE_VERSION=22.23.4 mise exec -- bunx vitest run test/integration/packaged-build.test.ts
+```
+
+Some controls need the network or only exist on GitHub:
+
+- **Network**: the OSV database, Semgrep's registry packs, the first `uvx` and REUSE download,
+  the Structured MADR validator (cached under `~/.cache/astro-gram/`), the Playwright browser
+  download and the floor installs from the npm registry.
+- **`GH_TOKEN`**: zizmor's online audits; without it, `security:workflows` says so and runs
+  offline.
+- **GitHub only**: the Codecov upload and statuses, GitGuardian, CodeRabbit, Dependabot, the
+  ruleset and CODEOWNERS, and the aggregate gates themselves, whose logic
+  `test/unit/quality-gate.test.ts` covers.
+
+### Review of sensitive paths
+
+[`.github/CODEOWNERS`](.github/CODEOWNERS) assigns the maintainer the paths that decide what CI
+and the release check, and how: the workflows, the rulesets, the tool versions, the scanner
+rules and their exception files, the coverage gates, `scripts/`, the gate and license tests,
+`package.json`, `bun.lock`, the licensing files and `docs/adr/`. A pull request that touches one
+requests the maintainer's review.
+
+CODEOWNERS enforces nothing on its own. It only requests a review; nothing blocks the merge
+until a ruleset requires code-owner review, and the prepared one does not, since a sole
+maintainer cannot approve their own pull request (`docs/branch-protection.md`). The gate cannot
+protect itself either: a pull request can change `scripts/quality-gate.ts`, the gate's `needs:`
+or a threshold, and its own run then judges it by the changed rules. Review is the control for
+these paths; the drift and ruleset tests make such a change visible in the diff.
+
+### Exceptions and gate changes
+
+- An exception to a security check is made only as
+  [ADR-0008](docs/adr/0008-security-scanning-toolchain.md) and *Triage and exceptions* below
+  allow, in a pull request the maintainer reviews. No other exception mechanism exists.
+- Removing a job from a gate, declaring a job conditional, lowering a threshold
+  (`codecov.yml`, the floor in `vitest.config.ts`), adding a `paths:` filter, a `continue-on-error`
+  or an `if:` that skips a mandatory job, or changing a scanner's flags weakens a gate. It needs
+  a new or superseding ADR and the maintainer's approval.
+- **Agents may not weaken a gate.** A coding agent (Claude Code, Codex, Copilot, CodeRabbit's
+  suggestions…) fixes the code until the gate passes; it never edits a gate, a threshold, a
+  scanner rule or an exception file to make a failure go away. When it believes a gate is wrong,
+  it stops and says so in the pull request.
+
 ## Coverage
 
 `bun run test:coverage` runs the unit and component tests with coverage of `src/` and writes
 `coverage/` (open `coverage/index.html`). CI uploads `coverage/lcov.info` to Codecov, whose
 gates live in [`codecov.yml`](codecov.yml): changed lines must be 90 % covered, and the project
 may not drop more than one point. `test:coverage` itself fails below a floor set in
-`vitest.config.ts` (the baseline minus one point), so a drop also shows locally. Add the tests with the change; do not write tests only to
+`vitest.config.ts` (the baseline minus one point), so a drop also shows locally; `bun run verify`
+runs it, and CI's `verify` job then fails when `coverage/lcov.info` is missing or empty, before
+the upload. Add the tests with the change; do not write tests only to
 raise a figure. The integration tests are not measured: V8 coverage does not see the code their
 Astro builds run.
 
@@ -119,7 +241,9 @@ ASTRO_GRAM_FLOOR=1 mise exec -- bunx vitest run test/integration/packaged-build.
   packed; the manifest, README, changelog and licenses are there; no test, fixture, example,
   dotfile, config file, lockfile, credential or local absolute path is; and every import reachable
   from an export resolves to a packed file or a declared dependency, type-only imports included.
-  CI runs it in the `verify` job and in the release workflow's `build` job.
+  CI runs it in the `verify` job and in the release workflow's `build` job. Given a path
+  (`bun run check:package dist/astro-gram-0.1.0.tgz`), it checks that tarball instead of packing
+  one: the release `build` job checks the exact tarball it uploads and `publish` sends to npm.
 - The packaged-build test installs the tarball into a temporary Astro site with npm, Bun and pnpm.
   For each, it checks that astro-gram and its dependencies resolve inside the site's own
   `node_modules`, builds the site with every component, helper and stylesheet, and runs
@@ -180,7 +304,9 @@ bun run security:self-test   # each gate must reject an input written to fail it
   (`# shellcheck disable=SCxxxx`) with a comment saying why.
 - `bun run security:workflows`: [zizmor](https://docs.zizmor.sh/) audits the workflows for
   security issues (template injection, unpinned actions, persisted credentials, excessive
-  permissions…) with its default persona, which keeps false positives out of the gate. With
+  permissions…) with its default persona, which keeps false positives out of the gate. It runs
+  with `--no-ignores --no-config`: `# zizmor: ignore[…]` comments have no effect, and no
+  `zizmor.yml` is read, so none can ignore or disable an audit. With
   `GH_TOKEN` set it also runs the online audits (impostor commits, known-vulnerable actions);
   without it, it says so and runs offline. CI runs it online with the read-only job token.
 - `bun run security:dependencies`: [OSV-Scanner](https://google.github.io/osv-scanner/) checks
@@ -212,7 +338,8 @@ bun run security:self-test   # each gate must reject an input written to fail it
 a deployment environment would add an approval gate for no gain), `concurrency-limits` (`CI` has
 no concurrency group: every push is checked to the end), `undocumented-permissions` (`pages: write`
 and `id-token: write` in `pages.yml` are the grants `actions/deploy-pages` documents) and
-`anonymous-definition` (jobs are named by their key, as everywhere in this repository).
+`anonymous-definition` (jobs are named by their key, as everywhere in this repository: the job
+id is the check name, which the required `quality-gate` and `security-gate` checks rely on).
 
 Why these tools, and the alternatives set aside, are in
 [ADR-0008](docs/adr/0008-security-scanning-toolchain.md).
@@ -252,10 +379,14 @@ Why these tools, and the alternatives set aside, are in
   - **OSV-Scanner**: an `osv-scanner.toml` entry, as in the item above: the advisory `id` is its
     scope, `effectiveUntil` its review date (never permanent) and the `Ref:` of its `reason` its
     reference, which `scripts/check-osv-exceptions.mjs` enforces.
+  - **zizmor**: none. A finding is fixed in the workflow; changing zizmor's persona or flags
+    needs an ADR that supersedes ADR-0008.
 
-  Inline exceptions are banned for Gitleaks and Semgrep only: `gitleaks:allow` and `nosemgrep`
-  comments have no effect. A justified line-level `eslint-disable` or `shellcheck disable`, with
-  a comment saying why, stays acceptable.
+  Inline exceptions are banned for Gitleaks, Semgrep and zizmor: `gitleaks:allow`, `nosemgrep`
+  and `# zizmor: ignore[…]` comments have no effect, and zizmor reads no configuration file
+  (`--no-config`), so a `zizmor.yml` can neither ignore nor disable an audit.
+  `scripts/security-self-test.sh` checks all three. A justified line-level `eslint-disable` or
+  `shellcheck disable`, with a comment saying why, stays acceptable.
 - **A real secret** that reached a commit is revoked first; rewriting history does not
   un-publish it.
 
@@ -264,7 +395,7 @@ Why these tools, and the alternatives set aside, are in
 The `Security` workflow runs one job per gate, plus `self-test`, on every pull request, on
 pushes to `main`, weekly (advisories and Semgrep's registry rules change without a commit here)
 and on demand. It uses no secret and only `contents: read`, so Dependabot and fork pull requests
-get the same checks.
+get the same checks. Its last job, `security-gate`, is the required check (*Quality gates*).
 
 ### Known limitations
 

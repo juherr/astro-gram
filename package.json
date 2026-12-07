@@ -68,13 +68,15 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:workflows": "mise -E security exec -- sh -c 'actionlint && shellcheck scripts/*.sh'",
-    "security:workflows": "mise -E security exec -- sh -c 'if [ -n \"${GH_TOKEN:-}\" ]; then zizmor .github/workflows; else echo \"GH_TOKEN is not set: zizmor runs offline\" >&2; zizmor --offline .github/workflows; fi'",
+    "security:workflows": "mise -E security exec -- sh -c 'if [ -n \"${GH_TOKEN:-}\" ]; then zizmor --no-ignores --no-config .github/workflows; else echo \"GH_TOKEN is not set: zizmor runs offline\" >&2; zizmor --offline --no-ignores --no-config .github/workflows; fi'",
     "security:dependencies": "mise -E security exec -- bash scripts/security-dependencies.sh",
     "security:secrets": "mise -E security exec -- bash scripts/security-secrets.sh",
     "security:sast": "mise -E security exec -- bash scripts/security-sast.sh",
     "security:check": "bun run lint:workflows && bun run security:workflows && bun run security:dependencies && bun run security:secrets && bun run security:sast",
     "security:self-test": "mise -E security exec -- bash scripts/security-self-test.sh",
-    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run test"
+    "check": "bun run lint && bun run format:check && vitest run --project unit --project components",
+    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:package && bun run test:coverage && bun run test:integration",
+    "verify:full": "bun run verify && mise -E security exec -- uvx reuse lint && scripts/validate-adrs.sh && bun run security:self-test && bun run test:e2e"
   },
   "peerDependencies": {
     "astro": "^7.4.0"

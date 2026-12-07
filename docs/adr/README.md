@@ -23,6 +23,7 @@ summarize the same decisions for daily work.
 | [0008](0008-security-scanning-toolchain.md) | Adopt a pinned, locally reproducible security scanning toolchain | accepted |
 | [0009](0009-package-validation-by-consumer-builds.md) | Validate the npm package with a tarball check and consumer builds | accepted |
 | [0010](0010-inbound-outbound-contributions-without-cla-or-dco.md) | Accept contributions inbound = outbound, without a CLA or DCO | accepted |
+| [0011](0011-consolidated-ci-quality-gates.md) | Consolidate the mandatory CI checks into one aggregate gate per workflow | accepted |
 
 ## Status
 
