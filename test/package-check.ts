@@ -14,8 +14,8 @@
  * - every relative import reachable from an export target (type-only,
  *   dynamic, `.astro` frontmatter and `<script>`, CSS `@import`) resolves to
  *   a packed file, and every bare import is a dependency, a peer, `node:*`,
- *   or the package itself. Type-only imports are erased by a build, so a
- *   consumer build does not see them break; this check does.
+ *   or a subpath the package itself exports. Type-only imports are erased
+ *   by a build, so a consumer build does not see them break; this check does.
  *
  * Each check returns one message per problem; none means the check passed.
  */
@@ -217,8 +217,9 @@ export function checkImportClosure(manifest: PackageManifest, files: Record<stri
   const isDeclared = (specifier: string): boolean =>
     specifier.startsWith('node:') ||
     (specifier.startsWith('astro:') && declared.has('astro')) ||
-    packageName(specifier) === manifest.name ||
     declared.has(packageName(specifier));
+  // A self-reference resolves through `exports`: "." for the bare name, "./rest" otherwise.
+  const exported = new Set(exportTargets(manifest.exports).map(({ subpath }) => subpath));
 
   const problems: string[] = [];
   // A missing export target is checkExports' finding: start from those packed.
@@ -229,7 +230,12 @@ export function checkImportClosure(manifest: PackageManifest, files: Record<stri
   for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
     for (const specifier of importSpecifiers(path, files[path] ?? '')) {
       if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-        if (!isDeclared(specifier)) {
+        if (manifest.name !== undefined && packageName(specifier) === manifest.name) {
+          const subpath = `.${specifier.slice(manifest.name.length)}`;
+          if (!exported.has(subpath)) {
+            problems.push(`${path} imports "${specifier}", which is not a subpath of the package's exports`);
+          }
+        } else if (!isDeclared(specifier)) {
           problems.push(`${path} imports "${specifier}", which is neither a dependency nor a peer dependency`);
         }
         continue;

@@ -337,8 +337,26 @@ describe('checkImportClosure', () => {
 
   it('accepts node: builtins, astro: virtual modules with the astro peer, and self-references', () => {
     const { manifest, files } = validPackage();
-    files['src/compile.ts'] += "\nimport 'node:path';\nimport 'astro:content';\nimport 'astro-gram/meta';";
+    files['src/compile.ts'] += "\nimport 'node:path';\nimport 'astro:content';\nimport 'astro-gram/loader';";
     expect(checkImportClosure(manifest, files)).toEqual([]);
+  });
+
+  it('accepts a bare self-reference when exports provide "."', () => {
+    const { manifest, files } = validPackage();
+    manifest.exports = { ...(manifest.exports as Record<string, string>), '.': './src/loader.ts' };
+    files['src/compile.ts'] += "\nimport 'astro-gram';";
+    expect(checkImportClosure(manifest, files)).toEqual([]);
+  });
+
+  it('reports a self-reference to a subpath the exports do not provide', () => {
+    const { manifest, files } = validPackage();
+    files['src/compile.ts'] +=
+      "\nimport type { X } from 'astro-gram/nonexistent';\nimport 'astro-gram';\nimport 'astro-gram/src/loader.ts';";
+    expect(checkImportClosure(manifest, files)).toEqual([
+      'src/compile.ts imports "astro-gram/nonexistent", which is not a subpath of the package\'s exports',
+      'src/compile.ts imports "astro-gram", which is not a subpath of the package\'s exports',
+      'src/compile.ts imports "astro-gram/src/loader.ts", which is not a subpath of the package\'s exports',
+    ]);
   });
 
   it('rejects astro: virtual modules without an astro peer', () => {
