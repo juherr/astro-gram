@@ -24,8 +24,8 @@ follow); this file holds the contribution policies and does not repeat it.
 1. Fork the repository (or branch, if you have write access) and work on a topic branch, named
    after the change (`fix/…`, `feat/…`, `docs/…`).
 2. Keep a pull request to one change, with the tests that cover it, the documentation it changes
-   (README, `CHANGELOG.md` for a user-facing change) and green checks (`bun run verify`,
-   `uvx reuse lint`).
+   (README, `CHANGELOG.md` for a user-facing change) and green checks
+   (`mise exec -- bun run verify:full`, see *Quality gates*).
 3. Open it against `main`, link its issue (`Closes #<n>`) and fill in the checklist of the
    template.
 
