@@ -94,10 +94,14 @@ export function checkExports(manifest: PackageManifest, paths: string[]): string
 
 function isCoveredByFiles(path: string, files: string[] | undefined): boolean {
   if (files === undefined || ALWAYS_PACKED.includes(path)) return true;
-  return files.some((entry) => {
+  const matches = (entry: string): boolean => {
     const prefix = posix.normalize(entry).replace(/\/$/, '');
     return path === prefix || path.startsWith(`${prefix}/`);
-  });
+  };
+  // A `!` entry excludes what it matches (globs are not interpreted).
+  const included = files.filter((entry) => !entry.startsWith('!'));
+  const excluded = files.filter((entry) => entry.startsWith('!')).map((entry) => entry.slice(1));
+  return included.some(matches) && !excluded.some(matches);
 }
 
 export function checkRequiredFiles(paths: string[], required: string[] = REQUIRED_FILES): string[] {

@@ -135,6 +135,14 @@ describe('checkExports', () => {
     ]);
   });
 
+  it('reports an export target that a `files` negation drops', () => {
+    const { manifest, files } = validPackage();
+    manifest.files = [...(manifest.files ?? []), '!src/loader.ts'];
+    expect(checkExports(manifest, Object.keys(without(files, 'src/loader.ts')))).toEqual([
+      'exports "./loader" → "./src/loader.ts" is not in the tarball (not covered by `files`)',
+    ]);
+  });
+
   it('reports a missing target nested in a condition', () => {
     const { manifest, files } = validPackage();
     manifest.exports = { './json-ld': { types: './src/json-ld.d.ts', default: './src/loader.ts' } };
