@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Security tooling, loaded on top of mise.toml only when MISE_ENV=security
+# (`mise -E security …`, or `mise_env: security` in CI), so the verify, e2e,
+# floor, Pages and release jobs never install it.
+# Install once with `MISE_ENV=security mise install`.
+
+[tools]
+# Lints GitHub Actions workflows; runs shellcheck on `run:` scripts when
+# shellcheck is on PATH, which this file guarantees.
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
+# Audits GitHub Actions workflows for security issues.
+"aqua:zizmorcore/zizmor" = "1.33.1"
