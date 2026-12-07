@@ -365,6 +365,24 @@ EOF
   expect_reject semgrep-registry-eval 'detect-eval-with-expression' 'src/evaluate.ts' -- \
     bash "$sast" "$dir"
 
+  # A partial analysis must not pass: one unparsable file among valid ones.
+  # Semgrep only parses a file holding a string some rule needs, hence the
+  # `eval` and `innerHTML`; without them it skips the file silently, and no
+  # rule could match it anyway.
+  dir="$(new_sast_project sast-unparsable)"
+  printf 'export function f( {\n  document.body.innerHTML = eval(location.hash ;;;\n' > "$dir/src/unparsable.ts"
+  git -C "$dir" add -A
+  expect_reject semgrep-unparsable-file 'Semgrep error (PartialParsing, warn) in src/unparsable.ts' -- \
+    bash "$sast" "$dir"
+
+  # A tracked target Semgrep leaves out (here through a .semgrepignore) is
+  # not analysed: it must fail rather than pass on the files that were.
+  dir="$(new_sast_project sast-target-left-out)"
+  printf 'src/view.ts\n' > "$dir/.semgrepignore"
+  git -C "$dir" add -A
+  expect_reject semgrep-target-left-out 'not scanned' 'src/view.ts' -- \
+    bash "$sast" "$dir"
+
   dir="$work/sast-empty"
   mkdir -p "$dir/src" "$dir/scripts" "$dir/examples/basic/src"
   git init -q "$dir"
