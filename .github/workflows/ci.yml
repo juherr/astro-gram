@@ -143,3 +143,25 @@ jobs:
       - run: node --version
       - run: bun install --frozen-lockfile
       - run: bunx vitest run test/integration/packaged-build.test.ts
+
+  # The required check of this workflow (see CONTRIBUTING.md): passes only
+  # when every job above succeeded (scripts/quality-gate.ts). `always()`
+  # runs it even after a failure or a cancellation, so that it reports a
+  # failure: a skipped job counts as passed for a required check.
+  quality-gate:
+    needs: [verify, e2e, reuse, adr, engines-floor, dependencies-floor]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install_args: node
+      - run: node scripts/quality-gate.ts ci
+        env:
+          GATE_NEEDS: ${{ toJSON(needs) }}
+          GATE_EVENT_NAME: ${{ github.event_name }}
