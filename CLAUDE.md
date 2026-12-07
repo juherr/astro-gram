@@ -123,6 +123,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - Ingredient quantities (`test/ingredient-quantities.ts`): every `recipeIngredient` quantity and
   every quantity shown on a built page (read with jsdom) is parsed back through
   `@gram-lang/parser` and `@gram-lang/kitchen`, then compared with the compiled `shopping_list`,
-  so both sides are anchored to the source. `example-build.test.ts` runs it on the demo;
+  so both sides are anchored to the source. Alternatives (`@a{}|@b{}`) are compared as groups,
+  options in order with their amounts and optional markers, never as separate ingredients.
+  `example-build.test.ts` runs it on the demo;
   `ingredient-quantities.test.ts` builds `test/fixtures/quantities-site/` for the edge cases
-  (fractions, ranges, sections, `@use`, text quantities), kept out of the public demo.
+  (fractions, ranges, sections, `@use`, text quantities, alternatives), kept out of the public demo.

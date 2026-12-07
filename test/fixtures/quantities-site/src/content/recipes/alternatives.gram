@@ -1,0 +1,21 @@
+---
+title: Alternatives
+language: en
+---
+@use "./_parts/glaze.gram" as &glaze
+
+[Mix] @flour{200 g} with @butter{10 g}.
+
+[Grease] the tin with @butter{20 g}|@margarine{20 g}.
+
+[Pour] @milk{250 ml}|@soy milk{200 ml}.
+
+[Sweeten] with @sugar{50 g}|@honey{2 tbsp}.
+
+[Season] with @salt|@pepper.
+
+[Top] with @cream{100 ml}|@yogurt{150 g}|@?buttermilk{120 ml}.
+
+[Sprinkle] @?nuts{30 g}|@?seeds{20 g}.
+
+[Serve] with @salt or pepper flakes{1 pinch}|@chives{1 tbsp}, then cover with &glaze{}.

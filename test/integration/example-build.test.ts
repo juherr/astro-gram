@@ -13,8 +13,10 @@ import { exampleRoot, recipesDir, repoRoot } from '../helpers.ts';
 import {
   jsonLdIngredients,
   readAmounts,
+  sourceAlternatives,
   sourceAmounts,
   sourceOptionalEntries,
+  visibleAlternatives,
   visibleQuantities,
   withoutCounts,
 } from '../ingredient-quantities.ts';
@@ -312,10 +314,13 @@ describe('example site build', () => {
       const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
       const source = sourceAmounts(recipe);
       const lang = resolveLang(recipe);
-      const { quantities, optional } = jsonLdIngredients(
+      const groups = sourceAlternatives(recipe);
+      const { quantities, optional, alternatives } = jsonLdIngredients(
         jsonLd.recipeIngredient as string[],
         Object.keys(source),
         `(${localeLowerCase(rendererStrings(lang).optional, lang)})`,
+        groups.map((group) => group.options.map((option) => option.name)),
+        rendererStrings(lang).or,
       );
       const published = readAmounts(quantities);
       // The renderer's shopping list writes the name first and leaves counts
@@ -325,9 +330,16 @@ describe('example site build', () => {
       const native = path.startsWith('natif/');
       const shown = readAmounts(visibleQuantities(await page(`${path}/index.html`), native ? 'native' : 'renderer'));
 
+      // The renderer's shopping list shows no optional marker on an option.
+      const shownAlternatives = visibleAlternatives(await page(`${path}/index.html`), native ? 'native' : 'renderer');
+
       expect(published).toEqual(source);
       expect(optional).toEqual(sourceOptionalEntries(recipe));
       expect(shown).toEqual(native ? source : withoutCounts(source));
+      expect(alternatives).toEqual(groups);
+      expect(shownAlternatives).toEqual(
+        native ? groups : groups.map((group) => ({ options: group.options.map((option) => ({ ...option, optional: false })) })),
+      );
     });
   });
 
