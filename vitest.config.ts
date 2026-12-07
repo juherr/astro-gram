@@ -6,6 +6,23 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Off unless `--coverage` is passed (`bun run test:coverage`). Coverage is a
+    // root-level option: it covers every project the run selects.
+    coverage: {
+      provider: 'v8',
+      // The shipped sources, even those no test imports. CSS is not JavaScript:
+      // there is nothing to instrument.
+      include: ['src/**/*.ts', 'src/**/*.astro'],
+      exclude: [
+        // Declarations only: no runtime code.
+        'src/env.d.ts',
+        // Re-exports only: no statement to count, reported as a 0 % file.
+        'src/components/index.ts',
+      ],
+      // `lcov` is what Codecov reads; `html` and `json` are for local reading.
+      reporter: ['text', 'html', 'json', 'json-summary', 'lcov'],
+      reportsDirectory: 'coverage',
+    },
     projects: [
       { extends: true, test: { name: 'unit', include: ['test/unit/**/*.test.ts'] } },
       // Renders `.astro` components with Astro's container API, through Astro's Vite config.

@@ -22,7 +22,32 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run format:check
-      - run: bun run test
+      # The tests of `bun run test`, split in two: coverage is measured on the
+      # unit and component tests only, as V8 coverage does not see the code
+      # the integration tests' Astro builds run (see CONTRIBUTING.md).
+      - run: bun run test:coverage
+      - run: bun run test:integration
+      # Fails on its own when the report is missing, empty or maps no shipped
+      # source, whatever the upload below does.
+      - name: Check the coverage report
+        run: |
+          report=coverage/lcov.info
+          if [ ! -s "$report" ]; then
+            echo "::error file=$report::$report is missing or empty"
+            exit 1
+          fi
+          if ! grep -q '^SF:src/' "$report"; then
+            echo "::error file=$report::$report records no file under src/"
+            exit 1
+          fi
+      # Strict: without the CODECOV_TOKEN secret, or when Codecov refuses the
+      # report, the job fails rather than skipping the upload.
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   # Every file states its copyright and license (REUSE specification):
   # an SPDX header, or an entry in REUSE.toml.
