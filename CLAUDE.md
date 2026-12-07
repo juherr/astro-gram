@@ -53,6 +53,7 @@ bun run security:workflows  # zizmor, default persona; online with GH_TOKEN, els
 bun run security:dependencies  # OSV-Scanner over bun.lock; exceptions in osv-scanner.toml (≤ 90 days)
 bun run security:secrets    # Gitleaks over the full Git history (fails on a shallow clone;
                             # ignores inline gitleaks:allow)
+bun run security:sast       # Semgrep CE (registry packs + .semgrep/ rules for .astro set:html)
 bun run security:check      # every security gate (one job each in the CI `Security` workflow)
 bun run security:self-test  # each security gate must reject a runtime-generated bad input
 ```

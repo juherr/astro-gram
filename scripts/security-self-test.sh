@@ -323,10 +323,60 @@ case_secrets() {
     bash "$secrets" "$work/secrets-shallow"
 }
 
+# A Git work tree holding a copy of the directories security:sast scans,
+# where Semgrep resolves the `paths:` of the local rules.
+new_sast_project() {
+  local dir="$work/$1"
+  mkdir -p "$dir/examples/basic"
+  cp -R "$root/src" "$root/scripts" "$dir/"
+  cp -R "$root/examples/basic/src" "$dir/examples/basic/"
+  git init -q "$dir"
+  git -C "$dir" add -A
+  echo "$dir"
+}
+
+case_sast() {
+  local sast="$root/scripts/security-sast.sh" dir
+
+  # A new unescaped sink in a component the registry rules cannot parse.
+  dir="$(new_sast_project sast-new-sink)"
+  printf '<div set:html={Astro.props.note} />\n' >> "$dir/src/components/GramSteps.astro"
+  git -C "$dir" add -A
+  expect_reject semgrep-astro-new-sink 'astro-set-html' 'GramSteps.astro' -- \
+    bash "$sast" "$dir"
+
+  # A second sink in a reviewed component: only the reviewed one is allowed.
+  dir="$(new_sast_project sast-second-sink)"
+  printf '<p set:html={Astro.props.caption} />\n' >> "$dir/src/components/GramRecipe.astro"
+  git -C "$dir" add -A
+  expect_reject semgrep-astro-second-sink 'astro-set-html-gram-recipe' -- \
+    bash "$sast" "$dir"
+
+  # A registry finding (code evaluated from the URL), which an inline
+  # nosemgrep comment must not silence. The registry rule needs a value it
+  # does not know: it does not report `eval` of a plain parameter.
+  dir="$(new_sast_project sast-registry)"
+  cat > "$dir/src/evaluate.ts" <<'EOF'
+export function evaluateFragment(): unknown {
+  return eval(location.hash); // nosemgrep
+}
+EOF
+  git -C "$dir" add -A
+  expect_reject semgrep-registry-eval 'detect-eval-with-expression' 'src/evaluate.ts' -- \
+    bash "$sast" "$dir"
+
+  dir="$work/sast-empty"
+  mkdir -p "$dir/src" "$dir/scripts" "$dir/examples/basic/src"
+  git init -q "$dir"
+  expect_reject semgrep-no-target 'no target was scanned' -- \
+    bash "$sast" "$dir"
+}
+
 case_repository_scanners() {
   expect_pass osv-exception-policy -- bun "$root/scripts/check-osv-exceptions.mjs" "$root/osv-scanner.toml"
   expect_pass security:dependencies -- bun run --cwd "$root" security:dependencies
   expect_pass security:secrets -- bun run --cwd "$root" security:secrets
+  expect_pass security:sast -- bun run --cwd "$root" security:sast
 }
 
 main() {
@@ -335,6 +385,7 @@ main() {
   case_repository_workflows
   case_dependencies
   case_secrets
+  case_sast
   case_repository_scanners
   if [ "$failures" -gt 0 ]; then
     echo "$failures self-test case(s) failed"

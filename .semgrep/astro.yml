@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Local Semgrep rules for .astro files, which the registry's TypeScript and
+# JavaScript rules cannot parse. `set:html` writes a string into the page
+# without escaping it, so each sink is reviewed: the two below are the only
+# ones allowed, each pinned to its file and to the exact expression that was
+# reviewed. Any other `set:html`, in any .astro file, is a finding.
+rules:
+  - id: astro-set-html
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      `set:html` writes unescaped HTML. Render the value as text, or have the
+      new sink reviewed and add it to .semgrep/astro.yml.
+    paths:
+      include:
+        - '*.astro'
+      exclude:
+        - src/components/GramRecipe.astro
+        - src/components/GramJsonLd.astro
+    pattern-regex: set:html
+
+  # The official @gram-lang/renderer output, stored by the loader in
+  # rendered.html (test/components/xss.test.ts pins its escaping).
+  - id: astro-set-html-gram-recipe
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      A `set:html` other than the reviewed `<Fragment set:html={html} />`.
+    paths:
+      include:
+        - src/components/GramRecipe.astro
+    patterns:
+      - pattern-regex: set:html
+      - pattern-not-regex: '<Fragment set:html=\{html\} />'
+
+  # JSON-LD serialized by serializeJsonLd(), which escapes `<` and `>`.
+  - id: astro-set-html-gram-json-ld
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      A `set:html` other than the reviewed JSON-LD script element.
+    paths:
+      include:
+        - src/components/GramJsonLd.astro
+    patterns:
+      - pattern-regex: set:html
+      - pattern-not-regex: '<script is:inline type="application/ld\+json" set:html=\{json\} />'

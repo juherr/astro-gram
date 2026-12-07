@@ -58,6 +58,11 @@ bun run security:self-test   # each gate must reject an input written to fail it
   history for secrets, redacted in its output. It refuses a shallow clone, and reads only what Git
   tracks, never ignored scratch files. Inline `gitleaks:allow` comments are ignored: a false
   positive is excepted only in a `.gitleaks.toml` reviewed in its pull request.
+- `bun run security:sast`: [Semgrep CE](https://semgrep.dev/docs/) runs the registry packs
+  `p/typescript`, `p/javascript` and `p/xss` (downloaded at each run, so it needs network access)
+  and the local rules of [`.semgrep/`](.semgrep/) over `src/`, `scripts/` and
+  `examples/basic/src/`. The registry rules cannot parse `.astro` files: the local rules flag any
+  `set:html` there except the two reviewed sinks. Inline `nosemgrep` comments are disabled.
 - `scripts/security-self-test.sh` writes its insecure inputs to a temporary directory at runtime:
   none is committed.
 
