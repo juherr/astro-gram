@@ -35,6 +35,8 @@ Schema.org structured data, a typed reading of the frontmatter and optional styl
   client-side JavaScript (`astro-gram/components`)
 - Add the native components `GramMetrics`, `GramIngredients` and `GramSteps`, which build their
   own static markup from the compiled model, with ids unique per entry and instance
+- Add the `quantities` and `timerKind` props of `GramSteps`, which render the step text without
+  the ingredient amounts or the timer kind
 - Add `GramJsonLd` and `astro-gram/json-ld` (`recipeToJsonLd()`, `serializeJsonLd()`,
   `richResultGaps()`, `durationIssues()`): Schema.org `Recipe` data built only from authored
   data, with the optimized recipe image

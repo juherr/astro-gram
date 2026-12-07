@@ -32,6 +32,7 @@ const components = {
   GramIngredients: (r: GramRecipeData, lang: string) => render(GramIngredients, { recipe: r, lang }),
   'GramIngredients (shopping list)': (r: GramRecipeData, lang: string) => render(GramIngredients, { recipe: r, lang, group: 'recipe' }),
   GramSteps: (r: GramRecipeData, lang: string) => render(GramSteps, { recipe: r, lang }),
+  'GramSteps (step text alone)': (r: GramRecipeData, lang: string) => render(GramSteps, { recipe: r, lang, quantities: 'none', timerKind: false }),
   GramMetrics: (r: GramRecipeData, lang: string) => render(GramMetrics, { recipe: r, lang, durations: 'computed' }),
 };
 
