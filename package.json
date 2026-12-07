@@ -62,6 +62,7 @@
     "example:dev": "bun run --cwd examples/basic dev",
     "example:build": "bun run --cwd examples/basic build",
     "test:e2e": "bun run example:build && playwright test",
+    "check:package": "node scripts/check-package.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
