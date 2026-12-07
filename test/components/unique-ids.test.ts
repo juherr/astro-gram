@@ -19,7 +19,11 @@ async function entry(id: string): Promise<GramRecipeData> {
 }
 
 /** The three native components of `recipe`, in one page render (`locals`). */
-async function components(recipe: GramRecipeData, locals: object, props: Record<string, unknown> = {}): Promise<string> {
+async function components(
+  recipe: GramRecipeData,
+  locals: object,
+  props: Record<string, unknown> = {},
+): Promise<string> {
   const parts = await Promise.all(
     [GramMetrics, GramIngredients, GramSteps].map((component) => render(component, { recipe, ...props }, { locals })),
   );

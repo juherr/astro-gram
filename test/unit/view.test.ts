@@ -110,11 +110,15 @@ describe('componentIdPrefix', () => {
     ({ slug, ...(id === undefined ? {} : { astroGram: { lang: 'en', id } }) }) as unknown as GramRecipeData;
 
   it('prefers the entry id over the Gram slug', () => {
-    expect(componentIdPrefix(recipe('pain', 'pain-de-campagne'), { component: 'steps', locals: {} })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(recipe('pain', 'pain-de-campagne'), { component: 'steps', locals: {} })).toBe(
+      'astro-gram-pain',
+    );
   });
 
   it('falls back to the Gram slug, then to `recipe`, without an entry id', () => {
-    expect(componentIdPrefix(recipe(undefined, 'brioche'), { component: 'steps', locals: {} })).toBe('astro-gram-brioche');
+    expect(componentIdPrefix(recipe(undefined, 'brioche'), { component: 'steps', locals: {} })).toBe(
+      'astro-gram-brioche',
+    );
     expect(componentIdPrefix(recipe(), { component: 'steps', locals: {} })).toBe('astro-gram-recipe');
   });
 
@@ -151,7 +155,9 @@ describe('componentIdPrefix', () => {
 
   it('never hands out a suffixed prefix that another entry has as its default', () => {
     const locals = {};
-    const prefixes = ['brookie', 'brookie', 'brookie-2'].map((id) => componentIdPrefix(recipe(id), { component: 'steps', locals }));
+    const prefixes = ['brookie', 'brookie', 'brookie-2'].map((id) =>
+      componentIdPrefix(recipe(id), { component: 'steps', locals }),
+    );
 
     expect(new Set(prefixes).size).toBe(3);
     expect(prefixes.slice(0, 2)).toEqual(['astro-gram-brookie', 'astro-gram-brookie-2']);
@@ -159,7 +165,9 @@ describe('componentIdPrefix', () => {
 
   it('suffixes a later instance past a prefix another entry already took', () => {
     const locals = {};
-    const prefixes = ['brookie-2', 'brookie', 'brookie'].map((id) => componentIdPrefix(recipe(id), { component: 'steps', locals }));
+    const prefixes = ['brookie-2', 'brookie', 'brookie'].map((id) =>
+      componentIdPrefix(recipe(id), { component: 'steps', locals }),
+    );
 
     expect(new Set(prefixes).size).toBe(3);
     expect(prefixes[0]).toBe('astro-gram-brookie-2');
@@ -167,7 +175,9 @@ describe('componentIdPrefix', () => {
 
   it('keeps entries whose ids sanitise to the same prefix apart', () => {
     const locals = {};
-    const prefixes = ['desserts/pain', 'desserts-pain'].map((id) => componentIdPrefix(recipe(id), { component: 'steps', locals }));
+    const prefixes = ['desserts/pain', 'desserts-pain'].map((id) =>
+      componentIdPrefix(recipe(id), { component: 'steps', locals }),
+    );
 
     expect(prefixes).toEqual(['astro-gram-desserts-pain', 'astro-gram-desserts-pain-2']);
   });
@@ -275,7 +285,9 @@ describe('ingredientGroups optionality (#75)', () => {
   function rows(recipe: GramRecipeData, group: 'recipe' | 'section', lang = 'en') {
     return ingredientGroups(recipe, { group, lang }).map((g) =>
       g.items.map((item) =>
-        item.kind === 'alternative' ? (item.options ?? []).map((o) => [o.name, o.quantity, o.optional]) : [item.name, item.quantity, item.optional],
+        item.kind === 'alternative'
+          ? (item.options ?? []).map((o) => [o.name, o.quantity, o.optional])
+          : [item.name, item.quantity, item.optional],
       ),
     );
   }
@@ -399,7 +411,9 @@ describe('stepSections', () => {
       'A standalone comment before the first step.',
       [1, 2, 3],
     ]);
-    expect(bake?.blocks).toMatchObject([{ kind: 'steps', start: 1, steps: [{ number: 1, action: 'Bake' }, { number: 2 }] }]);
+    expect(bake?.blocks).toMatchObject([
+      { kind: 'steps', start: 1, steps: [{ number: 1, action: 'Bake' }, { number: 2 }] },
+    ]);
     expect(view.notes).toEqual(['an inline note']);
   });
 
@@ -424,7 +438,13 @@ describe('stepSections', () => {
       space: true,
     });
     expect(steps[1]?.parts[2]).toEqual({ kind: 'cookware', name: 'bowl', space: true });
-    expect(steps[1]?.parts[4]).toEqual({ kind: 'timer', text: '10\u00a0min', passive: false, duration: 'PT10M', space: false });
+    expect(steps[1]?.parts[4]).toEqual({
+      kind: 'timer',
+      text: '10\u00a0min',
+      passive: false,
+      duration: 'PT10M',
+      space: false,
+    });
     expect(steps[2]?.results).toEqual(['dough']);
     expect(steps[2]?.parts.at(-1)).toMatchObject({ kind: 'ingredient', name: 'yeast', space: false });
     expect(steps[3]?.parts).toEqual([
@@ -438,7 +458,13 @@ describe('stepSections', () => {
       { kind: 'checkpoint', state: 'golden', space: false },
       { kind: 'text', text: '.', space: false },
     ]);
-    expect(steps[4]?.parts[1]).toEqual({ kind: 'timer', text: '1\u00a0h', passive: true, duration: 'PT1H', space: true });
+    expect(steps[4]?.parts[1]).toEqual({
+      kind: 'timer',
+      text: '1\u00a0h',
+      passive: true,
+      duration: 'PT1H',
+      space: true,
+    });
   });
 
   it('labels a composed section with its module origin and output', async () => {
@@ -518,7 +544,12 @@ describe('a Gram function that throws', () => {
     })();
 
     expect(thrown).toBeInstanceOf(GramRenderError);
-    expect(thrown).toMatchObject({ code: 'ASTRO_GRAM_RENDER_ERROR', recipe: 'Bread', gramFunction: 'formatUsageQuantity', cause });
+    expect(thrown).toMatchObject({
+      code: 'ASTRO_GRAM_RENDER_ERROR',
+      recipe: 'Bread',
+      gramFunction: 'formatUsageQuantity',
+      cause,
+    });
     expect((thrown as Error).message).toContain('Bread');
     expect((thrown as Error).message).toContain('formatUsageQuantity');
     expect((thrown as Error).message).toContain('unsupported quantity shape');
@@ -527,7 +558,10 @@ describe('a Gram function that throws', () => {
   it('fails the build from the ingredient list too', () => {
     vi.stubEnv('DEV', false);
     gramFailure.error = cause;
-    const withIngredient = { ...recipe(), shopping_list: [{ id: 'flour', qty: 500, unit: 'g' }] } as unknown as GramRecipeData;
+    const withIngredient = {
+      ...recipe(),
+      shopping_list: [{ id: 'flour', qty: 500, unit: 'g' }],
+    } as unknown as GramRecipeData;
 
     expect(() => ingredientGroups(withIngredient, { group: 'recipe', lang: 'en' })).toThrow(GramRenderError);
   });
@@ -539,7 +573,11 @@ describe('a Gram function that throws', () => {
 
     const block = stepSections(recipe(), { lang: 'en' }).sections[0]?.blocks[0];
 
-    expect(block?.kind === 'steps' && block.steps[0]?.parts[0]).toMatchObject({ kind: 'ingredient', name: 'flour', quantity: '' });
+    expect(block?.kind === 'steps' && block.steps[0]?.parts[0]).toMatchObject({
+      kind: 'ingredient',
+      name: 'flour',
+      quantity: '',
+    });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/Bread.*formatUsageQuantity|formatUsageQuantity.*Bread/);
   });
@@ -553,7 +591,13 @@ describe('metricsView', () => {
   }
 
   it('reads the portions, makes and authored durations of the frontmatter, in the reader language', async () => {
-    const recipe = await withMeta({ portions: '1.5', makes: '12 cookies', prep_time: '20 min', cook_time: '1h30', total_time: '2 h' });
+    const recipe = await withMeta({
+      portions: '1.5',
+      makes: '12 cookies',
+      prep_time: '20 min',
+      cook_time: '1h30',
+      total_time: '2 h',
+    });
 
     expect(metricsView(recipe, { lang: 'fr' })).toEqual([
       { name: 'portions', value: '1,5', estimate: false },
@@ -567,7 +611,9 @@ describe('metricsView', () => {
   it('shows an unpaired prep time, which only the structured data leaves out', async () => {
     const recipe = await withMeta({ prep_time: '20 min' });
 
-    expect(metricsView(recipe, { lang: 'en' })).toEqual([{ name: 'prepTime', value: '20 min', duration: 'PT20M', estimate: false }]);
+    expect(metricsView(recipe, { lang: 'en' })).toEqual([
+      { name: 'prepTime', value: '20 min', duration: 'PT20M', estimate: false },
+    ]);
   });
 
   it('leaves out what recipeMetadata cannot read, and shows nothing of Gram by default', async () => {
@@ -580,7 +626,8 @@ describe('metricsView', () => {
   it('adds the times of Gram schedule as estimates on opt-in, the authored total first', async () => {
     const recipe = await withMeta({});
     const { totalTime, activeTime, preparationTime } = recipe.schedule;
-    const estimate = (name: string, minutes: number) => expect.objectContaining({ name, value: formatDuration(minutes, 'en'), estimate: true });
+    const estimate = (name: string, minutes: number) =>
+      expect.objectContaining({ name, value: formatDuration(minutes, 'en'), estimate: true });
 
     expect(recipe.schedule.idleTime).toBeGreaterThan(0);
     expect(metricsView(recipe, { lang: 'en', durations: 'computed' })).toEqual([
@@ -597,11 +644,18 @@ describe('metricsView', () => {
 
   it("adds Gram's preparation time only when no prep time is authored, as the total", async () => {
     const recipe = await withMeta({ prep_time: '20 min' });
-    const computed = (r: GramRecipeData) => metricsView(r, { lang: 'en', durations: 'computed' }).filter((metric) => metric.name === 'prepTime');
+    const computed = (r: GramRecipeData) =>
+      metricsView(r, { lang: 'en', durations: 'computed' }).filter((metric) => metric.name === 'prepTime');
 
-    expect(computed(recipe)).toEqual([{ name: 'prepTime', value: formatDuration(20, 'en'), duration: 'PT20M', estimate: false }]);
+    expect(computed(recipe)).toEqual([
+      { name: 'prepTime', value: formatDuration(20, 'en'), duration: 'PT20M', estimate: false },
+    ]);
     expect(computed(await withMeta({}))).toEqual([
-      expect.objectContaining({ name: 'prepTime', value: formatDuration(recipe.schedule.preparationTime, 'en'), estimate: true }),
+      expect.objectContaining({
+        name: 'prepTime',
+        value: formatDuration(recipe.schedule.preparationTime, 'en'),
+        estimate: true,
+      }),
     ]);
   });
 
@@ -610,7 +664,10 @@ describe('metricsView', () => {
     recipe.schedule = { ...recipe.schedule, activeTime: 0, idleTime: Number.NaN };
     recipe.metrics = { ...recipe.metrics, activeTime: 99, idleTime: 99 };
 
-    expect(metricsView(recipe, { lang: 'en', durations: 'computed' }).map((metric) => metric.name)).toEqual(['totalTime', 'prepTime']);
+    expect(metricsView(recipe, { lang: 'en', durations: 'computed' }).map((metric) => metric.name)).toEqual([
+      'totalTime',
+      'prepTime',
+    ]);
     delete (recipe as Partial<GramRecipeData>).schedule;
     expect(metricsView(recipe, { lang: 'en', durations: 'computed' })).toEqual([]);
   });

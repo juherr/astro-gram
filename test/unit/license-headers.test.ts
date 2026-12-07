@@ -9,7 +9,10 @@ import { repoRoot } from '../helpers.ts';
 
 // GPLv3 Section 7, last paragraph: the files covered by additional terms must state them, or say
 // where to find them. The MIT stylesheets (`src/*.css`) carry no such terms.
-const notice = ['// See LICENSE-EXCEPTIONS.md for the additional permissions', '// granted under Section 7 of the GPLv3.'];
+const notice = [
+  '// See LICENSE-EXCEPTIONS.md for the additional permissions',
+  '// granted under Section 7 of the GPLv3.',
+];
 
 const sources = readdirSync(join(repoRoot, 'src'), { recursive: true, encoding: 'utf-8' })
   .filter((file) => /\.(ts|astro)$/.test(file))
@@ -26,7 +29,9 @@ function header(source: string): string[] {
 
 describe('license headers', () => {
   it('finds the GPL sources under src/', () => {
-    expect(sources).toEqual(expect.arrayContaining(['loader.ts', 'components/index.ts', 'components/GramRecipe.astro']));
+    expect(sources).toEqual(
+      expect.arrayContaining(['loader.ts', 'components/index.ts', 'components/GramRecipe.astro']),
+    );
   });
 
   it('ships LICENSE-EXCEPTIONS.md at the repository root', () => {

@@ -242,7 +242,14 @@ describe('packaged library', () => {
     const files = packed.files.map((f) => f.path);
 
     expect(files).toEqual(
-      expect.arrayContaining(['README.md', 'CHANGELOG.md', 'package.json', 'src/loader.ts', 'src/styles.css', 'src/components.css']),
+      expect.arrayContaining([
+        'README.md',
+        'CHANGELOG.md',
+        'package.json',
+        'src/loader.ts',
+        'src/styles.css',
+        'src/components.css',
+      ]),
     );
     expect(files).toContain('src/components/GramRecipe.astro');
     expect(
@@ -276,10 +283,13 @@ describe('packaged library', () => {
 
     // Without this, a hoisting setting (`shamefully-hoist`, `node-linker=hoisted`)
     // would turn the pnpm variant into a second npm one, unnoticed.
-    it.runIf(packageManager === 'pnpm')('keeps the strict layout: @gram-lang/* only reachable through astro-gram', async () => {
-      expect((await lstat(join(projectDir, 'node_modules/astro-gram'))).isSymbolicLink()).toBe(true);
-      await expect(lstat(join(projectDir, 'node_modules/@gram-lang'))).rejects.toThrow(/ENOENT/);
-    });
+    it.runIf(packageManager === 'pnpm')(
+      'keeps the strict layout: @gram-lang/* only reachable through astro-gram',
+      async () => {
+        expect((await lstat(join(projectDir, 'node_modules/astro-gram'))).isSymbolicLink()).toBe(true);
+        await expect(lstat(join(projectDir, 'node_modules/@gram-lang'))).rejects.toThrow(/ENOENT/);
+      },
+    );
 
     it('ships the output exception and the MIT text of the stylesheets', async () => {
       const installed = join(projectDir, 'node_modules/astro-gram');
@@ -289,9 +299,7 @@ describe('packaged library', () => {
       const mit = await readFile(join(installed, 'LICENSE-MIT'), 'utf-8');
       const template = await readFile(join(repoRoot, 'LICENSES/MIT.txt'), 'utf-8');
       expect(mit).toContain('Copyright (c) 2026 Julien Herr');
-      expect(mit).toBe(
-        template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2026 Julien Herr'),
-      );
+      expect(mit).toBe(template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2026 Julien Herr'));
     });
 
     it('ships the GPL-3.0-or-later text and declares that license', async () => {

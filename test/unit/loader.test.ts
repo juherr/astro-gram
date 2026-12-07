@@ -44,7 +44,9 @@ function createContext(root: string) {
     logger: { info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') },
     generateDigest: (data: unknown) => {
       if (typeof data === 'object' && data !== null && 'version' in data) digestInputs.push(data);
-      return createHash('sha1').update(typeof data === 'string' ? data : JSON.stringify(data)).digest('hex');
+      return createHash('sha1')
+        .update(typeof data === 'string' ? data : JSON.stringify(data))
+        .digest('hex');
     },
     parseData: async ({ data }: { data: unknown }) => data,
     store: {
@@ -213,7 +215,9 @@ describe('gramLoader', () => {
 
     const loading = gramLoader({ base: './test/fixtures/invalid' }).load(context);
 
-    await expect(loading).rejects.toThrow(/test\/fixtures\/invalid\/broken\.gram:6:19 error MODULE_PARSE_ERROR: .*Unclosed quantity/);
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/invalid\/broken\.gram:6:19 error MODULE_PARSE_ERROR: .*Unclosed quantity/,
+    );
     expect(entries.size).toBe(0);
   });
 
@@ -237,7 +241,9 @@ describe('gramLoader', () => {
     expect(entries.has('commented')).toBe(true);
     expect(logs).toContainEqual({
       level: 'warn',
-      message: expect.stringMatching(/^test\/fixtures\/frontmatter-comment\/commented\.gram:1:1 warning ASTRO_GRAM_FRONTMATTER_IGNORED/),
+      message: expect.stringMatching(
+        /^test\/fixtures\/frontmatter-comment\/commented\.gram:1:1 warning ASTRO_GRAM_FRONTMATTER_IGNORED/,
+      ),
     });
   });
 
@@ -297,7 +303,9 @@ describe('gramLoader', () => {
 
     const loading = gramLoader({ base: './test/fixtures/invalid-config' }).load(context);
 
-    await expect(loading).rejects.toThrow(/test\/fixtures\/invalid-config\/\.gram\/config\.yaml error ASTRO_GRAM_CONFIG_INVALID/);
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/invalid-config\/\.gram\/config\.yaml error ASTRO_GRAM_CONFIG_INVALID/,
+    );
   });
 
   it('fails on a `language` that is not a BCP 47 tag, at the line of the key', async () => {
@@ -400,7 +408,10 @@ describe('gramLoader in dev', () => {
     const { entries, logs, watcher } = await startDev();
 
     expect([...entries.keys()].sort()).toEqual(['brookie', 'crepes', 'quiche-petits-pois', 'salade-minute']);
-    expect(logs).toContainEqual({ level: 'error', message: expect.stringMatching(/^recipes\/broken\.gram:6:19 error MODULE_PARSE_ERROR/) });
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/broken\.gram:6:19 error MODULE_PARSE_ERROR/),
+    });
     expect(watcher.watched).toEqual([recipes]);
   });
 
@@ -476,7 +487,10 @@ describe('gramLoader in dev', () => {
     await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
     await emit('change', 'crepes.gram');
 
-    expect(logs).toContainEqual({ level: 'error', message: expect.stringMatching(/^recipes\/crepes\.gram:6:19 error MODULE_PARSE_ERROR/) });
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:6:19 error MODULE_PARSE_ERROR/),
+    });
     expect(entries.get('crepes')).toBe(crepes);
   });
 
@@ -526,8 +540,14 @@ describe('gramLoader in dev', () => {
     expect(aaa).toBeDefined();
 
     // A new slug too: the refused recipe must not leave its stored id either.
-    await writeFile(join(recipes, 'aaa.gram'), brookieSource.replace(/^language: fr$/m, 'language: fr_FR\nslug: aaa-bis'));
-    await writeFile(join(recipes, 'brookie.gram'), brookieSource.replace("title: 'Brookie'", "title: 'Brookie maison'"));
+    await writeFile(
+      join(recipes, 'aaa.gram'),
+      brookieSource.replace(/^language: fr$/m, 'language: fr_FR\nslug: aaa-bis'),
+    );
+    await writeFile(
+      join(recipes, 'brookie.gram'),
+      brookieSource.replace("title: 'Brookie'", "title: 'Brookie maison'"),
+    );
     await emit('change', '_preparations/cookie.gram');
 
     expect(logs).toContainEqual({
@@ -609,7 +629,9 @@ describe('gramLoader in dev', () => {
 
     expect(logs).toContainEqual({
       level: 'error',
-      message: expect.stringMatching(/^recipes\/galette\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"crepes".*recipes\/crepes\.gram/),
+      message: expect.stringMatching(
+        /^recipes\/galette\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"crepes".*recipes\/crepes\.gram/,
+      ),
     });
     expect(entries.get('crepes')?.filePath).toBe('recipes/crepes.gram');
 
@@ -672,7 +694,10 @@ describe('gramLoader in dev', () => {
     await emit('change', 'crepes.jpg');
 
     expect(compiles() - before).toBe(1);
-    expect(logs).toContainEqual({ level: 'info', message: 'Reloaded Gram recipes after a change to recipes/crepes.jpg' });
+    expect(logs).toContainEqual({
+      level: 'info',
+      message: 'Reloaded Gram recipes after a change to recipes/crepes.jpg',
+    });
   });
 
   it('logs a missing image without failing, and loads the recipe once the image is added, even outside the base', async () => {
@@ -879,7 +904,9 @@ describe('gramLoader rendered HTML', () => {
     await gramLoader({ base: './conventions' }).load(context);
 
     const entry = entries.get('gratin-dauphinois');
-    const labels = [...(entry?.rendered?.html ?? '').matchAll(/<span class="label">([^<]*):<\/span>/g)].map((m) => m[1]);
+    const labels = [...(entry?.rendered?.html ?? '').matchAll(/<span class="label">([^<]*):<\/span>/g)].map(
+      (m) => m[1],
+    );
     expect(labels).toEqual(['difficulty']);
     expect(entry?.data.meta).toMatchObject({
       slug: 'gratin-dauphinois',
@@ -1047,7 +1074,9 @@ describe('gramLoader generateId', () => {
 
     const loading = gramLoader({ base: './recipes', generateId: ({ entry }) => `../${entry}` }).load(context);
 
-    await expect(loading).rejects.toThrow(/recipes\/crepes\/recipe\.gram error ASTRO_GRAM_INVALID_SLUG: .*`generateId`/);
+    await expect(loading).rejects.toThrow(
+      /recipes\/crepes\/recipe\.gram error ASTRO_GRAM_INVALID_SLUG: .*`generateId`/,
+    );
     expect(entries.size).toBe(0);
   });
 
@@ -1070,7 +1099,8 @@ describe('gramLoader generateId', () => {
 
   describe('in dev', () => {
     /** The `key` frontmatter value, else the folder: an id that follows the recipe's content. */
-    const fromKey: NonNullable<GramLoaderOptions['generateId']> = (options) => String(options.data.key ?? folderName(options));
+    const fromKey: NonNullable<GramLoaderOptions['generateId']> = (options) =>
+      String(options.data.key ?? folderName(options));
 
     async function startDev() {
       const watcher = new FakeWatcher();
@@ -1093,7 +1123,10 @@ describe('gramLoader generateId', () => {
     /** Writes a recipe of the temporary base directory, with a `key` frontmatter value. */
     async function writeRecipe(folder: string, key: string) {
       await mkdir(join(root, 'recipes', folder), { recursive: true });
-      await writeFile(join(root, 'recipes', folder, 'recipe.gram'), `---\ntitle: ${folder}\nkey: ${key}\n---\nMix @flour{250 g}.\n`);
+      await writeFile(
+        join(root, 'recipes', folder, 'recipe.gram'),
+        `---\ntitle: ${folder}\nkey: ${key}\n---\nMix @flour{250 g}.\n`,
+      );
     }
 
     it('moves an entry to its new id when a frontmatter change changes the generated id', async () => {
@@ -1114,7 +1147,9 @@ describe('gramLoader generateId', () => {
 
       expect(logs).toContainEqual({
         level: 'error',
-        message: expect.stringMatching(/^recipes\/blinis\/recipe\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"crepes".*recipes\/crepes\/recipe\.gram/),
+        message: expect.stringMatching(
+          /^recipes\/blinis\/recipe\.gram error ASTRO_GRAM_DUPLICATE_ID: .*"crepes".*recipes\/crepes\/recipe\.gram/,
+        ),
       });
       expect(entries.get('crepes')?.filePath).toBe('recipes/crepes/recipe.gram');
 

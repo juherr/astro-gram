@@ -29,7 +29,16 @@ describe('GramIngredients', () => {
     expect(html).toMatch(/<section class="astro-gram-ingredients">/);
     expect(html).toMatch(/<h2 id="ks-ingredients" class="astro-gram-ingredients-title">Ingredients<\/h2>/);
     expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual(['Dough', 'Bake']);
-    expect(texts(html, 'astro-gram-ingredient-name')).toEqual(['flour', 'salt', 'water', 'butter', 'margarine', 'eggs', 'yeast', 'dough']);
+    expect(texts(html, 'astro-gram-ingredient-name')).toEqual([
+      'flour',
+      'salt',
+      'water',
+      'butter',
+      'margarine',
+      'eggs',
+      'yeast',
+      'dough',
+    ]);
     expect(texts(html, 'astro-gram-ingredient-preparation')).toEqual(['sifted', 'lukewarm']);
     expect(texts(html, 'astro-gram-ingredient-optional')).toEqual(['(optional)']);
     expect(html).toContain('<span class="astro-gram-ingredient-or">or</span>');
@@ -116,7 +125,9 @@ describe('GramIngredients', () => {
     recipe.meta = { ...recipe.meta, language: 'fr_FR' } as GramRecipeData['meta'];
 
     expect(texts(await render(GramIngredients, { recipe }), 'astro-gram-ingredient-optional')).toHaveLength(1);
-    expect(texts(await render(GramIngredients, { recipe, lang: '' }), 'astro-gram-ingredient-optional')).toHaveLength(1);
+    expect(texts(await render(GramIngredients, { recipe, lang: '' }), 'astro-gram-ingredient-optional')).toHaveLength(
+      1,
+    );
   });
 
   it('lists the recipe-wide shopping list without section headings', async () => {
@@ -128,14 +139,16 @@ describe('GramIngredients', () => {
 
   it('marks a recipe-wide entry optional only when every mention it adds up is, in English and French (#75)', async () => {
     const optionalRoot = join(fixturesDir, 'optional');
-    const compileOptional = async (file: string) => (await compileGramFile(join(optionalRoot, file), { root: optionalRoot })).recipe;
+    const compileOptional = async (file: string) =>
+      (await compileGramFile(join(optionalRoot, file), { root: optionalRoot })).recipe;
     const rowsOf = (html: string) => texts(html, 'astro-gram-ingredient astro-gram-ingredient-[a-z]+');
 
-    expect(rowsOf(await render(GramIngredients, { recipe: await compileOptional('mixed.gram'), group: 'recipe' }))).toEqual([
-      '30 g sugar',
-      '75 ml cream (optional)',
-    ]);
-    const fr = rowsOf(await render(GramIngredients, { recipe: await compileOptional('options.gram'), group: 'recipe' }));
+    expect(
+      rowsOf(await render(GramIngredients, { recipe: await compileOptional('mixed.gram'), group: 'recipe' })),
+    ).toEqual(['30 g sugar', '75 ml cream (optional)']);
+    const fr = rowsOf(
+      await render(GramIngredients, { recipe: await compileOptional('options.gram'), group: 'recipe' }),
+    );
     expect(fr).toContain('30 g beurre');
     expect(fr).toContain('1 gousse vanille (optionnel)');
   });

@@ -6,8 +6,7 @@
 // granted under Section 7 of the GPLv3.
 
 /** A calendar date, optionally followed by a time and a `Z` or `±hh:mm` offset. */
-const ISO_DATE =
-  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))?)?$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))?)?$/;
 
 /**
  * Whether a string is an ISO 8601 date (`2026-12-06`) or date-time

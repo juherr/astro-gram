@@ -39,7 +39,11 @@ export interface Props {
 const { recipe, headingLevel = 2, group = 'section' } = Astro.props;
 const lang = resolveLang(recipe, Astro.props.lang);
 const strings = rendererStrings(lang);
-const prefix = componentIdPrefix(recipe, { component: 'ingredients', locals: Astro.locals, idPrefix: Astro.props.idPrefix });
+const prefix = componentIdPrefix(recipe, {
+  component: 'ingredients',
+  locals: Astro.locals,
+  idPrefix: Astro.props.idPrefix,
+});
 const groups = ingredientGroups(recipe, { group, lang });
 const optional = `(${localeLowerCase(strings.optional, lang)})`;
 const Heading = `h${headingLevel}` as HTMLTag;
@@ -48,57 +52,57 @@ const titleId = domId(prefix, 'ingredients');
 ---
 
 <section class="astro-gram-ingredients">
-  <Heading id={titleId} class="astro-gram-ingredients-title">{strings.ingredients}</Heading>
-  {
-    groups.map((g, index) => (
-      <section class="astro-gram-ingredients-group">
-        {g.title && (
-          <GroupHeading id={domId(prefix, 'ingredients', index)} class="astro-gram-ingredients-group-title">
-            {g.title}
-            {g.origin && (
+  <Heading id={titleId} class="astro-gram-ingredients-title">
+    {strings.ingredients}
+  </Heading>
+  {groups.map((g, index) => (
+    <section class="astro-gram-ingredients-group">
+      {g.title && (
+        <GroupHeading id={domId(prefix, 'ingredients', index)} class="astro-gram-ingredients-group-title">
+          {g.title}
+          {g.origin && (
+            <Fragment>
+              {' '}
+              <span class="astro-gram-ingredients-origin">({g.origin})</span>
+            </Fragment>
+          )}
+        </GroupHeading>
+      )}
+      <ul class="astro-gram-ingredient-list">
+        {g.items.map((item) => (
+          <li class={`astro-gram-ingredient astro-gram-ingredient-${item.kind}`}>
+            {/* Explicit spaces: the text must read right without styles. */}
+            {(item.options ?? [item]).map((choice, i) => (
               <Fragment>
-                {' '}
-                <span class="astro-gram-ingredients-origin">({g.origin})</span>
+                {i > 0 && (
+                  <Fragment>
+                    {' '}
+                    <span class="astro-gram-ingredient-or">{strings.or}</span>{' '}
+                  </Fragment>
+                )}
+                {choice.quantity && (
+                  <Fragment>
+                    <span class="astro-gram-ingredient-quantity">{choice.quantity}</span>{' '}
+                  </Fragment>
+                )}
+                <span class="astro-gram-ingredient-name">{choice.name}</span>
+                {choice.preparation && (
+                  <Fragment>
+                    {', '}
+                    <span class="astro-gram-ingredient-preparation">{choice.preparation}</span>
+                  </Fragment>
+                )}
+                {choice.optional && (
+                  <Fragment>
+                    {' '}
+                    <span class="astro-gram-ingredient-optional">{optional}</span>
+                  </Fragment>
+                )}
               </Fragment>
-            )}
-          </GroupHeading>
-        )}
-        <ul class="astro-gram-ingredient-list">
-          {g.items.map((item) => (
-            <li class={`astro-gram-ingredient astro-gram-ingredient-${item.kind}`}>
-              {/* Explicit spaces: the text must read right without styles. */}
-              {(item.options ?? [item]).map((choice, i) => (
-                <Fragment>
-                  {i > 0 && (
-                    <Fragment>
-                      {' '}
-                      <span class="astro-gram-ingredient-or">{strings.or}</span>{' '}
-                    </Fragment>
-                  )}
-                  {choice.quantity && (
-                    <Fragment>
-                      <span class="astro-gram-ingredient-quantity">{choice.quantity}</span>{' '}
-                    </Fragment>
-                  )}
-                  <span class="astro-gram-ingredient-name">{choice.name}</span>
-                  {choice.preparation && (
-                    <Fragment>
-                      {', '}
-                      <span class="astro-gram-ingredient-preparation">{choice.preparation}</span>
-                    </Fragment>
-                  )}
-                  {choice.optional && (
-                    <Fragment>
-                      {' '}
-                      <span class="astro-gram-ingredient-optional">{optional}</span>
-                    </Fragment>
-                  )}
-                </Fragment>
-              ))}
-            </li>
-          ))}
-        </ul>
-      </section>
-    ))
-  }
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
 </section>

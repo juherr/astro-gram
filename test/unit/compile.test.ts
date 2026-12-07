@@ -40,7 +40,12 @@ describe('compileGramFile', () => {
     const result = await compileGramFile(join(recipesDir, 'brookie.gram'), { root: recipesDir });
 
     expect(result.diagnostics).toEqual([]);
-    expect(result.recipe.sections.map((s) => s.title)).toEqual(['Pâte à brownie', 'Pâte à cookie', 'Montage', 'Cuisson']);
+    expect(result.recipe.sections.map((s) => s.title)).toEqual([
+      'Pâte à brownie',
+      'Pâte à cookie',
+      'Montage',
+      'Cuisson',
+    ]);
     expect(result.dependencies.map((d) => d.path)).toEqual([
       '_preparations/brownie.gram',
       '_preparations/cookie.gram',
@@ -53,7 +58,9 @@ describe('compileGramFile', () => {
     const root = await mkdtemp(join(tmpdir(), 'astro-gram-missing-'));
     try {
       await cp(join(recipesDir, 'brookie.gram'), join(root, 'brookie.gram'));
-      await cp(join(recipesDir, '_preparations/brownie.gram'), join(root, '_preparations/brownie.gram'), { recursive: true });
+      await cp(join(recipesDir, '_preparations/brownie.gram'), join(root, '_preparations/brownie.gram'), {
+        recursive: true,
+      });
 
       const result = await compileGramFile(join(root, 'brookie.gram'), { root });
 
@@ -69,7 +76,10 @@ describe('compileGramFile', () => {
     const result = await compileGramFile(join(recipesDir, 'brookie.gram'), { root: recipesDir });
 
     expect(JSON.stringify(result.recipe)).not.toContain(repoRoot);
-    expect(result.recipe.modules?.map((m) => m.uri)).toEqual(['_preparations/brownie.gram', '_preparations/cookie.gram']);
+    expect(result.recipe.modules?.map((m) => m.uri)).toEqual([
+      '_preparations/brownie.gram',
+      '_preparations/cookie.gram',
+    ]);
   });
 
   it('turns a syntax error into a located, actionable diagnostic', async () => {
@@ -84,7 +94,7 @@ describe('compileGramFile', () => {
       line: 6,
       column: 19,
     });
-    expect(result.diagnostics[0]?.message).toContain("Unclosed quantity");
+    expect(result.diagnostics[0]?.message).toContain('Unclosed quantity');
   });
 
   it('warns when a frontmatter block was ignored by Gram', async () => {
@@ -92,7 +102,12 @@ describe('compileGramFile', () => {
     const result = await compileGramFile(join(root, 'commented.gram'), { root });
 
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file: 'commented.gram', line: 1 }),
+      expect.objectContaining({
+        severity: 'warning',
+        code: 'ASTRO_GRAM_FRONTMATTER_IGNORED',
+        file: 'commented.gram',
+        line: 1,
+      }),
     ]);
   });
 
@@ -132,7 +147,9 @@ describe('compileGramFile', () => {
       it('warns about a block with CRLF line breaks, at its line', async () => {
         const result = await compileSource(`\r\n---\r\ntitle: Crlf\r\n---\r\n${step}\r\n`);
 
-        expect(result.diagnostics).toEqual([expect.objectContaining({ code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', line: 2 })]);
+        expect(result.diagnostics).toEqual([
+          expect.objectContaining({ code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', line: 2 }),
+        ]);
       });
 
       it('warns about a block whose `---` lines end with blanks', async () => {
@@ -204,7 +221,12 @@ describe('compileGramFile', () => {
 
       expect(result.recipe.meta ?? {}).toEqual({});
       expect(result.diagnostics).toEqual([
-        expect.objectContaining({ severity: 'warning', code: 'ASTRO_GRAM_FRONTMATTER_IGNORED', file: 'commented.gram', line: 1 }),
+        expect.objectContaining({
+          severity: 'warning',
+          code: 'ASTRO_GRAM_FRONTMATTER_IGNORED',
+          file: 'commented.gram',
+          line: 1,
+        }),
       ]);
       expect(result.diagnostics[0]?.message).toContain('flat `key: value` lines');
     });
@@ -300,7 +322,10 @@ describe('compileGramFile path confinement', () => {
   it('follows a symlink that stays inside the base directory', async () => {
     await writeFile(join(base, '_inner.gram'), recipe('Add @salt{1 g}.'));
     await symlink(join(base, '_inner.gram'), join(base, '_alias.gram'));
-    await writeFile(join(base, 'uses-alias.gram'), recipe('@use "./_alias.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+    await writeFile(
+      join(base, 'uses-alias.gram'),
+      recipe('@use "./_alias.gram" as &s\n\nMix @flour{100 g} with &s{}.'),
+    );
 
     const result = await compileGramFile(join(base, 'uses-alias.gram'), { root: base });
 
@@ -310,7 +335,10 @@ describe('compileGramFile path confinement', () => {
 
   it('accepts a base directory that is itself a symlink', async () => {
     await writeFile(join(base, '_inner.gram'), recipe('Add @salt{1 g}.'));
-    await writeFile(join(base, 'uses-inner.gram'), recipe('@use "./_inner.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+    await writeFile(
+      join(base, 'uses-inner.gram'),
+      recipe('@use "./_inner.gram" as &s\n\nMix @flour{100 g} with &s{}.'),
+    );
     await symlink(base, join(dir, 'base-link'));
     const root = join(dir, 'base-link');
 

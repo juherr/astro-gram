@@ -64,7 +64,7 @@ describe('recipeMetadata', () => {
   });
 
   it('reads authored durations in minutes with Gram duration syntax', () => {
-    const metadata = recipeMetadata(withMeta({ prep_time: '20 min', cook_time: '1 heure 30', total_time: "5'30\"" }));
+    const metadata = recipeMetadata(withMeta({ prep_time: '20 min', cook_time: '1 heure 30', total_time: '5\'30"' }));
 
     expect(metadata.durations).toEqual({ prepTime: 20, cookTime: 90, totalTime: 5.5 });
     expect(metadata.issues).toEqual([]);
@@ -75,9 +75,7 @@ describe('recipeMetadata', () => {
   });
 
   it('ignores and reports durations it cannot read exactly', () => {
-    const metadata = recipeMetadata(
-      withMeta({ prep_time: '30', cook_time: '45 min - 1 h', total_time: 'PT1H' }),
-    );
+    const metadata = recipeMetadata(withMeta({ prep_time: '30', cook_time: '45 min - 1 h', total_time: 'PT1H' }));
 
     expect(metadata.durations).toEqual({});
     expect(metadata.issues).toEqual([
@@ -122,9 +120,7 @@ describe('recipeMetadata', () => {
   });
 
   it('ignores and reports publication dates that are not ISO 8601', () => {
-    const metadata = recipeMetadata(
-      withMeta({ published: '6 décembre 2026', updated: ['2026-12-06', '2026-12-07'] }),
-    );
+    const metadata = recipeMetadata(withMeta({ published: '6 décembre 2026', updated: ['2026-12-06', '2026-12-07'] }));
 
     expect(metadata).not.toHaveProperty('published');
     expect(metadata).not.toHaveProperty('updated');

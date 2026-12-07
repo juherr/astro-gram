@@ -47,7 +47,12 @@ describe('readGramConfig', () => {
 
     expect(config.paths).toBeUndefined();
     expect(config.diagnostics).toEqual([
-      expect.objectContaining({ severity: 'error', code: 'ASTRO_GRAM_CONFIG_INVALID', file: '.gram/config.yaml', line: expect.any(Number) }),
+      expect.objectContaining({
+        severity: 'error',
+        code: 'ASTRO_GRAM_CONFIG_INVALID',
+        file: '.gram/config.yaml',
+        line: expect.any(Number),
+      }),
     ]);
   });
 
@@ -58,7 +63,12 @@ describe('readGramConfig', () => {
 
     expect(config.paths).toBeUndefined();
     expect(config.diagnostics).toEqual([
-      expect.objectContaining({ severity: 'error', code: 'ASTRO_GRAM_CONFIG_INVALID', file: '.gram/config.yaml', message: expect.stringMatching(/paths/) }),
+      expect.objectContaining({
+        severity: 'error',
+        code: 'ASTRO_GRAM_CONFIG_INVALID',
+        file: '.gram/config.yaml',
+        message: expect.stringMatching(/paths/),
+      }),
     ]);
   });
 });

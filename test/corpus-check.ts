@@ -68,7 +68,9 @@ const add = (group: Findings, kind: string, finding: Finding) => (group[kind] ??
 function checkConventions(conversion: Findings, id: string, recipe: GramRecipeData): void {
   const meta = (recipe.meta ?? {}) as Record<string, unknown>;
   const keys = Object.keys(meta);
-  const imageLike = keys.filter((key) => /image|photo|picture|cover/i.test(key) && key !== IMAGE_KEY && key !== IMAGE_ALT_KEY);
+  const imageLike = keys.filter(
+    (key) => /image|photo|picture|cover/i.test(key) && key !== IMAGE_KEY && key !== IMAGE_ALT_KEY,
+  );
   if (meta[IMAGE_KEY] === undefined && imageLike.length > 0) {
     add(conversion, 'image-key-misnamed', { id, detail: imageLike.join(', ') });
   }
@@ -80,9 +82,7 @@ function checkConventions(conversion: Findings, id: string, recipe: GramRecipeDa
   // (`candidate`, `publisher`, `updater`, `modifiers`).
   const otherKeys = keys.filter((key) => key !== PUBLISHED_KEY && key !== UPDATED_KEY);
   const hasWord = (key: string, words: ReadonlySet<string>) =>
-    key
-      .split(/[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])/)
-      .some((word) => words.has(word.toLowerCase()));
+    key.split(/[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])/).some((word) => words.has(word.toLowerCase()));
   const modificationWords = new Set(['update', 'updated', 'modified']);
   const publicationWords = new Set(['date', 'publish', 'published', 'created']);
   const isModification = (key: string) => hasWord(key, modificationWords);
@@ -116,7 +116,10 @@ async function createSite(siteDir: string, excluded: readonly string[]): Promise
   };
   await symlink(join(repoRoot, 'node_modules'), join(siteDir, 'node_modules'), 'dir');
   await write('package.json', JSON.stringify({ name: 'astro-gram-corpus', private: true, type: 'module' }));
-  await write('astro.config.mjs', "import { defineConfig } from 'astro/config';\n\nexport default defineConfig({ site: 'https://example.com' });\n");
+  await write(
+    'astro.config.mjs',
+    "import { defineConfig } from 'astro/config';\n\nexport default defineConfig({ site: 'https://example.com' });\n",
+  );
   const pattern = [...DEFAULT_PATTERN, ...excluded.map((file) => `!${file}`)];
   await write(
     'src/content.config.ts',
@@ -168,7 +171,10 @@ const alt = String(recipe.data.meta?.image_alt ?? '');
 }
 
 const jsonLdOf = (html: string) =>
-  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<string, unknown>;
+  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}') as Record<
+    string,
+    unknown
+  >;
 
 async function writeReport(report: Report, reportPath: string): Promise<void> {
   await mkdir(dirname(reportPath), { recursive: true });
@@ -181,7 +187,9 @@ async function writeReport(report: Report, reportPath: string): Promise<void> {
       '',
       '| Kind | Count | Recipes |',
       '|---|---|---|',
-      ...kinds.map(([kind, list]) => `| ${kind} | ${list.length} | ${[...new Set(list.map((f) => f.id))].join(', ')} |`),
+      ...kinds.map(
+        ([kind, list]) => `| ${kind} | ${list.length} | ${[...new Set(list.map((f) => f.id))].join(', ')} |`,
+      ),
       '',
     ];
   };
@@ -225,16 +233,27 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
     const expected: { id: string; hasImage: boolean }[] = [];
     for (const file of files) {
       const id = folderId(file);
-      const { recipe, diagnostics } = await compileGramFile(join(recipesDir, file), { root: recipesDir, paths: config.paths });
+      const { recipe, diagnostics } = await compileGramFile(join(recipesDir, file), {
+        root: recipesDir,
+        paths: config.paths,
+      });
       for (const d of diagnostics) {
-        add(conversion, `gram-${d.severity}`, { id, detail: `${d.line ?? ''}:${d.column ?? ''} ${d.code ?? ''} ${d.message}`.trim() });
+        add(conversion, `gram-${d.severity}`, {
+          id,
+          detail: `${d.line ?? ''}:${d.column ?? ''} ${d.code ?? ''} ${d.message}`.trim(),
+        });
       }
       if (diagnostics.some((d) => d.severity === 'error')) {
         excluded.push(file);
         continue;
       }
       // astro-gram's own reading of `image`: a recipe it refuses would fail the whole build.
-      const image = await recipeImage(recipe, join(recipesDir, file), file, await readFile(join(recipesDir, file), 'utf-8'));
+      const image = await recipeImage(
+        recipe,
+        join(recipesDir, file),
+        file,
+        await readFile(join(recipesDir, file), 'utf-8'),
+      );
       if (image.diagnostic !== undefined) {
         const kind = image.diagnostic.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' ? 'image-file-missing' : 'image-invalid';
         add(conversion, kind, { id, detail: `${image.diagnostic.code} ${image.diagnostic.message}` });
@@ -280,11 +299,17 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
       for (const issue of issues) {
         // A recipe without a photo misses Google's required `image`: the source has none to give.
         // With one, its absence from the structured data is reported above.
-        if (/^Required attribute "image"/.test(issue.issueMessage) || (issue.severity !== 'ERROR' && /^Missing field/.test(issue.issueMessage))) {
+        if (
+          /^Required attribute "image"/.test(issue.issueMessage) ||
+          (issue.severity !== 'ERROR' && /^Missing field/.test(issue.issueMessage))
+        ) {
           if (issue.severity === 'ERROR' && !hasImage) add(conversion, 'image-missing', { id });
           continue;
         }
-        add(integration, issue.severity === 'ERROR' ? 'json-ld-error' : 'json-ld-malformed', { id, detail: issue.issueMessage });
+        add(integration, issue.severity === 'ERROR' ? 'json-ld-error' : 'json-ld-malformed', {
+          id,
+          detail: issue.issueMessage,
+        });
       }
     }
 

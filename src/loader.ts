@@ -15,7 +15,13 @@ import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
-import { errorDiagnostic, formatDiagnostic, frontmatterLine, GramLoadError, type GramDiagnostic } from './diagnostics.ts';
+import {
+  errorDiagnostic,
+  formatDiagnostic,
+  frontmatterLine,
+  GramLoadError,
+  type GramDiagnostic,
+} from './diagnostics.ts';
 import { recipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { toPosixRelative } from './paths.ts';
@@ -45,10 +51,12 @@ export type GramEntryData<TImage = string> = GramRecipeData & { image?: TImage }
  * replaces the loader's schema and keeps every other field as compiled.
  */
 export function gramSchema({ image }: { image: () => z.ZodType }) {
-  return z
-    .looseObject({ image: image().optional() })
-    // The schema checks `image` only; every other field is the compiled model the loader stored.
-    .transform((data) => data as unknown as GramEntryData<ImageMetadata | string>);
+  return (
+    z
+      .looseObject({ image: image().optional() })
+      // The schema checks `image` only; every other field is the compiled model the loader stored.
+      .transform((data) => data as unknown as GramEntryData<ImageMetadata | string>)
+  );
 }
 
 /** Files and folders whose name starts with `_` are modules to import, not recipes. */
@@ -245,7 +253,9 @@ export function gramLoader(options: GramLoaderOptions): Loader {
             if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${label}`);
             else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
           } catch (error) {
-            context.logger.error(`Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`);
+            context.logger.error(
+              `Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`,
+            );
           }
         });
       };
@@ -361,11 +371,17 @@ async function syncFile(
   const owner = hasError(diagnostics) || langRejected ? undefined : owners.get(id);
   const duplicate = owner !== undefined && owner !== file;
   if (duplicate) {
-    const remedy = generateId ? 'make `generateId` return another id for one of them' : 'give one of them another `slug`';
+    const remedy = generateId
+      ? 'make `generateId` return another id for one of them'
+      : 'give one of them another `slug`';
     diagnostics.push(
-      errorDiagnostic('ASTRO_GRAM_DUPLICATE_ID', `The entry id "${id}" is already used by ${prefix}${owner}; ${remedy}.`, {
-        file,
-      }),
+      errorDiagnostic(
+        'ASTRO_GRAM_DUPLICATE_ID',
+        `The entry id "${id}" is already used by ${prefix}${owner}; ${remedy}.`,
+        {
+          file,
+        },
+      ),
     );
   }
 

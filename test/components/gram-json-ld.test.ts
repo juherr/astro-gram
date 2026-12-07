@@ -42,7 +42,10 @@ describe('GramJsonLd dates', () => {
   const jsonLdOf = async (props: Record<string, unknown>) => {
     const { recipe } = await compileGramFile(join(root, 'kitchen-sink.gram'), { root });
     const html = await render(GramJsonLd, { recipe, ...props });
-    return JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<string, unknown>;
+    return JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<
+      string,
+      unknown
+    >;
   };
 
   it('publishes a Date prop as an ISO 8601 date-time, and a date string as written', async () => {
@@ -56,7 +59,10 @@ describe('GramJsonLd dates', () => {
     const { recipe } = await compileGramFile(join(wordpress, 'tarte-aux-pommes.gram'), { root: wordpress });
     const jsonLdFor = async (props: Record<string, unknown>) => {
       const html = await render(GramJsonLd, { recipe, ...props });
-      return JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<string, unknown>;
+      return JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<
+        string,
+        unknown
+      >;
     };
 
     expect(await jsonLdFor({})).toMatchObject({ datePublished: '2026-12-06T08:30:00Z', dateModified: '2026-12-07' });
@@ -67,6 +73,8 @@ describe('GramJsonLd dates', () => {
   });
 
   it('fails the render on a date that is not ISO 8601', async () => {
-    await expect(jsonLdOf({ datePublished: 'Dec 6 2026' })).rejects.toThrow(/ASTRO_GRAM_INVALID_DATE: datePublished "Dec 6 2026"/);
+    await expect(jsonLdOf({ datePublished: 'Dec 6 2026' })).rejects.toThrow(
+      /ASTRO_GRAM_INVALID_DATE: datePublished "Dec 6 2026"/,
+    );
   });
 });

@@ -31,7 +31,9 @@ describe('components fixture', () => {
     expect(recipe.registry.cookware).toHaveProperty('bowl');
     expect(all).toContainEqual(expect.objectContaining({ type: 'alternative', options: expect.any(Array) }));
     expect(all).toContainEqual(expect.objectContaining({ type: 'timer', unit: 'min', minutes: 10 }));
-    expect(all).toContainEqual(expect.objectContaining({ type: 'timer', quantity: expect.objectContaining({ type: 'range' }) }));
+    expect(all).toContainEqual(
+      expect.objectContaining({ type: 'timer', quantity: expect.objectContaining({ type: 'range' }) }),
+    );
     expect(all).toContainEqual(expect.objectContaining({ type: 'timer', isPassive: true }));
     expect(all).toContainEqual(expect.objectContaining({ type: 'temperature', unit: '°C' }));
     expect(all).toContainEqual(expect.objectContaining({ type: 'checkpoint', state: 'golden' }));

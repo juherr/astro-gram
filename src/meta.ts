@@ -105,7 +105,8 @@ export const UPDATED_KEY = 'updated';
  * single value), `zero`, `unpaired` (`prep_time` or `cook_time` without the
  * other: Google requires both together, so neither is published).
  */
-export type MetadataIssueReason = 'notANumber' | 'notIsoDate' | 'range' | 'zero' | 'list' | 'unpaired' | DurationFailure;
+export type MetadataIssueReason =
+  'notANumber' | 'notIsoDate' | 'range' | 'zero' | 'list' | 'unpaired' | DurationFailure;
 
 export interface MetadataIssue {
   key: string;
@@ -143,7 +144,10 @@ export function recipeMetadata(recipe: GramRecipeData): RecipeMetadata {
   else set(metadata, 'image', text(image));
   set(metadata, 'imageAlt', text(meta[IMAGE_ALT_KEY]));
 
-  for (const [name, key] of [['published', PUBLISHED_KEY], ['updated', UPDATED_KEY]] as const) {
+  for (const [name, key] of [
+    ['published', PUBLISHED_KEY],
+    ['updated', UPDATED_KEY],
+  ] as const) {
     const value = meta[key];
     if (Array.isArray(value)) issues.push({ key, value, reason: 'list' });
     else {
@@ -179,7 +183,11 @@ function durationMinutes(value: string | string[]): number | { reason: MetadataI
   return parsed.minutes;
 }
 
-function set<K extends keyof RecipeMetadata>(target: RecipeMetadata, key: K, value: RecipeMetadata[K] | undefined): void {
+function set<K extends keyof RecipeMetadata>(
+  target: RecipeMetadata,
+  key: K,
+  value: RecipeMetadata[K] | undefined,
+): void {
   if (value !== undefined) target[key] = value;
 }
 

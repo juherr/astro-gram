@@ -82,7 +82,23 @@ function officialSteps(recipe: GramRecipeData, lang: string): string {
 
 const VOID = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr']);
 const INLINE = new Set(['span', 'a', 'sup', 'time', 'strong', 'em', 'b', 'i', 'small']);
-const BLOCK = new Set(['p', 'div', 'ol', 'ul', 'li', 'section', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'aside', 'header', 'footer']);
+const BLOCK = new Set([
+  'p',
+  'div',
+  'ol',
+  'ul',
+  'li',
+  'section',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'aside',
+  'header',
+  'footer',
+]);
 
 /** Nesting errors: a block inside an inline element, anything but `<li>` directly in a list, unbalanced tags. */
 function nestingErrors(html: string): string[] {
@@ -157,7 +173,9 @@ describe('GramSteps', () => {
     ]);
     const html = await render(GramSteps, { recipe, lang: 'fr' });
     expect(texts(html, 'astro-gram-step-parent')).toEqual([`(${fr.tooltipTakenFrom}${fr.colon}2 lemon)`]);
-    expect(texts(html, 'astro-gram-step-timer-ratio')).toEqual([`(${fr.tooltipRatio}${fr.colon}15 min / 500 g de roast)`]);
+    expect(texts(html, 'astro-gram-step-timer-ratio')).toEqual([
+      `(${fr.tooltipRatio}${fr.colon}15 min / 500 g de roast)`,
+    ]);
     expect(texts(html, 'astro-gram-step-timer-name')).toEqual(['(eggs)']);
   });
 
@@ -173,9 +191,13 @@ describe('GramSteps', () => {
   it('turns inline comments into notes linked both ways, and links a reference to its section', async () => {
     const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
 
-    expect(html).toContain('<sup class="astro-gram-step-note-ref"><a href="#ks-note-1" id="ks-note-ref-1">[1]</a></sup>');
+    expect(html).toContain(
+      '<sup class="astro-gram-step-note-ref"><a href="#ks-note-1" id="ks-note-ref-1">[1]</a></sup>',
+    );
     expect(html).toMatch(/<h3 id="ks-notes" class="astro-gram-steps-notes-title">Notes<\/h3>/);
-    expect(html).toMatch(/<li id="ks-note-1">an inline note <a href="#ks-note-ref-1" aria-label="Return to step">↩<\/a><\/li>/);
+    expect(html).toMatch(
+      /<li id="ks-note-1">an inline note <a href="#ks-note-ref-1" aria-label="Return to step">↩<\/a><\/li>/,
+    );
     expect(html).toContain('<a class="astro-gram-step-reference" href="#ks-steps-0">dough</a>');
   });
 
@@ -190,7 +212,10 @@ describe('GramSteps', () => {
       [1, 2],
     ]);
     expect(html).toMatch(/<ol class="astro-gram-steps-list" start="2">/);
-    expect(texts(html, 'astro-gram-step-comment')).toEqual(['A standalone comment before the first step.', 'Between two steps.']);
+    expect(texts(html, 'astro-gram-step-comment')).toEqual([
+      'A standalone comment before the first step.',
+      'Between two steps.',
+    ]);
   });
 
   it('shows the module a composed section comes from', async () => {
@@ -279,7 +304,9 @@ describe('GramSteps', () => {
       for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
         const recipe = await compile(file);
 
-        expect(await render(GramSteps, { recipe, quantities: 'inline', timerKind: true }), file).toBe(await render(GramSteps, { recipe }));
+        expect(await render(GramSteps, { recipe, quantities: 'inline', timerKind: true }), file).toBe(
+          await render(GramSteps, { recipe }),
+        );
       }
     });
 
@@ -323,7 +350,9 @@ describe('GramSteps', () => {
       const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), timerKind: false });
 
       expect(texts(html, 'astro-gram-step').at(-1)).toBe('Rest 1 h before serving.');
-      expect(texts(html, 'astro-gram-step').at(1)).toBe('Knead butter (20 g) or margarine (20 g) into the bowl for 10 min.');
+      expect(texts(html, 'astro-gram-step').at(1)).toBe(
+        'Knead butter (20 g) or margarine (20 g) into the bowl for 10 min.',
+      );
       expect(html).toMatch(/<time class="astro-gram-step-timer" datetime="PT1H">1 h<\/time> before serving/);
       expect(html).not.toContain('astro-gram-step-passive');
     });
@@ -332,7 +361,9 @@ describe('GramSteps', () => {
       const recipe = await compile('kitchen-sink.gram');
       const fr = getDictionary('fr').renderer;
 
-      expect(texts(await render(GramSteps, { recipe, quantities: 'none', timerKind: false }), 'astro-gram-step')).toEqual([
+      expect(
+        texts(await render(GramSteps, { recipe, quantities: 'none', timerKind: false }), 'astro-gram-step'),
+      ).toEqual([
         'Mix flour (sifted) with salt (optional) and water (lukewarm)[1]',
         'Knead butter or margarine into the bowl for 10 min.',
         'Add flour (sifted), eggs and yeast → dough',
@@ -346,9 +377,16 @@ describe('GramSteps', () => {
     });
 
     it('keeps ids, notes and section links with both options', async () => {
-      const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks', quantities: 'none', timerKind: false });
+      const html = await render(GramSteps, {
+        recipe: await compile('kitchen-sink.gram'),
+        idPrefix: 'ks',
+        quantities: 'none',
+        timerKind: false,
+      });
 
-      expect(html).toContain('<sup class="astro-gram-step-note-ref"><a href="#ks-note-1" id="ks-note-ref-1">[1]</a></sup>');
+      expect(html).toContain(
+        '<sup class="astro-gram-step-note-ref"><a href="#ks-note-1" id="ks-note-ref-1">[1]</a></sup>',
+      );
       expect(html).toContain('<a class="astro-gram-step-reference" href="#ks-steps-0">dough</a>');
       expect(nestingErrors(html)).toEqual([]);
     });

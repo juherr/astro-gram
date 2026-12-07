@@ -63,72 +63,72 @@ const sectionIds = sections.map((section, index) => (section.title ? domId(prefi
 ---
 
 <section class="astro-gram-steps">
-  <Heading id={titleId} class="astro-gram-steps-title">{strings.instructions}</Heading>
-  {
-    sections.map((section, index) => (
-      <section class="astro-gram-steps-section">
-        {section.title && (
-          <SectionHeading id={sectionIds[index]} class="astro-gram-steps-section-title">
-            {section.title}
-            {section.origin && (
-              <Fragment>
-                {' '}
-                <span class="astro-gram-steps-origin">({section.origin})</span>
-              </Fragment>
-            )}
-          </SectionHeading>
-        )}
-        {section.output && (
-          <p class="astro-gram-steps-output">
-            {strings.intermediateResult}
-            {strings.colon}
-            <span class="astro-gram-steps-output-name">{section.output}</span>
-          </p>
-        )}
-        {section.blocks.map((block) =>
-          block.kind === 'comment' ? (
-            <p class="astro-gram-step-comment">{block.text}</p>
-          ) : (
-            <ol class="astro-gram-steps-list" start={block.start === 1 ? undefined : block.start}>
-              {block.steps.map((step) => (
-                <li class="astro-gram-step">
-                  {step.action && (
-                    <Fragment>
-                      <span class="astro-gram-step-action">{step.action}</span>{' '}
-                    </Fragment>
-                  )}
-                  {step.parts.map((part) => (
-                    <StepPart part={part} prefix={prefix} labels={labels} sectionIds={sectionIds} show={show} />
-                  ))}
-                  {step.results.length > 0 && (
-                    <Fragment>
-                      {' '}
-                      <span class="astro-gram-step-result">→ {step.results.join(', ')}</span>
-                    </Fragment>
-                  )}
-                </li>
-              ))}
-            </ol>
-          ),
-        )}
-      </section>
-    ))
-  }
-  {
-    notes.length > 0 && (
-      <section class="astro-gram-steps-notes">
-        <SectionHeading id={notesId} class="astro-gram-steps-notes-title">
-          {strings.notes}
+  <Heading id={titleId} class="astro-gram-steps-title">
+    {strings.instructions}
+  </Heading>
+  {sections.map((section, index) => (
+    <section class="astro-gram-steps-section">
+      {section.title && (
+        <SectionHeading id={sectionIds[index]} class="astro-gram-steps-section-title">
+          {section.title}
+          {section.origin && (
+            <Fragment>
+              {' '}
+              <span class="astro-gram-steps-origin">({section.origin})</span>
+            </Fragment>
+          )}
         </SectionHeading>
-        <ol class="astro-gram-steps-notes-list">
-          {notes.map((note, i) => (
-            <li id={domId(prefix, 'note', i + 1)}>
-              {note}{' '}
-              <a href={`#${domId(prefix, 'note-ref', i + 1)}`} aria-label={strings.returnToStep}>↩</a>
-            </li>
-          ))}
-        </ol>
-      </section>
-    )
-  }
+      )}
+      {section.output && (
+        <p class="astro-gram-steps-output">
+          {strings.intermediateResult}
+          {strings.colon}
+          <span class="astro-gram-steps-output-name">{section.output}</span>
+        </p>
+      )}
+      {section.blocks.map((block) =>
+        block.kind === 'comment' ? (
+          <p class="astro-gram-step-comment">{block.text}</p>
+        ) : (
+          <ol class="astro-gram-steps-list" start={block.start === 1 ? undefined : block.start}>
+            {block.steps.map((step) => (
+              <li class="astro-gram-step">
+                {step.action && (
+                  <Fragment>
+                    <span class="astro-gram-step-action">{step.action}</span>{' '}
+                  </Fragment>
+                )}
+                {step.parts.map((part) => (
+                  <StepPart part={part} prefix={prefix} labels={labels} sectionIds={sectionIds} show={show} />
+                ))}
+                {step.results.length > 0 && (
+                  <Fragment>
+                    {' '}
+                    <span class="astro-gram-step-result">→ {step.results.join(', ')}</span>
+                  </Fragment>
+                )}
+              </li>
+            ))}
+          </ol>
+        ),
+      )}
+    </section>
+  ))}
+  {notes.length > 0 && (
+    <section class="astro-gram-steps-notes">
+      <SectionHeading id={notesId} class="astro-gram-steps-notes-title">
+        {strings.notes}
+      </SectionHeading>
+      <ol class="astro-gram-steps-notes-list">
+        {notes.map((note, i) => (
+          <li id={domId(prefix, 'note', i + 1)}>
+            {note}{' '}
+            <a href={`#${domId(prefix, 'note-ref', i + 1)}`} aria-label={strings.returnToStep}>
+              ↩
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )}
 </section>

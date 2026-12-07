@@ -14,13 +14,11 @@ if (!recipe) throw new Error('The brookie recipe is missing.');
 
 <Base title="Deux fois la même recette">
   <h1>Deux fois la même recette</h1>
-  {
-    [1, 2].map(() => (
-      <article>
-        <GramMetrics recipe={recipe.data} />
-        <GramIngredients recipe={recipe.data} />
-        <GramSteps recipe={recipe.data} />
-      </article>
-    ))
-  }
+  {[1, 2].map(() => (
+    <article>
+      <GramMetrics recipe={recipe.data} />
+      <GramIngredients recipe={recipe.data} />
+      <GramSteps recipe={recipe.data} />
+    </article>
+  ))}
 </Base>

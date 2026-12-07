@@ -31,131 +31,129 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
 ---
 
 {part.kind === 'text' && part.text}
-{
-  part.kind === 'ingredient' && (
-    <span class="astro-gram-step-ingredient">
-      <span class="astro-gram-step-ingredient-name">{part.name}</span>
-      {show.quantities && part.quantity && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-quantity">({part.quantity})</span>
-        </Fragment>
-      )}
-      {part.preparation && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-preparation">({part.preparation})</span>
-        </Fragment>
-      )}
-      {part.optional && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-optional">{labels.optional}</span>
-        </Fragment>
-      )}
-      {part.parent && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-parent">({labels.takenFrom}{part.parent})</span>
-        </Fragment>
-      )}
-    </span>
-  )
-}
-{
-  part.kind === 'cookware' && (
-    <span class="astro-gram-step-cookware">
-      {part.name}
-      {part.quantity && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-quantity">({part.quantity})</span>
-        </Fragment>
-      )}
-    </span>
-  )
-}
-{
-  part.kind === 'alternative' && (
-    <span class="astro-gram-step-alternative">
-      {part.options.map((option, i) => (
-        <Fragment>
-          {i > 0 && (
-            <Fragment>
-              {' '}
-              <span class="astro-gram-step-or">{labels.or}</span>{' '}
-            </Fragment>
-          )}
-          <Self part={option} prefix={prefix} labels={labels} sectionIds={sectionIds} show={show} />
-        </Fragment>
-      ))}
-    </span>
-  )
-}
-{
-  part.kind === 'reference' && (
-    <Fragment>
-      {href ? (
-        <a class="astro-gram-step-reference" href={`#${href}`}>{part.name}</a>
-      ) : (
-        <span class="astro-gram-step-reference">{part.name}</span>
-      )}
-      {show.quantities && part.quantity && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-quantity">({part.quantity})</span>
-        </Fragment>
-      )}
-    </Fragment>
-  )
-}
-{
-  part.kind === 'timer' && (
-    <Fragment>
-      {part.duration ? (
-        <time class="astro-gram-step-timer" datetime={part.duration}>{part.text}</time>
-      ) : (
-        <span class="astro-gram-step-timer">{part.text}</span>
-      )}
-      {part.name && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-timer-name">({part.name})</span>
-        </Fragment>
-      )}
-      {part.ratio && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-timer-ratio">({labels.ratio}{part.ratio})</span>
-        </Fragment>
-      )}
-      {show.timerKind && part.passive && (
-        <Fragment>
-          {' '}
-          <span class="astro-gram-step-passive">{labels.passive}</span>
-        </Fragment>
-      )}
-    </Fragment>
-  )
-}
-{
-  (part.kind === 'temperature' || part.kind === 'checkpoint') && (
-    <Fragment>
-      <span class={`astro-gram-step-${part.kind}`}>{part.kind === 'temperature' ? part.text : part.state}</span>
-      {part.note && (
-        <Fragment>
-          {' '}
-          <span class={`astro-gram-step-${part.kind}-note`}>({part.note})</span>
-        </Fragment>
-      )}
-    </Fragment>
-  )
-}
-{
-  part.kind === 'note' && (
-    <sup class="astro-gram-step-note-ref">
-      <a href={`#${domId(prefix, 'note', part.index)}`} id={domId(prefix, 'note-ref', part.index)}>[{part.index}]</a>
-    </sup>
-  )
-}
+{part.kind === 'ingredient' && (
+  <span class="astro-gram-step-ingredient">
+    <span class="astro-gram-step-ingredient-name">{part.name}</span>
+    {show.quantities && part.quantity && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-quantity">({part.quantity})</span>
+      </Fragment>
+    )}
+    {part.preparation && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-preparation">({part.preparation})</span>
+      </Fragment>
+    )}
+    {part.optional && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-optional">{labels.optional}</span>
+      </Fragment>
+    )}
+    {part.parent && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-parent">
+          ({labels.takenFrom}
+          {part.parent})
+        </span>
+      </Fragment>
+    )}
+  </span>
+)}
+{part.kind === 'cookware' && (
+  <span class="astro-gram-step-cookware">
+    {part.name}
+    {part.quantity && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-quantity">({part.quantity})</span>
+      </Fragment>
+    )}
+  </span>
+)}
+{part.kind === 'alternative' && (
+  <span class="astro-gram-step-alternative">
+    {part.options.map((option, i) => (
+      <Fragment>
+        {i > 0 && (
+          <Fragment>
+            {' '}
+            <span class="astro-gram-step-or">{labels.or}</span>{' '}
+          </Fragment>
+        )}
+        <Self part={option} prefix={prefix} labels={labels} sectionIds={sectionIds} show={show} />
+      </Fragment>
+    ))}
+  </span>
+)}
+{part.kind === 'reference' && (
+  <Fragment>
+    {href ? (
+      <a class="astro-gram-step-reference" href={`#${href}`}>
+        {part.name}
+      </a>
+    ) : (
+      <span class="astro-gram-step-reference">{part.name}</span>
+    )}
+    {show.quantities && part.quantity && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-quantity">({part.quantity})</span>
+      </Fragment>
+    )}
+  </Fragment>
+)}
+{part.kind === 'timer' && (
+  <Fragment>
+    {part.duration ? (
+      <time class="astro-gram-step-timer" datetime={part.duration}>
+        {part.text}
+      </time>
+    ) : (
+      <span class="astro-gram-step-timer">{part.text}</span>
+    )}
+    {part.name && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-timer-name">({part.name})</span>
+      </Fragment>
+    )}
+    {part.ratio && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-timer-ratio">
+          ({labels.ratio}
+          {part.ratio})
+        </span>
+      </Fragment>
+    )}
+    {show.timerKind && part.passive && (
+      <Fragment>
+        {' '}
+        <span class="astro-gram-step-passive">{labels.passive}</span>
+      </Fragment>
+    )}
+  </Fragment>
+)}
+{(part.kind === 'temperature' || part.kind === 'checkpoint') && (
+  <Fragment>
+    <span class={`astro-gram-step-${part.kind}`}>{part.kind === 'temperature' ? part.text : part.state}</span>
+    {part.note && (
+      <Fragment>
+        {' '}
+        <span class={`astro-gram-step-${part.kind}-note`}>({part.note})</span>
+      </Fragment>
+    )}
+  </Fragment>
+)}
+{part.kind === 'note' && (
+  <sup class="astro-gram-step-note-ref">
+    <a href={`#${domId(prefix, 'note', part.index)}`} id={domId(prefix, 'note-ref', part.index)}>
+      [{part.index}]
+    </a>
+  </sup>
+)}
 {part.space && ' '}

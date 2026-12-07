@@ -29,14 +29,19 @@ export function everyMentionOptional(mentions: readonly Mention[]): boolean {
 
 /** Every top-level ingredient mention of the recipe, by its `_usageId` (unique across `@use` modules). */
 export function usagesById(recipe: Pick<GramRecipeData, 'sections'>): ReadonlyMap<string | undefined, Usage> {
-  return new Map(recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]));
+  return new Map(
+    recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]),
+  );
 }
 
 /**
  * The mentions a shopping entry adds up, from its `_usageIds`: an unknown id
  * gives `undefined`, an entry without ids (a composite) none.
  */
-export function entryMentions(item: ShoppingEntry, usages: ReadonlyMap<string | undefined, Usage>): (Usage | undefined)[] {
+export function entryMentions(
+  item: ShoppingEntry,
+  usages: ReadonlyMap<string | undefined, Usage>,
+): (Usage | undefined)[] {
   const ids = '_usageIds' in item ? item._usageIds : undefined;
   return (ids ?? []).map((id) => usages.get(id));
 }
