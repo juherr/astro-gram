@@ -14,3 +14,7 @@ actionlint = "1.7.12"
 shellcheck = "0.11.0"
 # Audits GitHub Actions workflows for security issues.
 "aqua:zizmorcore/zizmor" = "1.33.1"
+# Scans bun.lock for dependencies with known advisories (OSV database).
+"aqua:google/osv-scanner" = "2.7.1"
+# Scans the Git history for committed secrets.
+gitleaks = "8.30.1"

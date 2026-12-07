@@ -68,7 +68,9 @@
     "format:check": "prettier --check .",
     "lint:workflows": "mise -E security exec -- actionlint",
     "security:workflows": "mise -E security exec -- sh -c 'if [ -n \"${GH_TOKEN:-}\" ]; then zizmor .github/workflows; else echo \"GH_TOKEN is not set: zizmor runs offline\" >&2; zizmor --offline .github/workflows; fi'",
-    "security:check": "bun run lint:workflows && bun run security:workflows",
+    "security:dependencies": "mise -E security exec -- bash scripts/security-dependencies.sh",
+    "security:secrets": "mise -E security exec -- bash scripts/security-secrets.sh",
+    "security:check": "bun run lint:workflows && bun run security:workflows && bun run security:dependencies && bun run security:secrets",
     "security:self-test": "mise -E security exec -- bash scripts/security-self-test.sh",
     "verify": "bun run typecheck && bun run lint && bun run format:check && bun run test"
   },

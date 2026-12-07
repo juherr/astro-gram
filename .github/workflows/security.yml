@@ -52,9 +52,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # Each gate must reject an input written to fail it, then pass on the
-  # repository (scripts/security-self-test.sh).
-  self-test:
+  # OSV-Scanner over bun.lock, every dependency type. Also on the weekly
+  # schedule: advisories are published without any change here.
+  dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,5 +63,37 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           mise_env: security
-          install_args: bun actionlint shellcheck aqua:zizmorcore/zizmor
+          install_args: bun aqua:google/osv-scanner
+      - run: bun run security:dependencies
+
+  # Gitleaks over the whole Git history; the script fails on a shallow
+  # clone, hence fetch-depth: 0.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: bun gitleaks
+      - run: bun run security:secrets
+
+  # Each gate must reject an input written to fail it, then pass on the
+  # repository (scripts/security-self-test.sh), the full history included.
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: >-
+            bun actionlint shellcheck aqua:zizmorcore/zizmor
+            aqua:google/osv-scanner gitleaks
       - run: bun run security:self-test

@@ -46,6 +46,15 @@ bun run security:self-test   # each gate must reject an input written to fail it
   permissions…) with its default persona, which keeps false positives out of the gate. With
   `GH_TOKEN` set it also runs the online audits (impostor commits, known-vulnerable actions);
   without it, it says so and runs offline. CI runs it online with the read-only job token.
+- `bun run security:dependencies`: [OSV-Scanner](https://google.github.io/osv-scanner/) checks
+  every package of `bun.lock` (dev and transitive included; that lockfile only, never a recursive
+  walk) against the OSV advisory database, which needs network access. Exceptions live in
+  [`osv-scanner.toml`](osv-scanner.toml): one `[[IgnoredVulns]]` entry per advisory, with a
+  `reason` and an `effectiveUntil` date at most 90 days ahead, which
+  `scripts/check-osv-exceptions.mjs` enforces before the scan. CI also runs it weekly.
+- `bun run security:secrets`: [Gitleaks](https://github.com/gitleaks/gitleaks) scans the whole Git
+  history for secrets, redacted in its output. It refuses a shallow clone, and reads only what Git
+  tracks, never ignored scratch files.
 - `scripts/security-self-test.sh` writes its insecure inputs to a temporary directory at runtime:
   none is committed.
 

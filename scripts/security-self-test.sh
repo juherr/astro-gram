@@ -159,10 +159,134 @@ case_repository_workflows() {
   expect_pass security:workflows -- bun run --cwd "$root" security:workflows
 }
 
+# A bun.lock holding the given `"name": ["name@version", …]` entries.
+new_bun_lock() {
+  local dir="$work/$1"
+  shift
+  mkdir -p "$dir"
+  {
+    printf '{\n  "lockfileVersion": 1,\n'
+    printf '  "workspaces": { "": { "name": "canary" } },\n'
+    printf '  "packages": {\n'
+    local entry
+    for entry in "$@"; do
+      printf '    "%s": ["%s@%s", "", {}, "sha512-canary"],\n' "${entry%@*}" "${entry%@*}" "${entry#*@}"
+    done
+    printf '  }\n}\n'
+  } > "$dir/bun.lock"
+  echo "$dir"
+}
+
+case_dependencies() {
+  local deps="$root/scripts/security-dependencies.sh" dir empty_config
+  empty_config="$work/osv-empty.toml"
+  : > "$empty_config"
+
+  # lodash 4.17.20: command injection in template, fixed in 4.17.21.
+  dir="$(new_bun_lock deps-vulnerable lodash@4.17.20)"
+  expect_reject osv-known-advisory 'GHSA-35jh-r3h4-6jhm' -- \
+    bash "$deps" "$dir/bun.lock" "$empty_config"
+
+  dir="$(new_bun_lock deps-empty)"
+  expect_reject osv-no-package 'no package was extracted' -- \
+    bash "$deps" "$dir/bun.lock" "$empty_config"
+
+  # The exception policy, checked before the scan.
+  dir="$(new_bun_lock deps-policy is-number@7.0.0)"
+  cat > "$dir/no-expiry.toml" <<'EOF'
+[[IgnoredVulns]]
+id = "GHSA-0000-0000-0000"
+reason = "Canary exception without an expiry date."
+EOF
+  expect_reject osv-exception-without-expiry 'GHSA-0000-0000-0000: missing effectiveUntil' -- \
+    bash "$deps" "$dir/bun.lock" "$dir/no-expiry.toml"
+
+  local near far
+  near="$(bun -e 'console.log(new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10))')"
+  cat > "$dir/valid.toml" <<EOF
+[[IgnoredVulns]]
+id = "GHSA-0000-0000-0000"
+effectiveUntil = $near
+reason = "Canary exception within the policy."
+EOF
+  expect_pass osv-exception-valid -- \
+    bun "$root/scripts/check-osv-exceptions.mjs" "$dir/valid.toml"
+
+  far="$(bun -e 'console.log(new Date(Date.now() + 120 * 864e5).toISOString().slice(0, 10))')"
+  cat > "$dir/too-long.toml" <<EOF
+[[IgnoredVulns]]
+id = "GHSA-0000-0000-0000"
+effectiveUntil = $far
+EOF
+  expect_reject osv-exception-too-long 'missing reason' 'more than 90 days ahead' -- \
+    bash "$deps" "$dir/bun.lock" "$dir/too-long.toml"
+
+  cat > "$dir/package-override.toml" <<'EOF'
+[[PackageOverrides]]
+name = "lodash"
+ecosystem = "npm"
+ignore = true
+EOF
+  expect_reject osv-package-override 'only [[IgnoredVulns]] entries are allowed' -- \
+    bash "$deps" "$dir/bun.lock" "$dir/package-override.toml"
+}
+
+# commit_all <repository> <message>: commits every file, as a canary author.
+commit_all() {
+  git -C "$1" add -A
+  git -C "$1" -c user.name=canary -c user.email=canary@example.invalid \
+    -c commit.gpgsign=false commit -q -m "$2"
+}
+
+case_secrets() {
+  local secrets="$root/scripts/security-secrets.sh" dir token
+
+  # A GitHub personal access token shape (36 random hex characters),
+  # assembled at runtime so that no committed file matches a secret scanner.
+  dir="$work/secrets-leak"
+  git init -q "$dir"
+  token="gh""p_$(openssl rand -hex 18)"
+  printf 'export GITHUB_TOKEN=%s\n' "$token" > "$dir/deploy.sh"
+  commit_all "$dir" 'canary: committed token'
+  expect_reject gitleaks-committed-token 'RuleID:      github-pat' -- \
+    bash "$secrets" "$dir"
+  if grep -qF -- "$token" "$work/gitleaks-committed-token.log"; then
+    echo "FAIL gitleaks-committed-token: the secret value appears unredacted"
+    failures=$((failures + 1))
+  else
+    echo "       the secret value is redacted"
+  fi
+
+  dir="$work/secrets-no-commit"
+  git init -q "$dir"
+  expect_reject gitleaks-no-commit 'no commit was scanned' -- \
+    bash "$secrets" "$dir"
+
+  # A clone of depth 1 of a two-commit history.
+  local origin="$work/secrets-origin"
+  git init -q "$origin"
+  echo one > "$origin/file.txt"
+  commit_all "$origin" one
+  echo two > "$origin/file.txt"
+  commit_all "$origin" two
+  git clone -q --depth 1 "file://$origin" "$work/secrets-shallow"
+  expect_reject gitleaks-shallow-clone 'is a shallow clone' -- \
+    bash "$secrets" "$work/secrets-shallow"
+}
+
+case_repository_scanners() {
+  expect_pass osv-exception-policy -- bun "$root/scripts/check-osv-exceptions.mjs" "$root/osv-scanner.toml"
+  expect_pass security:dependencies -- bun run --cwd "$root" security:dependencies
+  expect_pass security:secrets -- bun run --cwd "$root" security:secrets
+}
+
 main() {
   case_workflows_lint
   case_workflows_security
   case_repository_workflows
+  case_dependencies
+  case_secrets
+  case_repository_scanners
   if [ "$failures" -gt 0 ]; then
     echo "$failures self-test case(s) failed"
     exit 1

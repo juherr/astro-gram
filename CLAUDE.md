@@ -49,6 +49,8 @@ uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `r
 MISE_ENV=security mise install   # once: the security tools of mise.security.toml
 bun run lint:workflows      # actionlint (+ shellcheck on `run:` scripts) over .github/workflows
 bun run security:workflows  # zizmor, default persona; online with GH_TOKEN, else offline
+bun run security:dependencies  # OSV-Scanner over bun.lock; exceptions in osv-scanner.toml (≤ 90 days)
+bun run security:secrets    # Gitleaks over the full Git history (fails on a shallow clone)
 bun run security:check      # every security gate (one job each in the CI `Security` workflow)
 bun run security:self-test  # each security gate must reject a runtime-generated bad input
 ```
