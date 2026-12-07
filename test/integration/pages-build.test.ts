@@ -2,12 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, readdir, readFile, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build } from 'astro';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { exampleRoot } from '../helpers.ts';
+import { exampleRoot, makeBuildOutDir } from '../helpers.ts';
 
 // The GitHub Pages demo (.github/workflows/pages.yml) builds the example as a
 // project site: under a base path, with the site URL from the environment.
@@ -40,7 +39,9 @@ const jsonLdOf = (html: string) =>
 
 describe('example site built for GitHub Pages', () => {
   beforeAll(async () => {
-    tmp = await mkdtemp(join(tmpdir(), 'astro-gram-pages-'));
+    // Inside the cwd, so Astro keeps its prerender bundle in this build's own
+    // outDir instead of the shared `<cwd>/.astro/` fallback (see makeBuildOutDir).
+    tmp = await makeBuildOutDir('pages-');
     dist = join(tmp, 'dist');
     // Vitest sets `process.env.BASE_URL` to `/`, and Astro lets a process
     // environment variable override `import.meta.env.BASE_URL` in the pages
