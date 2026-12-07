@@ -12,6 +12,12 @@ _Initial release._ astro-gram loads, compiles and renders [Gram](https://gram-la
 packages: a content loader, located diagnostics, components for the default and native views,
 Schema.org structured data, a typed reading of the frontmatter and optional stylesheets.
 
+It requires Node.js 22.23.4 or later, Astro 7.4 or later (a peer dependency) and
+`@gram-lang/*` 1.6.2 or later. Known limitation: Gram's compiled shopping list keeps no
+authored terms of a compound amount, so `recipeIngredient` publishes `1 cup + 2 tbsp` worked
+out into one unit (`18 tbsp`) while the page shows Gram's buying format; the amount is the same,
+and the fix belongs upstream (#70).
+
 ### Added
 
 - Add `gramLoader()` (`astro-gram/loader`), an Astro content loader that discovers `.gram` files,

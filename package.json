@@ -1,6 +1,6 @@
 {
   "name": "astro-gram",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Load, compile and render Gram recipes (.gram) in Astro content collections.",
   "license": "GPL-3.0-or-later",

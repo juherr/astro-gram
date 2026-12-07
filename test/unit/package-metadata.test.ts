@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../helpers.ts';
 
 interface Manifest {
+  version?: string;
   private?: boolean;
   repository?: { type?: string; url?: string };
   homepage?: string;
@@ -40,5 +41,13 @@ describe('package.json metadata', () => {
 
   it('ships the changelog', () => {
     expect(manifest.files).toContain('CHANGELOG.md');
+  });
+
+  it('carries the version of the latest changelog heading, which the release tag must match', () => {
+    const changelog = readFileSync(join(repoRoot, 'CHANGELOG.md'), 'utf-8');
+    const latest = /^## \[(\d+\.\d+\.\d+)\]/m.exec(changelog)?.[1];
+
+    expect(latest).toBeDefined();
+    expect(manifest.version).toBe(latest);
   });
 });

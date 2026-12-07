@@ -810,6 +810,10 @@ would leave the collection, but it does not sanitize what an author writes.
 
 ## Limitations
 
+- A compound amount (`@butter{1 cup + 2 tbsp}`) reaches `recipeIngredient` worked out into one
+  unit (`18 tbsp butter`), while the page shows Gram's buying format: Gram's shopping list keeps
+  no authored terms, and its buying format would rewrite other amounts (see
+  [Ingredients](#ingredients), #70). The quantity is the same; the fix belongs upstream.
 - Only `<base>/.gram/config.yaml` is read, and only its `paths:` key: `gram` run inside `base`
   reads the same file, but a `.gram/` folder above `base` (which `gram` would find by walking up)
   and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
@@ -900,7 +904,9 @@ from `mise.toml`): it publishes that very tarball with
 maintainer decides each publication:
 
 1. Bump `version` in `package.json` and replace the "Not released yet" line under its
-   `CHANGELOG.md` heading with the release date.
+   `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps
+   the version equal to the latest `CHANGELOG.md` heading, so the tag the workflow checks
+   matches both (0.1.0 is already set).
 2. Only once the licensing boxes of issue #11 are ticked, remove `"private": true` from
    `package.json` and update `test/unit/package-metadata.test.ts`, which asserts it. Until then
    the workflow refuses any real publication.
