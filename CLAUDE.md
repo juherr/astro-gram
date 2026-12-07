@@ -127,7 +127,11 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   images) are CC0-1.0 and carry no header. `uvx reuse lint` checks it locally, and the `reuse`
   job in CI. See `CONTRIBUTING.md`.
 - **Security gates take exceptions only in reviewed files** (`osv-scanner.toml`, ≤ 90 days with
-  a reason; `.gitleaks.toml`; `.semgrep/`), never inline comments. A new `set:html` sink fails
+  a reason; `.gitleaksignore` fingerprints with `reason:`/`ref:`/`review:` comments, checked by
+  `scripts/check-gitleaks-exceptions.mjs`, and a `.gitleaks.toml` only if it keeps the default
+  rules and holds no exception; `.semgrep/`), never Gitleaks or Semgrep inline comments.
+  `security:sast` also fails on a Semgrep `errors` entry or a tracked target left unscanned.
+  A new `set:html` sink fails
   `security:sast` until it is reviewed and added to `.semgrep/astro.yml`; never commit an insecure
   input, even as a fixture: `scripts/security-self-test.sh` generates them at runtime
   (CONTRIBUTING *Security checks*, ADR-0008).

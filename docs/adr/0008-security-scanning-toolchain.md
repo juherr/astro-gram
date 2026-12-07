@@ -67,7 +67,8 @@ injection sinks. Issues #89 and #88 asked for those gates, runnable locally as i
 ### Secondary Decision Drivers
 
 1. **Exceptions are reviewed files, not inline comments**: `osv-scanner.toml` (time-boxed),
-   `.gitleaks.toml`, `.semgrep/`.
+   `.gitleaksignore` fingerprints (documented and time-boxed, with a `.gitleaks.toml` that keeps
+   the default rules), `.semgrep/`.
 2. **Licences that allow a private codebase today**.
 
 ## Considered Options
@@ -85,7 +86,9 @@ injection sinks. Issues #89 and #88 asked for those gates, runnable locally as i
 - Gitleaks 8.30.1 scans the full history (260 commits in 0.6 s), git-scoped, redacted,
   `gitleaks:allow` comments ignored.
 - Semgrep CE 1.188.0, packs `p/typescript`, `p/javascript`, `p/xss`, plus local rules that flag
-  any `set:html` in `.astro` files outside the two reviewed sinks.
+  any `set:html` in `.astro` files outside the two reviewed sinks. It exits 0 with `--error`
+  alone when a file does not parse, so the gate runs with `--strict` and also fails on any entry
+  of the report's `errors` and on a tracked target missing from the scanned paths.
 
 **Advantages**:
 - Every gate reproduces offline from the lockfile and the pinned tools, except the OSV database

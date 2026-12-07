@@ -56,13 +56,18 @@ bun run security:self-test   # each gate must reject an input written to fail it
   `scripts/check-osv-exceptions.mjs` enforces before the scan. CI also runs it weekly.
 - `bun run security:secrets`: [Gitleaks](https://github.com/gitleaks/gitleaks) scans the whole Git
   history for secrets, redacted in its output. It refuses a shallow clone, and reads only what Git
-  tracks, never ignored scratch files. Inline `gitleaks:allow` comments are ignored: a false
-  positive is excepted only in a `.gitleaks.toml` reviewed in its pull request.
+  tracks, never ignored scratch files. Inline `gitleaks:allow` comments are ignored, and only the
+  repository's own `.gitleaksignore` is read: `scripts/check-gitleaks-exceptions.mjs` checks it
+  and `.gitleaks.toml` against the policy below before the scan.
 - `bun run security:sast`: [Semgrep CE](https://semgrep.dev/docs/) runs the registry packs
   `p/typescript`, `p/javascript` and `p/xss` (downloaded at each run, so it needs network access)
   and the local rules of [`.semgrep/`](.semgrep/) over `src/`, `scripts/` and
   `examples/basic/src/`. The registry rules cannot parse `.astro` files: the local rules flag any
-  `set:html` there except the two reviewed sinks. Inline `nosemgrep` comments are disabled.
+  `set:html` there except the two reviewed sinks. Inline `nosemgrep` comments are disabled. A
+  partial analysis fails: the scan runs with `--strict`, and the script also fails on any entry
+  of the report's `errors` (a file that does not parse, for one) and on any tracked `.ts`, `.tsx`,
+  `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` or `.astro` file of those directories missing
+  from the scanned paths.
 - `scripts/security-self-test.sh` writes its insecure inputs to a temporary directory at runtime:
   none is committed.
 
@@ -86,8 +91,30 @@ Why these tools, and the alternatives set aside, are in
   and a `reason` that names the affected package, why it is not exploitable here or what is
   awaited, and the scope (dev or runtime). It is reviewed in its pull request like code; at
   expiry the scan fails again, and the entry is renewed with a new reason or removed.
-- **A secret or SAST false positive** is excepted in `.gitleaks.toml` or in `.semgrep/`, in a
-  reviewed pull request. Inline `gitleaks:allow` and `nosemgrep` comments have no effect.
+- **A secret or SAST false positive** is excepted in the one place its tool has, in a reviewed
+  pull request. Every exception gives a reason, the smallest scope that silences the finding, an
+  issue or review reference, and a review date, or says why it is permanent:
+  - **Gitleaks**: a fingerprint in `.gitleaksignore`, `<commit>:<file>:<rule>:<line>`, one
+    finding of one commit, never a whole file or a rule. The comment block above it gives
+    `# reason:`, `# ref:` (`#<n>`, or a GitHub issue or pull request URL) and `# review:` (a
+    `YYYY-MM-DD` date, today or at most 90 days ahead, or `permanent`, the reason then saying
+    why); consecutive fingerprints share the block above them, and a blank line ends it.
+    `.gitleaks.toml`, if added, must keep the default rules (`[extend] useDefault = true`) and
+    holds no exception: no path allowlist (`[allowlist]` or `[[allowlists]]` with `paths`,
+    global or per rule) and no `disabledRules`. `scripts/check-gitleaks-exceptions.mjs`
+    enforces all of this before the scan.
+  - **Semgrep**: a reviewed change of the rules in `.semgrep/`, scoped to the path and rule
+    (as the two `set:html` sinks of `.semgrep/astro.yml`), with a comment giving the reason, the
+    reference and the review date or permanent justification. Review enforces it; no script
+    does.
+  - **OSV-Scanner**: an `osv-scanner.toml` entry, as in the item above: the advisory `id` is its
+    scope and `effectiveUntil` its review date (never permanent), which
+    `scripts/check-osv-exceptions.mjs` enforces with the `reason`; the pull request that adds it
+    is its review reference.
+
+  Inline exceptions are banned for Gitleaks and Semgrep only: `gitleaks:allow` and `nosemgrep`
+  comments have no effect. A justified line-level `eslint-disable` or `shellcheck disable`, with
+  a comment saying why, stays acceptable.
 - **A real secret** that reached a commit is revoked first; rewriting history does not
   un-publish it.
 
