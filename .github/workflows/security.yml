@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Weekly, so that new findings of an updated tool or advisory surface
+  # without waiting for a change.
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Only a newer push to the same pull request supersedes a run; runs on
+  # main, scheduled and manual ones always complete.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The jobs use no secret and no write permission, so they behave the same
+# for Dependabot and fork pull requests. The scripts reach the tools through
+# `mise -E security exec`, as locally; mise-action installs only Bun (to run
+# the package.json scripts, without node_modules) and the tools of
+# mise.security.toml, and MISE_EXEC_AUTO_INSTALL keeps `mise exec` from
+# installing the rest of mise.toml.
+env:
+  MISE_EXEC_AUTO_INSTALL: 'false'
+
+jobs:
+  # actionlint (with shellcheck on `run:` scripts) and zizmor over every
+  # workflow. Both fail when no workflow is found (pinned by the self-test).
+  workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: bun actionlint shellcheck aqua:zizmorcore/zizmor
+      - run: bun run lint:workflows
+      # Online audits (impostor commits, known-vulnerable actions) with the
+      # read-only job token, which every pull request gets.
+      - run: bun run security:workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Each gate must reject an input written to fail it, then pass on the
+  # repository (scripts/security-self-test.sh).
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: bun actionlint shellcheck aqua:zizmorcore/zizmor
+      - run: bun run security:self-test

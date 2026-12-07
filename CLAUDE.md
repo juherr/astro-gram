@@ -46,6 +46,11 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 bun run example:dev         # example site on http://localhost:4321
 bun run example:build
 uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `reuse` job
+MISE_ENV=security mise install   # once: the security tools of mise.security.toml
+bun run lint:workflows      # actionlint (+ shellcheck on `run:` scripts) over .github/workflows
+bun run security:workflows  # zizmor, default persona; online with GH_TOKEN, else offline
+bun run security:check      # every security gate (one job each in the CI `Security` workflow)
+bun run security:self-test  # each security gate must reject a runtime-generated bad input
 ```
 
 There is no build step. ESLint (`eslint.config.js`) runs untyped and leaves formatting to Prettier

@@ -26,6 +26,36 @@ may not drop more than one point. `test:coverage` itself fails below a floor set
 raise a figure. The integration tests are not measured: V8 coverage does not see the code their
 Astro builds run.
 
+## Security checks
+
+The security tools are pinned in [`mise.security.toml`](mise.security.toml), loaded only with
+`MISE_ENV=security`, so the other jobs never install them. Install them once, then run what the
+CI `Security` workflow runs:
+
+```bash
+MISE_ENV=security mise install
+bun run security:check       # every security gate below
+bun run security:self-test   # each gate must reject an input written to fail it
+```
+
+- `bun run lint:workflows`: [actionlint](https://github.com/rhysd/actionlint) checks every
+  workflow (syntax, `needs:`, expressions, action inputs) and runs
+  [shellcheck](https://www.shellcheck.net/) on their `run:` scripts.
+- `bun run security:workflows`: [zizmor](https://docs.zizmor.sh/) audits the workflows for
+  security issues (template injection, unpinned actions, persisted credentials, excessive
+  permissions…) with its default persona, which keeps false positives out of the gate. With
+  `GH_TOKEN` set it also runs the online audits (impostor commits, known-vulnerable actions);
+  without it, it says so and runs offline. CI runs it online with the read-only job token.
+- `scripts/security-self-test.sh` writes its insecure inputs to a temporary directory at runtime:
+  none is committed.
+
+`zizmor --persona=auditor .github/workflows` also reports findings accepted as they are:
+`secrets-outside-env` (`CODECOV_TOKEN` is an upload token, used in one step of the `verify` job;
+a deployment environment would add an approval gate for no gain), `concurrency-limits` (`CI` has
+no concurrency group: every push is checked to the end), `undocumented-permissions` (`pages: write`
+and `id-token: write` in `pages.yml` are the grants `actions/deploy-pages` documents) and
+`anonymous-definition` (jobs are named by their key, as everywhere in this repository).
+
 ## Licensing
 
 astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* section). By
