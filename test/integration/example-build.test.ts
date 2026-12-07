@@ -145,6 +145,7 @@ describe('example site build', () => {
   });
 
   it.each([
+    ['styles.css', 'recettes/crepes/index.html'],
     ['styles.css', 'rendu/crepes/index.html'],
     ['components.css', 'natif/brookie/index.html'],
   ])('keeps the MIT notice of astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
