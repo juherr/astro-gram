@@ -74,7 +74,9 @@
     "security:sast": "mise -E security exec -- bash scripts/security-sast.sh",
     "security:check": "bun run lint:workflows && bun run security:workflows && bun run security:dependencies && bun run security:secrets && bun run security:sast",
     "security:self-test": "mise -E security exec -- bash scripts/security-self-test.sh",
-    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run test"
+    "check": "bun run lint && bun run format:check && vitest run --project unit --project components",
+    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:package && bun run test:coverage && bun run test:integration",
+    "verify:full": "bun run verify && mise -E security exec -- uvx reuse lint && scripts/validate-adrs.sh && bun run security:self-test && bun run test:e2e"
   },
   "peerDependencies": {
     "astro": "^7.4.0"
