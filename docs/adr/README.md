@@ -21,6 +21,7 @@ summarize the same decisions for daily work.
 | [0006](0006-isolated-npm-publication-with-provenance.md) | Publish to npm with provenance from an isolated job | accepted |
 | [0007](0007-astro-specific-quality-toolchain.md) | Adopt an Astro-specific quality toolchain | accepted |
 | [0008](0008-security-scanning-toolchain.md) | Adopt a pinned, locally reproducible security scanning toolchain | accepted |
+| [0010](0010-inbound-outbound-contributions-without-cla-or-dco.md) | Accept contributions inbound = outbound, without a CLA or DCO | proposed |
 
 ## Status
 
