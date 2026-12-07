@@ -719,10 +719,10 @@ project site is: `ASTRO_GRAM_SITE` sets Astro's `site` and `ASTRO_GRAM_BASE` its
 ASTRO_GRAM_SITE=https://juherr.github.io ASTRO_GRAM_BASE=/astro-gram/ bun run example:build
 ```
 
-The `Pages` workflow (`.github/workflows/pages.yml`) runs that build on every push to `main`
-and uploads it as a Pages artifact. It deploys only when started by hand (`workflow_dispatch`),
-and only once GitHub Pages is enabled in the repository settings with GitHub Actions as the
-source.
+The `Pages` workflow (`.github/workflows/pages.yml`) runs that build on every pull request to `main`
+and every push to `main`. Only a run started by hand (`workflow_dispatch`) from `main` uploads
+it as a Pages artifact and deploys it, and only once GitHub Pages is enabled in the repository
+settings with GitHub Actions as the source.
 
 ## Architecture
 

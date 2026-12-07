@@ -5,14 +5,17 @@
 # Static demo of examples/basic on GitHub Pages, as a project site
 # (https://juherr.github.io/astro-gram/).
 #
-# Every push to main builds the demo, so a base-path regression shows up
-# there. Only a manual run (workflow_dispatch) deploys it, and the deployment
-# requires GitHub Pages to be enabled first: Settings > Pages > Build and
-# deployment > Source: GitHub Actions.
+# Every pull request to main and every push to main builds the demo, so a
+# base-path regression shows up before the merge. Only a manual run
+# (workflow_dispatch) from main uploads the Pages artifact and deploys it, and
+# the deployment requires GitHub Pages to be enabled first: Settings > Pages >
+# Build and deployment > Source: GitHub Actions.
 
 name: Pages
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,10 +23,11 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time; a run already deploying is not cancelled.
+# One deployment at a time; a run already deploying is not cancelled. A pull
+# request builds in its own group, where a newer push cancels the older run.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -37,12 +41,15 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: bun install --frozen-lockfile
       - run: bun run example:build
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      # Only a deployment needs the artifact; a pull request or a push only
+      # checks that the demo builds.
+      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: examples/basic/dist/
 
   deploy:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
