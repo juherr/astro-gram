@@ -420,6 +420,24 @@ case_secret_exceptions() {
   printf '[[rules]]\nid = "canary-rule"\nregex = %s\n' "'''canary-[0-9]{40}'''" > "$dir/.gitleaks.toml"
   expect_reject gitleaks-config-without-default-rules '[extend] useDefault = true' -- \
     bash "$secrets" "$dir"
+
+  # Whole-file and rule-wide exceptions are refused even with the default
+  # rules kept: a path allowlist silences every finding of the file, and
+  # disabledRules a rule everywhere.
+  printf '[extend]\nuseDefault = true\n\n[[allowlists]]\npaths = [%s]\n' "'''deploy\\.sh'''" \
+    > "$dir/.gitleaks.toml"
+  expect_reject gitleaks-config-path-allowlist '[[allowlists]] paths exclude whole files' -- \
+    bash "$secrets" "$dir"
+
+  printf '[extend]\nuseDefault = true\ndisabledRules = ["github-pat"]\n' > "$dir/.gitleaks.toml"
+  expect_reject gitleaks-config-disabled-rules '[extend] disabledRules turns rules off' -- \
+    bash "$secrets" "$dir"
+  rm "$dir/.gitleaks.toml"
+
+  # A GitHub issue URL is a valid reference too.
+  gitleaks_ignore "$dir" 'Canary token, revoked.' \
+    'https://github.com/canary/canary/issues/117' "$soon" "$fingerprint"
+  expect_pass gitleaks-exception-issue-url -- bash "$secrets" "$dir"
 }
 
 # A Git work tree holding a copy of the directories security:sast scans,

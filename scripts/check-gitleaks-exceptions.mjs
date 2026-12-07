@@ -11,14 +11,17 @@
 //
 // .gitleaks.toml, if present, must keep the default rules
 // (`[extend] useDefault = true`): a config without it replaces them, and a
-// committed token then goes unreported.
+// committed token then goes unreported. It holds no exception either: path
+// allowlists (`[allowlist]`, `[[allowlists]]`, global or per rule) silence
+// whole files and `[extend] disabledRules` whole rules, so
+// .gitleaksignore fingerprints are the only exception place.
 //
 // .gitleaksignore, if present, holds one finding per line, as the
 // fingerprint Gitleaks prints for a Git scan, each preceded by a comment
 // block that documents it:
 //
 //   # reason: why this is not a live secret, or why it stays
-//   # ref: #123 (an issue or pull request; or its GitHub pull request URL)
+//   # ref: #123 (an issue or pull request; or its GitHub URL, /issues/<n> or /pull/<n>)
 //   # review: 2026-03-01 (a date, today or at most 90 days ahead)
 //   0123…cdef:path/to/file:github-pat:12
 //
@@ -35,7 +38,7 @@ import { join } from 'node:path';
 const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FINGERPRINT = /^[0-9a-f]{40}:.+:[A-Za-z0-9_.-]+:\d+$/;
-const REFERENCE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+)$/;
+const REFERENCE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(pull|issues)\/\d+)$/;
 
 const repository = process.argv[2] ?? '.';
 const problems = [];
@@ -47,6 +50,24 @@ if (await config.exists()) {
   if (parsed.extend?.useDefault !== true) {
     problems.push(`${configPath}: must set [extend] useDefault = true to keep the default rules`);
   }
+  const instead = 'add a documented .gitleaksignore fingerprint instead';
+  if ('disabledRules' in (parsed.extend ?? {})) {
+    problems.push(`${configPath}: [extend] disabledRules turns rules off everywhere; ${instead}`);
+  }
+  // Path allowlists, global or per rule, in the 8.25+ `allowlists` array or
+  // the older single `allowlist` table.
+  const pathAllowlists = (owner, label) => {
+    if (owner?.allowlist?.paths) {
+      problems.push(`${configPath}: ${label}[allowlist] paths exclude whole files; ${instead}`);
+    }
+    for (const allowlist of owner?.allowlists ?? []) {
+      if (allowlist?.paths) {
+        problems.push(`${configPath}: ${label}[[allowlists]] paths exclude whole files; ${instead}`);
+      }
+    }
+  };
+  pathAllowlists(parsed, '');
+  for (const rule of parsed.rules ?? []) pathAllowlists(rule, `rule ${rule?.id ?? '(no id)'}: `);
 }
 
 const ignorePath = join(repository, '.gitleaksignore');
@@ -73,9 +94,9 @@ if (await ignore.exists()) {
     }
     if (!block.reason) problems.push(`${where}: ${line}: missing reason`);
     if (!block.ref) {
-      problems.push(`${where}: ${line}: missing ref (#<n> or a pull request URL)`);
+      problems.push(`${where}: ${line}: missing ref (#<n>, or a GitHub issue or pull request URL)`);
     } else if (!REFERENCE.test(block.ref)) {
-      problems.push(`${where}: ${line}: ref ${block.ref} is not #<n> or a pull request URL`);
+      problems.push(`${where}: ${line}: ref ${block.ref} is not #<n>, or a GitHub issue or pull request URL`);
     }
     const review = block.review;
     if (!review) {
