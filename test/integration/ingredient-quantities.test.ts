@@ -136,6 +136,19 @@ describe('ingredient quantities of a built site', () => {
     ]);
   });
 
+  // Only `recettes/` publishes structured data; `natif/` shows the same recipe
+  // without it, so the parity test below reads the JSON-LD of `recettes/`.
+  it('publishes structured data on the recettes/ pages only', async () => {
+    const pages = recipeIds.flatMap((id) => [`recettes/${id}`, `natif/${id}`]);
+    const counts = await Promise.all(
+      pages.map(async (path) => new JSDOM(await page(path)).window.document.querySelectorAll('script[type="application/ld+json"]').length),
+    );
+
+    expect(Object.fromEntries(pages.map((path, i) => [path, counts[i]]))).toEqual(
+      Object.fromEntries(pages.map((path) => [path, path.startsWith('recettes/') ? 1 : 0])),
+    );
+  });
+
   describe.each(recipeIds)('structured data of %s', (id) => {
     const lists: [string, string, ListKind, string][] = [
       ['the renderer shopping list', `recettes/${id}`, 'renderer', ''],

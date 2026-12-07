@@ -252,11 +252,28 @@ describe('example site build', () => {
     expect((jsonLdOf(html).image as string[])[0]).toBe(new URL(src!.replaceAll('&amp;', '&'), 'https://example.com').href);
   });
 
+  // Only the canonical `recettes/` page of a recipe publishes structured data;
+  // `rendu/` and `natif/` show the same recipe without it. The parity tests
+  // below therefore compare that one JSON-LD with what each variant shows.
+  it('publishes structured data on the canonical recettes/ pages only', async () => {
+    const pages = (await listFiles(dist)).filter((f) => f.endsWith('.html'));
+    const counts = Object.fromEntries(
+      await Promise.all(
+        pages.map(async (f) => [f, (await page(f)).match(/<script type="application\/ld\+json">/g)?.length ?? 0] as const),
+      ),
+    );
+
+    expect(counts).toEqual(
+      Object.fromEntries(pages.map((f) => [f, recipeIds.some((id) => f === `recettes/${id}/index.html`) ? 1 : 0])),
+    );
+  });
+
   describe.each(recipeIds)('structured data of %s', (id) => {
     const paths = [`recettes/${id}`, `rendu/${id}`, `natif/${id}`];
+    const canonical = () => page(`recettes/${id}/index.html`);
 
     it.each(paths)('publishes the steps shown on %s, in order', async (path) => {
-      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      const jsonLd = jsonLdOf(await canonical());
       // Both the renderer and the native components show each ingredient's
       // quantity in parentheses after its name (`beurre (150 g)`), which the
       // structured data leaves out. Removing those groups mirrors the current
@@ -267,7 +284,7 @@ describe('example site build', () => {
     });
 
     it.each(paths)('publishes only ingredients named on %s', async (path) => {
-      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      const jsonLd = jsonLdOf(await canonical());
       const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
       const names = recipe.shopping_list.map((item) => String(item.name ?? item.id ?? ''));
       const area = ingredientArea(await page(`${path}/index.html`));
@@ -283,7 +300,7 @@ describe('example site build', () => {
     });
 
     it.each(paths)('publishes the quantities and units the compiled recipe gives, as shown on %s', async (path) => {
-      const jsonLd = jsonLdOf(await page(`recettes/${id}/index.html`));
+      const jsonLd = jsonLdOf(await canonical());
       const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
       const source = sourceAmounts(recipe);
       const published = readAmounts(jsonLdQuantities(jsonLd.recipeIngredient as string[], Object.keys(source)));
