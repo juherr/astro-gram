@@ -21,9 +21,11 @@ export interface Props {
   labels: { optional: string; passive: string; or: string; ratio: string; takenFrom: string };
   /** The ids of the section headings a reference can link to, by section index. */
   sectionIds: (string | undefined)[];
+  /** What GramSteps' `quantities` and `timerKind` props show: an ingredient's or reference's amount, a timer's kind. */
+  show: { quantities: boolean; timerKind: boolean };
 }
 
-const { part, prefix, labels, sectionIds } = Astro.props;
+const { part, prefix, labels, sectionIds, show } = Astro.props;
 const Self = Astro.self;
 const href = part.kind === 'reference' && part.target !== undefined ? sectionIds[part.target] : undefined;
 ---
@@ -33,7 +35,7 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
   part.kind === 'ingredient' && (
     <span class="astro-gram-step-ingredient">
       <span class="astro-gram-step-ingredient-name">{part.name}</span>
-      {part.quantity && (
+      {show.quantities && part.quantity && (
         <Fragment>
           {' '}
           <span class="astro-gram-step-quantity">({part.quantity})</span>
@@ -84,7 +86,7 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
               <span class="astro-gram-step-or">{labels.or}</span>{' '}
             </Fragment>
           )}
-          <Self part={option} prefix={prefix} labels={labels} sectionIds={sectionIds} />
+          <Self part={option} prefix={prefix} labels={labels} sectionIds={sectionIds} show={show} />
         </Fragment>
       ))}
     </span>
@@ -98,7 +100,7 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
       ) : (
         <span class="astro-gram-step-reference">{part.name}</span>
       )}
-      {part.quantity && (
+      {show.quantities && part.quantity && (
         <Fragment>
           {' '}
           <span class="astro-gram-step-quantity">({part.quantity})</span>
@@ -127,7 +129,7 @@ const href = part.kind === 'reference' && part.target !== undefined ? sectionIds
           <span class="astro-gram-step-timer-ratio">({labels.ratio}{part.ratio})</span>
         </Fragment>
       )}
-      {part.passive && (
+      {show.timerKind && part.passive && (
         <Fragment>
           {' '}
           <span class="astro-gram-step-passive">{labels.passive}</span>

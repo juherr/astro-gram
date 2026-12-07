@@ -8,6 +8,7 @@ import { toHTML } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { GramIngredients, GramSteps } from '../../src/components/index.ts';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
+import { recipeToJsonLd } from '../../src/json-ld.ts';
 import { fixturesDir } from '../helpers.ts';
 import { render } from './render.ts';
 
@@ -271,6 +272,101 @@ describe('GramSteps', () => {
 
       expect(nestingErrors(html), file).toEqual([]);
     }
+  });
+
+  describe('step text options', () => {
+    it('keeps the default output with the default values passed explicitly', async () => {
+      for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
+        const recipe = await compile(file);
+
+        expect(await render(GramSteps, { recipe, quantities: 'inline', timerKind: true }), file).toBe(await render(GramSteps, { recipe }));
+      }
+    });
+
+    it('omits the quantities after ingredient names with quantities="none", alternatives included', async () => {
+      const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), quantities: 'none' });
+
+      expect(texts(html, 'astro-gram-step')).toEqual([
+        'Mix flour (sifted) with salt (optional) and water (lukewarm)[1]',
+        'Knead butter or margarine into the bowl for 10 min.',
+        'Add flour (sifted), eggs and yeast → dough',
+        'Bake dough at 180 °C for 25–30 min, until golden.',
+        'Rest 1 h (passive) before serving.',
+      ]);
+      expect(texts(html, 'astro-gram-step-alternative')).toEqual(['butter or margarine']);
+      expect(html).not.toContain('astro-gram-step-quantity');
+    });
+
+    it('keeps the composite parent, timer name and ratio with quantities="none"', async () => {
+      const html = await render(GramSteps, { recipe: await compile('details.gram'), quantities: 'none' });
+
+      expect(texts(html, 'astro-gram-step')).toEqual([
+        'Season roast with zest (Taken from: 2 lemon).',
+        'Roast roast for 30 min (Ratio: 15 min / 500 g of roast), then boil the eggs for 3 min (eggs).',
+      ]);
+    });
+
+    it('omits the amount of a reference with quantities="none", and keeps its link', async () => {
+      const recipe = await compile('reference.gram');
+      const inline = await render(GramSteps, { recipe, idPrefix: 'ref' });
+      const none = await render(GramSteps, { recipe, idPrefix: 'ref', quantities: 'none' });
+      const link = '<a class="astro-gram-step-reference" href="#ref-steps-0">dough</a>';
+
+      expect(inline).toContain(`${link} <span class="astro-gram-step-quantity">(400 g)</span>`);
+      expect(texts(inline, 'astro-gram-step').at(-1)).toBe('Shape dough (400 g) into a loaf.');
+      expect(none).toContain(link);
+      expect(texts(none, 'astro-gram-step').at(-1)).toBe('Shape dough into a loaf.');
+      expect(none).not.toContain('astro-gram-step-quantity');
+    });
+
+    it('hides the timer kind but keeps its duration with timerKind={false}', async () => {
+      const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), timerKind: false });
+
+      expect(texts(html, 'astro-gram-step').at(-1)).toBe('Rest 1 h before serving.');
+      expect(texts(html, 'astro-gram-step').at(1)).toBe('Knead butter (20 g) or margarine (20 g) into the bowl for 10 min.');
+      expect(html).toMatch(/<time class="astro-gram-step-timer" datetime="PT1H">1 h<\/time> before serving/);
+      expect(html).not.toContain('astro-gram-step-passive');
+    });
+
+    it('renders the step text alone with both options, in any language', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+      const fr = getDictionary('fr').renderer;
+
+      expect(texts(await render(GramSteps, { recipe, quantities: 'none', timerKind: false }), 'astro-gram-step')).toEqual([
+        'Mix flour (sifted) with salt (optional) and water (lukewarm)[1]',
+        'Knead butter or margarine into the bowl for 10 min.',
+        'Add flour (sifted), eggs and yeast → dough',
+        'Bake dough at 180 °C for 25–30 min, until golden.',
+        'Rest 1 h before serving.',
+      ]);
+      const html = await render(GramSteps, { recipe, lang: 'fr', quantities: 'none', timerKind: false });
+      expect(texts(html, 'astro-gram-step-alternative')).toEqual([`butter ${fr.or} margarine`]);
+      expect(texts(html, 'astro-gram-step-optional')).toEqual([`(${fr.optional.toLocaleLowerCase('fr')})`]);
+      expect(html).not.toContain(`(${fr.passive})`);
+    });
+
+    it('keeps ids, notes and section links with both options', async () => {
+      const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks', quantities: 'none', timerKind: false });
+
+      expect(html).toContain('<sup class="astro-gram-step-note-ref"><a href="#ks-note-1" id="ks-note-ref-1">[1]</a></sup>');
+      expect(html).toContain('<a class="astro-gram-step-reference" href="#ks-steps-0">dough</a>');
+      expect(nestingErrors(html)).toEqual([]);
+    });
+
+    it('leaves the recipe data, the ingredient list and the structured data unchanged', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+      const data = structuredClone(recipe);
+      const ingredients = await render(GramIngredients, { recipe, idPrefix: 'ks' });
+      const jsonLd = recipeToJsonLd(recipe);
+
+      const steps = await render(GramSteps, { recipe, quantities: 'none', timerKind: false });
+
+      expect(steps).not.toContain('astro-gram-step-quantity');
+      expect(recipe).toEqual(data);
+      expect(await render(GramIngredients, { recipe, idPrefix: 'ks' })).toBe(ingredients);
+      expect(plain(ingredients)).toContain('500 g');
+      expect(recipeToJsonLd(recipe)).toEqual(jsonLd);
+    });
   });
 
   it('renders a token it does not know as plain text', async () => {

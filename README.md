@@ -252,7 +252,7 @@ path or another scheme.
 | `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
-| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `idPrefix?` |
+| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `idPrefix?` |
 
 The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
@@ -383,7 +383,16 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
 - `GramSteps` renders a `<section class="astro-gram-steps">` with a heading, one section per
   recipe section, and `<ol class="astro-gram-steps-list">` lists numbered as the renderer
   numbers them; standalone comments are paragraphs between the lists. Inline comments become
-  numbered notes after the steps, linked both ways.
+  numbered notes after the steps, linked both ways. Each ingredient shows its amount after its
+  name (`onion (1)`) and each timer its kind (`20 min (passive)`); `quantities="none"` leaves
+  the amounts to the ingredient list and `timerKind={false}` keeps only the duration. A site
+  whose steps were plain text before it moved to Gram can render them as they were written,
+  while `GramIngredients` still lists the amounts:
+
+  ```astro
+  <GramIngredients recipe={recipe.data} />
+  <GramSteps recipe={recipe.data} quantities="none" timerKind={false} />
+  ```
 
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
 
