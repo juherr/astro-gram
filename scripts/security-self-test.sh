@@ -216,6 +216,18 @@ new_bun_lock() {
   echo "$dir"
 }
 
+# osv_exceptions <file> <effectiveUntil> <id>...: an OSV-Scanner config
+# with one policy-compliant exception per advisory id.
+osv_exceptions() {
+  local file="$1" until="$2" id
+  shift 2
+  : > "$file"
+  for id in "$@"; do
+    printf '[[IgnoredVulns]]\nid = "%s"\neffectiveUntil = %s\nreason = "Canary exception."\n\n' \
+      "$id" "$until" >> "$file"
+  done
+}
+
 case_dependencies() {
   local deps="$root/scripts/security-dependencies.sh" dir empty_config
   empty_config="$work/osv-empty.toml"
@@ -225,6 +237,31 @@ case_dependencies() {
   dir="$(new_bun_lock deps-vulnerable lodash@4.17.20)"
   expect_reject osv-known-advisory 'GHSA-35jh-r3h4-6jhm' -- \
     bash "$deps" "$dir/bun.lock" "$empty_config"
+
+  # Exceptions end to end, on the same lockfile. OSV-Scanner 2.7.1 reports
+  # four advisories for lodash 4.17.20; the exceptions cover each of them.
+  local lodash_ids=(GHSA-29mw-wpgm-hmr9 GHSA-35jh-r3h4-6jhm GHSA-r5fr-rjxr-66jc GHSA-xxjr-mmjv-4gpg)
+  local soon yesterday
+  soon="$(bun -e 'console.log(new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10))')"
+  yesterday="$(bun -e 'console.log(new Date(Date.now() - 864e5).toISOString().slice(0, 10))')"
+  osv_exceptions "$dir/excepted.toml" "$soon" "${lodash_ids[@]}"
+  expect_pass osv-exceptions-applied -- \
+    bash "$deps" "$dir/bun.lock" "$dir/excepted.toml"
+
+  # An exception covers its advisory only: without its entry, the
+  # advisory fails the gate again while the three others stay filtered.
+  osv_exceptions "$dir/one-removed.toml" "$soon" \
+    GHSA-29mw-wpgm-hmr9 GHSA-r5fr-rjxr-66jc GHSA-xxjr-mmjv-4gpg
+  expect_reject osv-exception-removed 'GHSA-35jh-r3h4-6jhm' 'Filtered 3 vulnerabilities' -- \
+    bash "$deps" "$dir/bun.lock" "$dir/one-removed.toml"
+
+  # An expired exception fails the policy check, and the scanner itself,
+  # called without that check, no longer filters the advisory.
+  osv_exceptions "$dir/expired.toml" "$yesterday" "${lodash_ids[@]}"
+  expect_reject osv-exception-expired 'GHSA-35jh-r3h4-6jhm: expired on' -- \
+    bash "$deps" "$dir/bun.lock" "$dir/expired.toml"
+  expect_reject osv-scanner-honours-expiry 'GHSA-35jh-r3h4-6jhm' -- \
+    osv-scanner scan source --config "$dir/expired.toml" --lockfile "$dir/bun.lock"
 
   dir="$(new_bun_lock deps-empty)"
   expect_reject osv-no-package 'no package was extracted' -- \
