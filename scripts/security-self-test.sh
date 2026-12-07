@@ -448,17 +448,39 @@ case_secret_exceptions() {
   expect_reject gitleaks-config-without-default-rules '[extend] useDefault = true' -- \
     bash "$secrets" "$dir"
 
-  # Whole-file and rule-wide exceptions are refused even with the default
-  # rules kept: a path allowlist silences every finding of the file, and
-  # disabledRules a rule everywhere.
-  printf '[extend]\nuseDefault = true\n\n[[allowlists]]\npaths = [%s]\n' "'''deploy\\.sh'''" \
-    > "$dir/.gitleaks.toml"
-  expect_reject gitleaks-config-path-allowlist '[[allowlists]] paths exclude whole files' -- \
-    bash "$secrets" "$dir"
+  # Every other exception form is refused even with the default rules
+  # kept. Gitleaks 8.30.1 honours each of them: any allowlist, global or
+  # per rule, whatever its keys (paths, regexes, stopwords, commits…);
+  # disabledRules; a rule that reuses a default rule's id, which replaces
+  # that rule; and an [extend] path or url, which stands in for the default
+  # base (without useDefault, the token goes unreported).
+  # The documented fingerprint is back, so the config alone must fail.
+  local commit
+  commit="$(git -C "$dir" rev-parse HEAD)"
+  gitleaks_ignore "$dir" 'Canary token, revoked.' '#117' "$soon" "$fingerprint"
+  while IFS='|' read -r name config pattern; do
+    printf '[extend]\nuseDefault = true\n%b' "$config" > "$dir/.gitleaks.toml"
+    expect_reject "$name" "$pattern" -- bash "$secrets" "$dir" < /dev/null
+  done <<EOF
+gitleaks-config-allowlist-paths|\n[[allowlists]]\npaths = ['''deploy\\\\.sh''']\n|.gitleaks.toml: [[allowlists]] silences findings
+gitleaks-config-allowlist-regexes|\n[[allowlists]]\nregexes = ['''^gh''']\n|.gitleaks.toml: [[allowlists]] silences findings
+gitleaks-config-allowlist-stopwords|\n[[allowlists]]\nstopwords = ['''gh''']\n|.gitleaks.toml: [[allowlists]] silences findings
+gitleaks-config-allowlist-commits|\n[[allowlists]]\ncommits = ['$commit']\n|.gitleaks.toml: [[allowlists]] silences findings
+gitleaks-config-legacy-allowlist|\n[allowlist]\ncommits = ['$commit']\n|.gitleaks.toml: [allowlist] silences findings
+gitleaks-config-rule-allowlists|\n[[rules]]\nid = 'astro-gram-canary'\nregex = '''canary-[0-9]{40}'''\n[[rules.allowlists]]\ncommits = ['$commit']\n|rule astro-gram-canary: [[rules.allowlists]] silences findings
+gitleaks-config-rule-allowlist|\n[[rules]]\nid = 'astro-gram-canary'\nregex = '''canary-[0-9]{40}'''\n[rules.allowlist]\nstopwords = ['''gh''']\n|rule astro-gram-canary: [rules.allowlist] silences findings
+gitleaks-config-rule-override|\n[[rules]]\nid = 'github-pat'\nregex = '''never-[0-9]{99}'''\n|rule github-pat: an added rule's id must start with astro-gram-
+gitleaks-config-disabled-rules|disabledRules = ['github-pat']\n|[extend] disabledRules turns rules off
+gitleaks-config-extend-path|path = 'base.toml'\n|[extend] path replaces the default rules
+gitleaks-config-extend-url|url = 'https://example.invalid/gitleaks.toml'\n|[extend] url replaces the default rules
+EOF
 
-  printf '[extend]\nuseDefault = true\ndisabledRules = ["github-pat"]\n' > "$dir/.gitleaks.toml"
-  expect_reject gitleaks-config-disabled-rules '[extend] disabledRules turns rules off' -- \
-    bash "$secrets" "$dir"
+  # An added rule of our own, with the default rules kept, is not an
+  # exception: the documented fingerprint still applies, and the default
+  # github-pat rule still reports anything else.
+  printf '[extend]\nuseDefault = true\n\n[[rules]]\nid = "astro-gram-canary"\nregex = %s\n' \
+    "'''canary-[0-9]{40}'''" > "$dir/.gitleaks.toml"
+  expect_pass gitleaks-config-own-rule -- bash "$secrets" "$dir"
   rm "$dir/.gitleaks.toml"
 
   # A GitHub issue URL is a valid reference too.

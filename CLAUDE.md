@@ -129,7 +129,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - **Security gates take exceptions only in reviewed files** (`osv-scanner.toml`, ≤ 90 days with
   a reason carrying `Ref: #<n>`; `.gitleaksignore` fingerprints with `reason:`/`ref:`/`review:` comments, checked by
   `scripts/check-gitleaks-exceptions.mjs`, and a `.gitleaks.toml` only if it keeps the default
-  rules and holds no exception; `.semgrep/`), never Gitleaks or Semgrep inline comments.
+  rules and holds no exception: no allowlist, `disabledRules`, `[extend] path`/`url`, nor a rule
+  id outside `astro-gram-*`; `.semgrep/`), never Gitleaks or Semgrep inline comments.
   `security:sast` also fails on a Semgrep `errors` entry or a tracked target left unscanned.
   A new `set:html` sink fails
   `security:sast` until it is reviewed and added to `.semgrep/astro.yml`; never commit an insecure

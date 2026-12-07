@@ -17,9 +17,9 @@
 # Inline `gitleaks:allow` comments are ignored: an exception goes only
 # through a reviewed file of the scanned repository, checked against the
 # policy first (scripts/check-gitleaks-exceptions.mjs): a documented
-# fingerprint in .gitleaksignore, or a .gitleaks.toml that keeps the
-# default rules. Gitleaks reads .gitleaksignore from the current directory
-# too by default; --gitleaks-ignore-path limits it to the scanned
+# fingerprint in .gitleaksignore. A .gitleaks.toml may only add rules of
+# its own to the default ones. Gitleaks reads .gitleaksignore from the
+# current directory too by default; --gitleaks-ignore-path limits it to the scanned
 # repository's, the one the policy check reads.
 
 set -euo pipefail

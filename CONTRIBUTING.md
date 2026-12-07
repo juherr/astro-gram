@@ -104,8 +104,11 @@ Why these tools, and the alternatives set aside, are in
     `YYYY-MM-DD` date, today or at most 90 days ahead, or `permanent`, the reason then saying
     why); consecutive fingerprints share the block above them, and a blank line ends it.
     `.gitleaks.toml`, if added, must keep the default rules (`[extend] useDefault = true`) and
-    holds no exception: no path allowlist (`[allowlist]` or `[[allowlists]]` with `paths`,
-    global or per rule) and no `disabledRules`. `scripts/check-gitleaks-exceptions.mjs`
+    holds no exception: no allowlist at all, whatever its keys (`paths`, `regexes`,
+    `stopwords`, `commits`…), global (`[allowlist]`, `[[allowlists]]`) or per rule
+    (`[rules.allowlist]`, `[[rules.allowlists]]`); no `disabledRules`; no `[extend] path` or
+    `url`. A rule it adds has an id starting with `astro-gram-`: a rule with the id of a
+    default rule (`github-pat`) replaces that rule. `scripts/check-gitleaks-exceptions.mjs`
     enforces all of this before the scan.
   - **Semgrep**: a reviewed change of the rules in `.semgrep/`, scoped to the path and rule
     (as the two `set:html` sinks of `.semgrep/astro.yml`), with a comment giving the reason, the

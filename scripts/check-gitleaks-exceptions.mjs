@@ -11,10 +11,18 @@
 //
 // .gitleaks.toml, if present, must keep the default rules
 // (`[extend] useDefault = true`): a config without it replaces them, and a
-// committed token then goes unreported. It holds no exception either: path
-// allowlists (`[allowlist]`, `[[allowlists]]`, global or per rule) silence
-// whole files and `[extend] disabledRules` whole rules, so
-// .gitleaksignore fingerprints are the only exception place.
+// committed token then goes unreported. It holds no exception either, so
+// .gitleaksignore fingerprints are the only exception place. Gitleaks
+// 8.30.1 honours each of these, so each is refused:
+//
+// - any allowlist, global (`[allowlist]`, `[[allowlists]]`) or per rule
+//   (`[rules.allowlist]`, `[[rules.allowlists]]`), whatever its keys:
+//   paths, regexes, stopwords, commits all silence findings;
+// - `[extend] disabledRules`, which turns a rule off everywhere;
+// - `[extend] path` or `url`, which stand in for the default base;
+// - a `[[rules]]` entry whose id is not prefixed `astro-gram-`: one with
+//   the id of a default rule (`github-pat`) replaces that rule, so an
+//   added rule cannot collide with an upstream id.
 //
 // .gitleaksignore, if present, holds one finding per line, as the
 // fingerprint Gitleaks prints for a Git scan, each preceded by a comment
@@ -40,6 +48,7 @@ import { REFERENCE, REFERENCE_FORMS } from './exception-reference.mjs';
 const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FINGERPRINT = /^[0-9a-f]{40}:.+:[A-Za-z0-9_.-]+:\d+$/;
+const RULE_PREFIX = 'astro-gram-';
 
 const repository = process.argv[2] ?? '.';
 const problems = [];
@@ -52,23 +61,42 @@ if (await config.exists()) {
     problems.push(`${configPath}: must set [extend] useDefault = true to keep the default rules`);
   }
   const instead = 'add a documented .gitleaksignore fingerprint instead';
-  if ('disabledRules' in (parsed.extend ?? {})) {
+  const extend = parsed.extend ?? {};
+  if ('disabledRules' in extend) {
     problems.push(`${configPath}: [extend] disabledRules turns rules off everywhere; ${instead}`);
   }
-  // Path allowlists, global or per rule, in the 8.25+ `allowlists` array or
-  // the older single `allowlist` table.
-  const pathAllowlists = (owner, label) => {
-    if (owner?.allowlist?.paths) {
-      problems.push(`${configPath}: ${label}[allowlist] paths exclude whole files; ${instead}`);
+  for (const key of ['path', 'url']) {
+    if (key in extend) {
+      problems.push(
+        `${configPath}: [extend] ${key} replaces the default rules with another base; keep useDefault = true`,
+      );
     }
-    for (const allowlist of owner?.allowlists ?? []) {
-      if (allowlist?.paths) {
-        problems.push(`${configPath}: ${label}[[allowlists]] paths exclude whole files; ${instead}`);
-      }
+  }
+  // Any allowlist, whatever its keys (paths, regexes, stopwords, commits…),
+  // global or per rule, in the 8.25+ `allowlists` array or the older
+  // single `allowlist` table.
+  if ('allowlist' in parsed) {
+    problems.push(`${configPath}: [allowlist] silences findings; ${instead}`);
+  }
+  if ('allowlists' in parsed) {
+    problems.push(`${configPath}: [[allowlists]] silences findings; ${instead}`);
+  }
+  for (const rule of parsed.rules ?? []) {
+    const id = typeof rule?.id === 'string' ? rule.id : '(no id)';
+    // A rule with the id of a default rule replaces it (its regex, keywords,
+    // entropy, allowlists), so an added rule gets an id of its own.
+    if (!id.startsWith(RULE_PREFIX)) {
+      problems.push(
+        `${configPath}: rule ${id}: an added rule's id must start with ${RULE_PREFIX} (a default rule id would replace that rule)`,
+      );
     }
-  };
-  pathAllowlists(parsed, '');
-  for (const rule of parsed.rules ?? []) pathAllowlists(rule, `rule ${rule?.id ?? '(no id)'}: `);
+    if ('allowlist' in (rule ?? {})) {
+      problems.push(`${configPath}: rule ${id}: [rules.allowlist] silences findings; ${instead}`);
+    }
+    if ('allowlists' in (rule ?? {})) {
+      problems.push(`${configPath}: rule ${id}: [[rules.allowlists]] silences findings; ${instead}`);
+    }
+  }
 }
 
 const ignorePath = join(repository, '.gitleaksignore');

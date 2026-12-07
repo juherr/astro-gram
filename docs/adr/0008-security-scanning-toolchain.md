@@ -68,7 +68,7 @@ injection sinks. Issues #89 and #88 asked for those gates, runnable locally as i
 
 1. **Exceptions are reviewed files, not inline comments**: `osv-scanner.toml` (time-boxed),
    `.gitleaksignore` fingerprints (documented and time-boxed, with a `.gitleaks.toml` that keeps
-   the default rules), `.semgrep/`.
+   the default rules and holds no allowlist nor rule override), `.semgrep/`.
 2. **Licences that allow a private codebase today**.
 
 ## Considered Options
