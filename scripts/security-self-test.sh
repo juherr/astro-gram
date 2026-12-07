@@ -191,7 +191,64 @@ EOF
   empty="$(new_project security-empty)"
   expect_reject zizmor-no-workflow 'no inputs collected' -- \
     zizmor --offline "$empty/.github/workflows"
+
+  # Inline exceptions are banned: `security:workflows` itself (not the bare
+  # binary) must report a finding its workflow silences with a comment...
+  local inline
+  inline="$(new_project security-inline-ignore)"
+  cat > "$inline/.github/workflows/insecure.yml" <<EOF
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$title" # zizmor: ignore[template-injection]
+EOF
+  expect_reject zizmor-inline-ignore-ignored 'template-injection' -- \
+    run_package_script_offline_in "$inline" security:workflows
+
+  # ...or that a configuration file disables or ignores.
+  local disabled
+  disabled="$(new_project security-config-disable)"
+  cat > "$disabled/.github/workflows/insecure.yml" <<EOF
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$title"
+EOF
+  cat > "$disabled/.github/zizmor.yml" <<'EOF'
+rules:
+  template-injection:
+    disable: true
+EOF
+  expect_reject zizmor-config-disable-ignored 'template-injection' -- \
+    run_package_script_offline_in "$disabled" security:workflows
+
+  local ignored
+  ignored="$(new_project security-config-ignore)"
+  cp "$disabled/.github/workflows/insecure.yml" "$ignored/.github/workflows/"
+  cat > "$ignored/.github/zizmor.yml" <<'EOF'
+rules:
+  template-injection:
+    ignore:
+      - insecure.yml
+EOF
+  expect_reject zizmor-config-ignore-ignored 'template-injection' -- \
+    run_package_script_offline_in "$ignored" security:workflows
 }
+
+# run_package_script_offline_in <directory> <script>: run_package_script_in
+# without GH_TOKEN, so that zizmor runs offline and needs no network.
+run_package_script_offline_in() (
+  unset GH_TOKEN
+  run_package_script_in "$@"
+)
 
 case_repository_workflows() {
   expect_pass lint:workflows -- bun run --cwd "$root" lint:workflows
