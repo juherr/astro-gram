@@ -848,8 +848,9 @@ repository, workflow `release.yml`, environment `npm`), delete the secret and re
 the workflow then authenticates through OIDC only.
 
 To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
-ticked by default, runs `npm publish --dry-run`, which publishes nothing and works while the
-package is still private.
+ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
+`rehearse` job that holds no credential (no `npm` environment, no OIDC token, no secret). It
+publishes nothing and works while the package is still private.
 
 ## Licensing
 
