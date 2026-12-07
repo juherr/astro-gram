@@ -52,8 +52,9 @@ bun run security:self-test   # each gate must reject an input written to fail it
   every package of `bun.lock` (dev and transitive included; that lockfile only, never a recursive
   walk) against the OSV advisory database, which needs network access. Exceptions live in
   [`osv-scanner.toml`](osv-scanner.toml): one `[[IgnoredVulns]]` entry per advisory, with a
-  `reason` and an `effectiveUntil` date at most 90 days ahead, which
-  `scripts/check-osv-exceptions.mjs` enforces before the scan. CI also runs it weekly.
+  `reason` that carries a `Ref:` to its issue or pull request and an `effectiveUntil` date at
+  most 90 days ahead, which `scripts/check-osv-exceptions.mjs` enforces before the scan. CI also
+  runs it weekly.
 - `bun run security:secrets`: [Gitleaks](https://github.com/gitleaks/gitleaks) scans the whole Git
   history for secrets, redacted in its output. It refuses a shallow clone, and reads only what Git
   tracks, never ignored scratch files. Inline `gitleaks:allow` comments are ignored, and only the
@@ -89,7 +90,10 @@ Why these tools, and the alternatives set aside, are in
 - **When no fixed version exists**, or the vulnerable code is unreachable, add a time-boxed
   exception to `osv-scanner.toml`: the advisory `id`, an `effectiveUntil` at most 90 days ahead,
   and a `reason` that names the affected package, why it is not exploitable here or what is
-  awaited, and the scope (dev or runtime). It is reviewed in its pull request like code; at
+  awaited, and the scope (dev or runtime), followed by `Ref:` and the issue or pull request that
+  tracks it (`#<n>`, or its GitHub URL, `/issues/<n>` or `/pull/<n>`), as in
+  `reason = "The vulnerable code is unreachable in this project. Ref: #123"`. It is reviewed in
+  its pull request like code; at
   expiry the scan fails again, and the entry is renewed with a new reason or removed.
 - **A secret or SAST false positive** is excepted in the one place its tool has, in a reviewed
   pull request. Every exception gives a reason, the smallest scope that silences the finding, an
@@ -108,9 +112,8 @@ Why these tools, and the alternatives set aside, are in
     reference and the review date or permanent justification. Review enforces it; no script
     does.
   - **OSV-Scanner**: an `osv-scanner.toml` entry, as in the item above: the advisory `id` is its
-    scope and `effectiveUntil` its review date (never permanent), which
-    `scripts/check-osv-exceptions.mjs` enforces with the `reason`; the pull request that adds it
-    is its review reference.
+    scope, `effectiveUntil` its review date (never permanent) and the `Ref:` of its `reason` its
+    reference, which `scripts/check-osv-exceptions.mjs` enforces.
 
   Inline exceptions are banned for Gitleaks and Semgrep only: `gitleaks:allow` and `nosemgrep`
   comments have no effect. A justified line-level `eslint-disable` or `shellcheck disable`, with

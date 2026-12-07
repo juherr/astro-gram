@@ -35,10 +35,11 @@
 
 import { join } from 'node:path';
 
+import { REFERENCE, REFERENCE_FORMS } from './exception-reference.mjs';
+
 const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FINGERPRINT = /^[0-9a-f]{40}:.+:[A-Za-z0-9_.-]+:\d+$/;
-const REFERENCE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(pull|issues)\/\d+)$/;
 
 const repository = process.argv[2] ?? '.';
 const problems = [];
@@ -94,9 +95,9 @@ if (await ignore.exists()) {
     }
     if (!block.reason) problems.push(`${where}: ${line}: missing reason`);
     if (!block.ref) {
-      problems.push(`${where}: ${line}: missing ref (#<n>, or a GitHub issue or pull request URL)`);
+      problems.push(`${where}: ${line}: missing ref (${REFERENCE_FORMS})`);
     } else if (!REFERENCE.test(block.ref)) {
-      problems.push(`${where}: ${line}: ref ${block.ref} is not #<n>, or a GitHub issue or pull request URL`);
+      problems.push(`${where}: ${line}: ref ${block.ref} is not ${REFERENCE_FORMS}`);
     }
     const review = block.review;
     if (!review) {

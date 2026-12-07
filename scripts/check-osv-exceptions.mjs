@@ -4,12 +4,16 @@
 
 // Checks the vulnerability exceptions of an OSV-Scanner config against the
 // policy of CONTRIBUTING.md: an exception names one advisory (`id`), says
-// why (`reason`) and expires (`effectiveUntil`, a TOML date at most 90 days
+// why (`reason`), names the issue or pull request that tracks it (`Ref:`
+// in the reason: #<n>, or a GitHub issue or pull request URL, as a Gitleaks
+// `# ref:`) and expires (`effectiveUntil`, a TOML date at most 90 days
 // ahead). Run with Bun, which parses TOML without a dependency:
 //
 //   bun scripts/check-osv-exceptions.mjs [osv-scanner.toml]
 
 /* global Bun */
+
+import { REFERENCE, REFERENCE_FORMS } from './exception-reference.mjs';
 
 const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,6 +39,16 @@ for (const [index, entry] of entries.entries()) {
   }
   if (typeof entry.reason !== 'string' || !entry.reason.trim()) {
     problems.push(`${label}: missing reason`);
+  } else {
+    const references = [...entry.reason.matchAll(/\bRef:\s*(\S*)/g)].map((match) => match[1]);
+    if (references.length === 0) {
+      problems.push(`${label}: reason has no Ref: (${REFERENCE_FORMS})`);
+    }
+    for (const reference of references) {
+      if (!REFERENCE.test(reference)) {
+        problems.push(`${label}: Ref: ${reference} is not ${REFERENCE_FORMS}`);
+      }
+    }
   }
   if ('ignoreUntil' in entry) {
     problems.push(`${label}: ignoreUntil is deprecated, use effectiveUntil`);

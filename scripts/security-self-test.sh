@@ -223,7 +223,7 @@ osv_exceptions() {
   shift 2
   : > "$file"
   for id in "$@"; do
-    printf '[[IgnoredVulns]]\nid = "%s"\neffectiveUntil = %s\nreason = "Canary exception."\n\n' \
+    printf '[[IgnoredVulns]]\nid = "%s"\neffectiveUntil = %s\nreason = "Canary exception. Ref: #117"\n\n' \
       "$id" "$until" >> "$file"
   done
 }
@@ -272,7 +272,7 @@ case_dependencies() {
   cat > "$dir/no-expiry.toml" <<'EOF'
 [[IgnoredVulns]]
 id = "GHSA-0000-0000-0000"
-reason = "Canary exception without an expiry date."
+reason = "Canary exception without an expiry date. Ref: #117"
 EOF
   expect_reject osv-exception-without-expiry 'GHSA-0000-0000-0000: missing effectiveUntil' -- \
     bash "$deps" "$dir/bun.lock" "$dir/no-expiry.toml"
@@ -283,10 +283,37 @@ EOF
 [[IgnoredVulns]]
 id = "GHSA-0000-0000-0000"
 effectiveUntil = $near
-reason = "Canary exception within the policy."
+reason = "Canary exception within the policy. Ref: #117"
 EOF
   expect_pass osv-exception-valid -- \
     bun "$root/scripts/check-osv-exceptions.mjs" "$dir/valid.toml"
+
+  cat > "$dir/valid-url.toml" <<EOF
+[[IgnoredVulns]]
+id = "GHSA-0000-0000-0000"
+effectiveUntil = $near
+reason = "Canary exception within the policy. Ref: https://github.com/canary/canary/pull/117"
+EOF
+  expect_pass osv-exception-valid-url-ref -- \
+    bun "$root/scripts/check-osv-exceptions.mjs" "$dir/valid-url.toml"
+
+  # Every exception names the issue or pull request that tracks it, in
+  # the same forms as a Gitleaks `ref:`.
+  local reason
+  while IFS='|' read -r name reason pattern; do
+    cat > "$dir/$name.toml" <<EOF
+[[IgnoredVulns]]
+id = "GHSA-0000-0000-0000"
+effectiveUntil = $near
+reason = "$reason"
+EOF
+    expect_reject "$name" "$pattern" -- \
+      bash "$deps" "$dir/bun.lock" "$dir/$name.toml" < /dev/null
+  done <<'EOF'
+osv-exception-without-ref|Canary exception without a reference.|GHSA-0000-0000-0000: reason has no Ref:
+osv-exception-ref-not-a-reference|Canary exception. Ref: 123|GHSA-0000-0000-0000: Ref: 123 is not
+osv-exception-ref-other-host|Canary exception. Ref: https://example.com/x|GHSA-0000-0000-0000: Ref: https://example.com/x is not
+EOF
 
   far="$(bun -e 'console.log(new Date(Date.now() + 120 * 864e5).toISOString().slice(0, 10))')"
   cat > "$dir/too-long.toml" <<EOF
