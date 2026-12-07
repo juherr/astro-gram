@@ -213,16 +213,18 @@ describe('packaged library', () => {
     }
   });
 
-  it('ships the sources and the README, without tests or examples', () => {
+  it('ships the sources, the README and the changelog, without tests or examples', () => {
     const files = packed.files.map((f) => f.path);
 
-    expect(files).toEqual(expect.arrayContaining(['README.md', 'package.json', 'src/loader.ts', 'src/styles.css', 'src/components.css']));
+    expect(files).toEqual(
+      expect.arrayContaining(['README.md', 'CHANGELOG.md', 'package.json', 'src/loader.ts', 'src/styles.css', 'src/components.css']),
+    );
     expect(files).toContain('src/components/GramRecipe.astro');
     expect(
       files.filter(
         (f) =>
           !f.startsWith('src/') &&
-          !['README.md', 'package.json', 'LICENSE', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT'].includes(f),
+          !['README.md', 'CHANGELOG.md', 'package.json', 'LICENSE', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT'].includes(f),
       ),
     ).toEqual([]);
   });
