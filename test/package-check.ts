@@ -76,12 +76,13 @@ export function checkExports(manifest: PackageManifest, paths: string[]): string
   for (const { subpath, target } of exportTargets(manifest.exports)) {
     const label = `exports "${subpath}" → "${target}"`;
     const path = posix.normalize(target);
+    const invalid = invalidSegment(target);
     if (!target.startsWith('./')) {
       problems.push(`${label} must start with "./"`);
     } else if (target.includes('*')) {
       problems.push(`${label} is a pattern, which this check does not support: list each subpath`);
-    } else if (path.startsWith('../')) {
-      problems.push(`${label} leaves the package`);
+    } else if (invalid !== undefined) {
+      problems.push(`${label} has a "${invalid}" segment, which Node rejects as an invalid package target`);
     } else if (!packed.has(path)) {
       const why = isCoveredByFiles(path, manifest.files)
         ? '`files` covers it: deleted, or excluded by .npmignore?'
@@ -90,6 +91,19 @@ export function checkExports(manifest: PackageManifest, paths: string[]): string
     }
   }
   return problems;
+}
+
+/**
+ * Node's PACKAGE_TARGET_RESOLVE throws Invalid Package Target when a target
+ * "split on "/" or "\" contains any "", ".", "..", or "node_modules" segments
+ * after the first "." segment, case insensitive" (percent-encoded variants
+ * are not checked here). The raw target is checked, not its normalized form.
+ */
+function invalidSegment(target: string): string | undefined {
+  return target
+    .split(/[/\\]/)
+    .slice(1)
+    .find((segment) => ['', '.', '..', 'node_modules'].includes(segment.toLowerCase()));
 }
 
 function isCoveredByFiles(path: string, files: string[] | undefined): boolean {

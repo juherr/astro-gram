@@ -156,8 +156,25 @@ describe('checkExports', () => {
     manifest.exports = { './a': 'src/loader.ts', './b': './../outside.ts', './c/*': './src/*.ts' };
     expect(checkExports(manifest, Object.keys(files))).toEqual([
       'exports "./a" → "src/loader.ts" must start with "./"',
-      'exports "./b" → "./../outside.ts" leaves the package',
+      'exports "./b" → "./../outside.ts" has a ".." segment, which Node rejects as an invalid package target',
       'exports "./c/*" → "./src/*.ts" is a pattern, which this check does not support: list each subpath',
+    ]);
+  });
+
+  // Node's PACKAGE_TARGET_RESOLVE rejects them even when the normalized path is packed.
+  it.each([
+    ['./src/../src/loader.ts', '..'],
+    ['./src/./loader.ts', '.'],
+    ['./src//loader.ts', ''],
+    ['./node_modules/yaml/index.js', 'node_modules'],
+    ['./NODE_MODULES/yaml/index.js', 'NODE_MODULES'],
+    ['./src\\..\\src/loader.ts', '..'],
+  ])('rejects the target %s for its "%s" segment', (target, segment) => {
+    const { manifest, files } = validPackage();
+    files['node_modules/yaml/index.js'] = '';
+    manifest.exports = { './loader': target };
+    expect(checkExports(manifest, Object.keys(files))).toEqual([
+      `exports "./loader" → "${target}" has a "${segment}" segment, which Node rejects as an invalid package target`,
     ]);
   });
 });
