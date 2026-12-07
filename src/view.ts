@@ -35,6 +35,7 @@ import type { GramRecipeData } from './compile.ts';
 import { GramRenderError } from './diagnostics.ts';
 import type { RecipeJsonLdOptions } from './json-ld.ts';
 import { recipeMetadata } from './meta.ts';
+import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
 
 export interface IngredientView {
   kind: 'ingredient' | 'reference' | 'alternative';
@@ -165,7 +166,12 @@ export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPr
 export function ingredientGroups(recipe: GramRecipeData, options: IngredientGroupsOptions): IngredientGroupView[] {
   const strings = rendererStrings(options.lang);
   if (options.group === 'recipe') {
-    const items = list(recipe.shopping_list).map((item) => ingredientView(recipe, item, options.lang, strings.or, true));
+    const usages = usagesById(recipe);
+    const items = list(recipe.shopping_list).map((item) => {
+      const view = ingredientView(recipe, item, options.lang, strings.or, true);
+      // An alternative's options are mentions of their own: each keeps its own marker.
+      return view.kind === 'alternative' ? view : { ...view, optional: everyMentionOptional(entryMentions(item, usages)) };
+    });
     return items.length > 0 ? [{ items }] : [];
   }
   return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
@@ -201,7 +207,7 @@ function ingredientView(recipe: GramRecipeData, raw: unknown, lang: string, or: 
     kind: item.type === 'reference' ? 'reference' : 'ingredient',
     name: ingredientName(recipe, item),
     quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang, buying }), ''),
-    optional: Array.isArray(item.modifiers) && item.modifiers.includes('optional'),
+    optional: everyMentionOptional([asMention(item)]),
   };
   if (typeof item.preparation === 'string' && item.preparation) view.preparation = item.preparation;
   return view;
@@ -220,8 +226,12 @@ function ingredientName(recipe: GramRecipeData, item: Item): string {
  * every mention it groups (same id and preparation) is marked `@?`.
  */
 function isOptionalInSection(agg: AggregatedIngredient, usages: Usage[]): boolean {
-  const mentions = usages.filter((u) => u.id === agg.id && (u.preparation ?? null) === (agg.preparation ?? null));
-  return mentions.length > 0 && mentions.every((u) => u.modifiers?.includes('optional'));
+  return everyMentionOptional(usages.filter((u) => u.id === agg.id && (u.preparation ?? null) === (agg.preparation ?? null)));
+}
+
+/** An item of unknown shape read as one mention: its `modifiers` only when it is a list. */
+function asMention(item: Item): { modifiers?: string[] } {
+  return Array.isArray(item.modifiers) ? { modifiers: item.modifiers } : {};
 }
 
 function list<T>(value: readonly T[] | undefined | null): T[] {
