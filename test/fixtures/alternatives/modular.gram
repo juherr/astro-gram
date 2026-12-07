@@ -1,0 +1,7 @@
+---
+title: Modular
+language: en
+---
+@use "./_parts/glaze.gram" as &glaze
+
+[Bake] @flour{200 g}, then cover with &glaze{}.

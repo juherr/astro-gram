@@ -214,7 +214,7 @@ function ingredientView(recipe: GramRecipeData, raw: unknown, lang: string, or: 
 }
 
 /** The registry name (step tokens and section entries carry only an id), else the entry's own. */
-function ingredientName(recipe: GramRecipeData, item: Item): string {
+export function ingredientName(recipe: GramRecipeData, item: Item): string {
   const id = typeof item.id === 'string' ? item.id : '';
   const entry = id ? recipe.registry?.ingredients?.[id] : undefined;
   const name = entry?.name ?? item.name ?? id;
