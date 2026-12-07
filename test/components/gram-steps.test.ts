@@ -306,6 +306,19 @@ describe('GramSteps', () => {
       ]);
     });
 
+    it('omits the amount of a reference with quantities="none", and keeps its link', async () => {
+      const recipe = await compile('reference.gram');
+      const inline = await render(GramSteps, { recipe, idPrefix: 'ref' });
+      const none = await render(GramSteps, { recipe, idPrefix: 'ref', quantities: 'none' });
+      const link = '<a class="astro-gram-step-reference" href="#ref-steps-0">dough</a>';
+
+      expect(inline).toContain(`${link} <span class="astro-gram-step-quantity">(400 g)</span>`);
+      expect(texts(inline, 'astro-gram-step').at(-1)).toBe('Shape dough (400 g) into a loaf.');
+      expect(none).toContain(link);
+      expect(texts(none, 'astro-gram-step').at(-1)).toBe('Shape dough into a loaf.');
+      expect(none).not.toContain('astro-gram-step-quantity');
+    });
+
     it('hides the timer kind but keeps its duration with timerKind={false}', async () => {
       const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), timerKind: false });
 

@@ -1,0 +1,11 @@
+---
+title: Reference with an amount
+language: en
+---
+## Dough ->&dough
+
+Mix @flour{500g} and @water{300ml} ->&dough
+
+## Bake
+
+Shape &dough{400g} into a loaf.
