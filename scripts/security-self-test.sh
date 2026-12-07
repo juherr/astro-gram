@@ -123,15 +123,54 @@ EOF
   local empty
   empty="$(new_project lint-empty)"
   expect_reject actionlint-no-workflow 'no YAML file was found' -- \
-    sh -c 'cd "$1" && actionlint' sh "$empty"
+    actionlint_in "$empty"
+
+  # `lint:workflows` also runs shellcheck over scripts/*.sh, which CI runs:
+  # its own command, from a project whose only workflow is valid.
+  local scripts
+  scripts="$(new_project lint-scripts)"
+  cat > "$scripts/.github/workflows/valid.yml" <<'EOF'
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+EOF
+  mkdir -p "$scripts/scripts"
+  cat > "$scripts/scripts/unquoted-variable.sh" <<'EOF'
+#!/usr/bin/env bash
+rm -rf $HOME/cache
+EOF
+  expect_reject lint:workflows-shellcheck-script 'scripts/unquoted-variable.sh' 'SC2086' -- \
+    run_package_script_in "$scripts" lint:workflows
 }
+
+# actionlint_in <directory>: actionlint with no file argument, from there.
+actionlint_in() (
+  cd "$1" && actionlint
+)
+
+# run_package_script_in <directory> <script>: runs the command of a
+# package.json script of this repository from <directory>, without its
+# `mise -E security exec --` prefix (the tools are already on PATH).
+run_package_script_in() (
+  local command
+  command="$(bun -e 'const s = require(process.argv[1]).scripts[process.argv[2]];
+console.log(s.replace(/^mise -E security exec -- /, ""))' "$root/package.json" "$2")"
+  cd "$1" && sh -c "$command"
+)
 
 case_workflows_security() {
   local dir
   dir="$(new_project security)"
 
   # The expression is built by concatenation so that no committed file holds
-  # the injectable pattern, even as an example.
+  # the injectable pattern, even as an example. The single quotes keep the
+  # GitHub expression literal: there is no shell expansion to lose.
+  # shellcheck disable=SC2016
   local title='${{ github.event.pull_request''.title }}'
   cat > "$dir/.github/workflows/insecure.yml" <<EOF
 on: pull_request

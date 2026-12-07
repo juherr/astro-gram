@@ -40,7 +40,9 @@ bun run security:self-test   # each gate must reject an input written to fail it
 
 - `bun run lint:workflows`: [actionlint](https://github.com/rhysd/actionlint) checks every
   workflow (syntax, `needs:`, expressions, action inputs) and runs
-  [shellcheck](https://www.shellcheck.net/) on their `run:` scripts.
+  [shellcheck](https://www.shellcheck.net/) on their `run:` scripts; shellcheck also checks
+  `scripts/*.sh`, which CI runs. Silence a finding only line by line
+  (`# shellcheck disable=SCxxxx`) with a comment saying why.
 - `bun run security:workflows`: [zizmor](https://docs.zizmor.sh/) audits the workflows for
   security issues (template injection, unpinned actions, persisted credentials, excessive
   permissions…) with its default persona, which keeps false positives out of the gate. With
