@@ -62,8 +62,24 @@ jobs:
           cache: false
 
       - run: bun install --frozen-lockfile
+      # The tests of CI's verify job, coverage floor and check:package included.
       - run: bun run verify
-      - run: bun run check:package
+      # Every file states its copyright and license, as CI's `reuse` job checks.
+      - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
+      # Architecture decision records, as CI's `adr` job checks; keep this
+      # step in sync with it.
+      - id: smadr
+        uses: modeled-information-format/structured-madr@19fdad8f7ac6a489be6110dd9792be4a383eb3c8 # v2.0.0
+        with:
+          path: docs/adr
+          # Numbered ADRs only: README.md and template.md are not records.
+          pattern: '[0-9][0-9][0-9][0-9]-*.md'
+          strict: true
+      # The validator passes when nothing matches; a typo must not.
+      - if: steps.smadr.outputs.total == '0'
+        run: |
+          echo "::error::No ADR matched docs/adr/[0-9][0-9][0-9][0-9]-*.md"
+          exit 1
 
       - name: Check the tag against the package version
         run: |
