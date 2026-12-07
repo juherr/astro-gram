@@ -18,9 +18,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Only a newer push to the same pull request supersedes a run; runs on
-  # main, scheduled and manual ones always complete.
+  # Only a newer push to the same pull request supersedes a run. A group
+  # holds one running and one pending run, and a newer pending run replaces
+  # the pending one even without cancel-in-progress: runs on main,
+  # scheduled and manual ones each get their own group (the run id), so
+  # none is dropped.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The jobs use no secret and no write permission, so they behave the same
