@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Every issue goes through a form, so every reporter sees the warning about
+# private content, credentials and vulnerabilities.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/juherr/astro-gram/blob/main/SECURITY.md
+    about: Never in a public issue. Follow the security policy to report it privately.
+  - name: Gram language or compiler
+    url: https://git.gram-lang.org/gram-lang/gram
+    about: Problems with the Gram language, its compiler or its renderer belong upstream.

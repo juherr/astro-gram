@@ -8,7 +8,7 @@ its validator): YAML frontmatter checked against the official JSON Schema, then 
 Related Decisions, Links, More Information, Audit).
 
 An **accepted** decision is the project's rule: follow it, and change it only through a new ADR
-that supersedes it. The README's *Architecture* section and `CLAUDE.md`'s *Constraints to keep*
+that supersedes it. The README's *Architecture* section and `AGENTS.md`'s *Constraints to keep*
 summarize the same decisions for daily work.
 
 | ADR | Title | Status |
@@ -21,6 +21,7 @@ summarize the same decisions for daily work.
 | [0006](0006-isolated-npm-publication-with-provenance.md) | Publish to npm with provenance from an isolated job | accepted |
 | [0007](0007-astro-specific-quality-toolchain.md) | Adopt an Astro-specific quality toolchain | accepted |
 | [0008](0008-security-scanning-toolchain.md) | Adopt a pinned, locally reproducible security scanning toolchain | accepted |
+| [0010](0010-inbound-outbound-contributions-without-cla-or-dco.md) | Accept contributions inbound = outbound, without a CLA or DCO | accepted |
 
 ## Status
 

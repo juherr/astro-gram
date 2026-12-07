@@ -17,6 +17,18 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Robert Allen", "2026 Julien Herr"]
 SPDX-License-Identifier = "MIT"
 
+# The Contributor Covenant 2.1, verbatim from
+# https://www.contributor-covenant.org/version/2/1/code_of_conduct/code_of_conduct.md
+# except for the enforcement contact. Version 2.1 was released under CC BY 4.0:
+# https://github.com/EthicalSource/contributor_covenant/blob/91532d80ea5f39b6685aff4892bc6854bf2f6d6f/LICENSE.md
+# (the license of that repository from 2022 to July 2025). Its text names no
+# copyright holder; the attribution section of the file credits the project.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = ["Contributor Covenant contributors <https://www.contributor-covenant.org>", "2026 Julien Herr"]
+SPDX-License-Identifier = "CC-BY-4.0"
+
 # Example recipes and their assets. `.gram` files stay without a header:
 # their frontmatter must start the file.
 [[annotations]]

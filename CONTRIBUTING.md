@@ -1,5 +1,79 @@
 # Contributing to astro-gram
 
+Thank you for helping. astro-gram has a single maintainer, [juherr](https://github.com/juherr),
+who reviews and merges every change. Everyone taking part follows the
+[Code of Conduct](CODE_OF_CONDUCT.md). Security problems are never reported in public: see
+[SECURITY.md](SECURITY.md).
+
+Coding agents read [`AGENTS.md`](AGENTS.md) (architecture, commands, constraints, the rules they
+follow); this file holds the contribution policies and does not repeat it.
+
+## Before you start
+
+- **Open an issue first for anything non-trivial**: a new feature or option, a change of
+  behaviour, output or public API, a new dependency, a change to CI or to the release process.
+  Search the existing issues first. Typos, small documentation fixes and obvious bug fixes can go
+  straight to a pull request.
+- Use the issue forms: a bug report needs the versions involved and a minimal reproduction. Do
+  not paste private recipe content, credentials or tokens.
+- A change that goes against an accepted ADR needs a new ADR first (see *Architectural
+  decisions* below).
+
+## Pull requests and review
+
+1. Fork the repository (or branch, if you have write access) and work on a topic branch, named
+   after the change (`fix/…`, `feat/…`, `docs/…`).
+2. Keep a pull request to one change, with the tests that cover it, the documentation it changes
+   (README, `CHANGELOG.md` for a user-facing change) and green checks (`bun run verify`,
+   `uvx reuse lint`).
+3. Open it against `main`, link its issue (`Closes #<n>`) and fill in the checklist of the
+   template.
+
+The maintainer reviews every pull request; nothing is merged without that review, and no
+reviewer, team or governance body exists beside it. Review happens on a best-effort basis, with
+no guaranteed delay. Expect questions and change requests; a pull request may be declined when
+it falls outside the project's scope (see the accepted ADRs) or would weaken a quality or
+security gate. Pull requests are usually squash-merged, so the pull request title becomes the
+commit subject on `main`.
+
+### Commit messages
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), as the
+history of `main` shows: `type(scope): subject`, in English, in the imperative mood, with no
+final period, and the pull request number appended on squash (`fix(json-ld): preserve
+ingredient alternatives (#83)`). Types in use are `feat`, `fix`, `docs`, `test`, `build`, `ci`
+and `chore`; scopes name the area (`loader`, `components`, `json-ld`, `release`, `adr`…). Wrap
+the body at 72 columns and say why the change is made. No commit-message linter runs: review
+checks it.
+
+## Compatibility and deprecation
+
+The public API of astro-gram is what its `package.json` `exports` expose: `astro-gram/loader`,
+`astro-gram/components`, `astro-gram/json-ld`, `astro-gram/meta`, `astro-gram/styles.css` and
+`astro-gram/components.css`, with what the README documents of them: options, props, exported
+types, `ASTRO_GRAM_*` error codes and frontmatter conventions. Files reached by any other path
+are internal and may change in any release.
+
+- **Versioning** follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor release
+  may contain breaking changes; each one is listed in `CHANGELOG.md` under its release, marked
+  as breaking, with what to change. Patch releases do not break the public API.
+- **Deprecation**: where feasible, a feature is deprecated before it is removed. The deprecation
+  ships with a `CHANGELOG.md` entry and a documented replacement, at least one minor release
+  before the removal. A security fix, or a change forced by Astro or Gram, may skip that step;
+  the changelog then says why.
+- **Supported dependency ranges** are the `engines` and `peerDependencies` of `package.json`
+  (Node.js, Astro) and its `@gram-lang/*` dependency ranges. CI tests the lowest declared
+  versions too. Raising a floor is a user-facing change and goes in the changelog.
+
+## Supported versions and maintenance scope
+
+Only the latest released minor version receives fixes, security fixes included
+([SECURITY.md](SECURITY.md)); no older line is maintained. Nothing has been released yet
+(#11). The project's scope is set by its accepted ADRs: an Astro content loader and components
+for Gram recipes that delegate parsing, compilation and rendering to the official `@gram-lang/*`
+packages. Changes to the Gram language or its compiler belong upstream, in
+[Gram's repository](https://git.gram-lang.org/gram-lang/gram).
+
 ## Workflow
 
 Set up the tools and run the checks CI runs before opening a pull request:
@@ -14,7 +88,7 @@ Code is formatted by Prettier and linted by ESLint. Run `bun run format` and `bu
 before committing; an exception to a lint rule carries a comment saying why.
 
 The other commands (browser tests, the example site, a single test) are listed in the README's
-*Development* section and in `CLAUDE.md`.
+*Development* section and in `AGENTS.md`.
 
 ## Coverage
 
@@ -149,9 +223,22 @@ private repository; they are to be enabled at the public release (#110).
 
 ## Licensing
 
-astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* section). By
-contributing, you agree that your contribution is licensed under the same terms (inbound =
-outbound).
+astro-gram is licensed under GPL-3.0-or-later (see the README's *Licensing* section and
+[ADR-0005](docs/adr/0005-gpl-with-output-exception-and-mit-stylesheets.md)).
+
+- **Inbound = outbound**: by contributing, you agree that your contribution is licensed under the
+  license of the file it goes into: GPL-3.0-or-later with the GPLv3 Section 7 output exception of
+  [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md) for the code, MIT for `src/styles.css` and
+  `src/components.css`, CC0-1.0 for example recipes, their images and test fixtures. A new file
+  takes the license of its kind, below.
+- **No CLA and no DCO sign-off** are required
+  ([ADR-0010](docs/adr/0010-inbound-outbound-contributions-without-cla-or-dco.md)). You keep the copyright of your contribution; add
+  your name to the copyright line of a file you create (`SPDX-FileCopyrightText`).
+- **No relicensing**: the project does not relicense contributions. Changing the license of
+  existing code would need the agreement of its copyright holders.
+- Contribute only what you have the right to: your own work, or third-party code and assets
+  under a license compatible with GPL-3.0-or-later, with their notices kept and their license
+  added to `LICENSES/`.
 
 The repository follows the [REUSE specification 3.3](https://reuse.software/spec-3.3/): every
 file states its copyright and license.
