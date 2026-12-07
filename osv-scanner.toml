@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# OSV-Scanner exceptions (`bun run security:dependencies`). Any known
+# advisory in bun.lock fails the gate; upgrade first. When no fixed version
+# can be taken yet, add a time-boxed exception, reviewed in the pull request:
+#
+#   [[IgnoredVulns]]
+#   id = "GHSA-xxxx-xxxx-xxxx"
+#   effectiveUntil = 2026-03-01   # a TOML date, at most 90 days ahead
+#   reason = "Why it does not apply, or what we wait for; which package. Ref: #123"
+#
+# `Ref:` names the issue or pull request that tracks the exception: #<n>,
+# or its GitHub URL (/issues/<n> or /pull/<n>).
+# scripts/check-osv-exceptions.mjs enforces this format (no other table,
+# no entry without reason, reference or expiry).

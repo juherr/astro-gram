@@ -47,8 +47,13 @@ bun run example:dev         # example site on http://localhost:4321
 bun run example:build
 uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `reuse` job
 MISE_ENV=security mise install   # once: the security tools of mise.security.toml
-bun run lint:workflows      # actionlint (+ shellcheck on `run:` scripts) over .github/workflows
+bun run lint:workflows      # actionlint (+ shellcheck on `run:` scripts) over .github/workflows,
+                            # then shellcheck over scripts/*.sh
 bun run security:workflows  # zizmor, default persona; online with GH_TOKEN, else offline
+bun run security:dependencies  # OSV-Scanner over bun.lock; exceptions in osv-scanner.toml (≤ 90 days)
+bun run security:secrets    # Gitleaks over the full Git history (fails on a shallow clone;
+                            # ignores inline gitleaks:allow)
+bun run security:sast       # Semgrep CE (registry packs + .semgrep/ rules for .astro set:html)
 bun run security:check      # every security gate (one job each in the CI `Security` workflow)
 bun run security:self-test  # each security gate must reject a runtime-generated bad input
 ```
@@ -121,6 +126,16 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   the MIT stylesheets do not carry it. Markdown and JSON are covered by `REUSE.toml`; test fixtures and example recipes (with their
   images) are CC0-1.0 and carry no header. `uvx reuse lint` checks it locally, and the `reuse`
   job in CI. See `CONTRIBUTING.md`.
+- **Security gates take exceptions only in reviewed files** (`osv-scanner.toml`, ≤ 90 days with
+  a reason carrying `Ref: #<n>`; `.gitleaksignore` fingerprints with `reason:`/`ref:`/`review:` comments, checked by
+  `scripts/check-gitleaks-exceptions.mjs`, and a `.gitleaks.toml` only if it keeps the default
+  rules and holds no exception: no allowlist, `disabledRules`, `[extend] path`/`url`, nor a rule
+  id outside `astro-gram-*`; `.semgrep/`), never Gitleaks or Semgrep inline comments.
+  `security:sast` also fails on a Semgrep `errors` entry or a tracked target left unscanned.
+  A new `set:html` sink fails
+  `security:sast` until it is reviewed and added to `.semgrep/astro.yml`; never commit an insecure
+  input, even as a fixture: `scripts/security-self-test.sh` generates them at runtime
+  (CONTRIBUTING *Security checks*, ADR-0008).
 
 ## Tests
 

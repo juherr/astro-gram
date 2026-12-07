@@ -14,3 +14,13 @@ actionlint = "1.7.12"
 shellcheck = "0.11.0"
 # Audits GitHub Actions workflows for security issues.
 "aqua:zizmorcore/zizmor" = "1.33.1"
+# Scans bun.lock for dependencies with known advisories (OSV database).
+"aqua:google/osv-scanner" = "2.7.1"
+# Scans the Git history for committed secrets.
+gitleaks = "8.30.1"
+# Static analysis (SAST) of src/, scripts/ and the example site, with the
+# registry packs and the local rules of .semgrep/. Installed from PyPI
+# through uv, pinned here so the pipx backend does not depend on a
+# system pipx.
+uv = "0.11.21"
+"pipx:semgrep" = "1.188.0"

@@ -18,9 +18,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Only a newer push to the same pull request supersedes a run; runs on
-  # main, scheduled and manual ones always complete.
+  # Only a newer push to the same pull request supersedes a run. A group
+  # holds one running and one pending run, and a newer pending run replaces
+  # the pending one even without cancel-in-progress: runs on main,
+  # scheduled and manual ones each get their own group (the run id), so
+  # none is dropped.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The jobs use no secret and no write permission, so they behave the same
@@ -52,9 +55,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # Each gate must reject an input written to fail it, then pass on the
-  # repository (scripts/security-self-test.sh).
-  self-test:
+  # OSV-Scanner over bun.lock, every dependency type. Also on the weekly
+  # schedule: advisories are published without any change here.
+  dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,5 +66,52 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           mise_env: security
-          install_args: bun actionlint shellcheck aqua:zizmorcore/zizmor
+          install_args: bun aqua:google/osv-scanner
+      - run: bun run security:dependencies
+
+  # Gitleaks over the whole Git history; the script fails on a shallow
+  # clone, hence fetch-depth: 0.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: bun gitleaks
+      - run: bun run security:secrets
+
+  # Semgrep CE over src/, scripts/ and the example site: registry packs and
+  # the local .astro rules of .semgrep/. Also on the weekly schedule: the
+  # registry packs are not versioned and change without any change here.
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: bun uv pipx:semgrep
+      - run: bun run security:sast
+
+  # Each gate must reject an input written to fail it, then pass on the
+  # repository (scripts/security-self-test.sh), the full history included.
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          mise_env: security
+          install_args: >-
+            bun actionlint shellcheck aqua:zizmorcore/zizmor
+            aqua:google/osv-scanner gitleaks uv pipx:semgrep
       - run: bun run security:self-test
