@@ -58,7 +58,7 @@ describe('corpus check on the fixture corpus', () => {
     expect(ids).not.toContain('with-image');
   });
 
-  it('does not report keys that only contain a date word, like `candidate`, `validate` or `publisher`', () => {
+  it('does not report keys that only contain a date word, like `candidate`, `validate`, `publisher`, `modifiers` or `updater`', () => {
     const ids = report.conversion['date-key-misnamed']?.map((finding) => finding.id) ?? [];
 
     expect(ids).not.toContain('dates-lookalike');
