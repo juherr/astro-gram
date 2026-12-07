@@ -1,6 +1,6 @@
 ---
 title: "Consolidate the mandatory CI checks into one aggregate gate per workflow"
-description: "A quality-gate job in CI and a security-gate job in Security, each needing every other job of its workflow and failing closed, are the two required checks; Codecov's statuses are required on their own; CODEOWNERS stays advisory and a prepared ruleset waits for the public switch."
+description: "A quality-gate job in CI and a security-gate job in Security, each needing every other job of its workflow and failing closed, are the two required checks; Codecov's statuses join them once seen on fork and Dependabot pull requests; CODEOWNERS stays advisory and a prepared ruleset waits for the public switch."
 type: adr
 category: tooling
 tags:
@@ -145,8 +145,9 @@ maintainer on #93.
 ## Decision
 
 Option 1. The required checks are `quality-gate` and `security-gate`, plus Codecov's
-`codecov/patch` and `codecov/project` as separate required statuses, subject to a fork and
-Dependabot check at the public switch (`docs/branch-protection.md`). GitGuardian, CodeRabbit and
+`codecov/patch` and `codecov/project` as separate required statuses, added to the ruleset only
+after a fork and a Dependabot pull request have been seen reporting them once the repository is
+public (`docs/branch-protection.md`). GitGuardian, CodeRabbit and
 the Pages `build` stay advisory. Alongside:
 
 - **Local tiers**: `bun run check` (fast loop), `bun run verify` (CI's `verify` job), and
@@ -156,7 +157,7 @@ the Pages `build` stay advisory. Alongside:
 - **Release build**: the release `build` job also checks REUSE and the ADRs, as CI does.
 - **Review**: `.github/CODEOWNERS` owns the sensitive paths, advisory while no rule requires
   code-owner review; `.github/rulesets/main.json` is prepared (pull request required, no force
-  push or deletion, the four checks, admin bypass in `pull_request` mode) and imported at the
+  push or deletion, the two gates, admin bypass in `pull_request` mode) and imported at the
   public switch.
 - **Weakening a gate** (removing a job, lowering a threshold, a skip, a scanner flag) needs a
   superseding ADR and the maintainer's approval; agents may not do it.

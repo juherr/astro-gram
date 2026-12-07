@@ -25,9 +25,7 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           { "context": "quality-gate", "integration_id": 15368 },
-          { "context": "security-gate", "integration_id": 15368 },
-          { "context": "codecov/patch", "integration_id": 254 },
-          { "context": "codecov/project", "integration_id": 254 }
+          { "context": "security-gate", "integration_id": 15368 }
         ]
       }
     }

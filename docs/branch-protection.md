@@ -23,16 +23,16 @@ Checked on 2026-12-07 (issue #93):
 
 [`.github/rulesets/main.json`](../.github/rulesets/main.json) is the ruleset to import, in the
 format of the REST API (`POST /repos/{owner}/{repo}/rulesets`) and of the *Import a ruleset*
-button. `test/unit/ruleset.test.ts` keeps it in step with the workflows and `codecov.yml`.
+button. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
 
 | Rule | Value | Why |
 |---|---|---|
 | Target | the default branch (`~DEFAULT_BRANCH`) | `main` |
 | `deletion`, `non_fast_forward` | on | `main` cannot be deleted or force-pushed |
 | `pull_request` | on, 0 approvals, code-owner review not required, conversations resolved | every change goes through a pull request; a sole maintainer cannot approve their own |
-| Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368); `codecov/patch`, `codecov/project` (Codecov, app id 254) | the two aggregate gates, and the coverage thresholds no job can read |
+| Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368) | the two aggregate gates; `codecov/patch` and `codecov/project` are added at activation, once seen on fork and Dependabot pull requests (step 3 below) |
 | Up-to-date branch (`strict`) | off | stacked pull requests and a sole maintainer: strict mode forces a rebase after every merge below |
-| Bypass | the repository admin role (actor id 5), `pull_request` mode only | an admin may merge a pull request past a stuck check (a Codecov outage, an Actions billing stop), never push to `main` directly |
+| Bypass | the repository admin role (actor id 5, unverified: see *Open items*), `pull_request` mode only | an admin may merge a pull request past a stuck check (a Codecov outage, an Actions billing stop), never push to `main` directly |
 | Merge methods | merge, squash, rebase | the three enabled in the repository settings |
 
 Pinning each check to its app (`integration_id`) keeps a status of the same name from another
@@ -74,7 +74,8 @@ request getting them. Sources: `codecov/codecov-action` at the pinned commit
   the admin bypass resolves it.
 
 The ruleset can only be activated once the repository is public, which is when the tokenless
-fork path applies. Hence the Codecov contexts are in `main.json`, subject to step 3 below.
+fork path applies. Hence the Codecov contexts are not in `main.json`: they are required only
+after a fork and a Dependabot pull request have been seen reporting them (step 3 below).
 
 ## Activation at the public switch
 
@@ -82,25 +83,36 @@ fork path applies. Hence the Codecov contexts are in `main.json`, subject to ste
 2. Check that the latest `main` commit shows `quality-gate`, `security-gate`, `codecov/patch`
    and `codecov/project` as successful (`gh pr checks` on a pull request, or the commit's
    checks page).
-3. Open one pull request from a fork and wait for one Dependabot pull request. Both must get
-   `codecov/patch` and `codecov/project`. If one does not, remove the two Codecov contexts from
-   `main.json` in a pull request that says why, and keep everything else; do not lower a
-   threshold or relax `fail_ci_if_error` instead.
+3. Open one pull request from a fork and wait for one Dependabot pull request. Once both have
+   been seen reporting `codecov/patch` and `codecov/project`, add the two contexts to
+   `main.json`'s required checks, as
+   `{ "context": "codecov/patch", "integration_id": 254 }` and
+   `{ "context": "codecov/project", "integration_id": 254 }` (254 is the Codecov app,
+   `gh api apps/codecov --jq .id`), in a pull request that links both runs and updates
+   `test/unit/ruleset.test.ts`. If one does not report them, leave them out and say why in
+   *Current state*; do not lower a threshold or relax `fail_ci_if_error` instead.
 4. Import the ruleset: *Settings > Rules > Rulesets > New ruleset > Import a ruleset*, with
    `.github/rulesets/main.json`, or
    `gh api -X POST repos/juherr/astro-gram/rulesets --input .github/rulesets/main.json`.
-5. In the imported ruleset, confirm what rests on a precedent rather than on documentation (see
-   below): the bypass actor shows as *Repository admin*, and the Codecov checks show the Codecov
-   app. Fix `main.json` if they do not.
+5. In the imported ruleset, confirm what no documentation states (see below): the bypass actor
+   shows as *Repository admin*, and the Codecov checks, if added, show the Codecov app. Fix
+   `main.json` if they do not.
 6. Open a pull request with a deliberately failing check (a lint error, for one) and check that
    merging is blocked, then close it.
 7. Update *Current state* above, and CONTRIBUTING's matrix if anything changed.
 
 ## Open items to confirm
 
-- **Admin role actor id 5** and **Codecov app id 254** come from the live ruleset of another
-  repository of the same owner, not from GitHub's or Codecov's documentation. Step 5 confirms
-  them.
+- **Admin role actor id 5: unverified.** GitHub's REST reference for rulesets
+  (<https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset>) documents
+  `actor_id` only as "The ID of the actor that can bypass a ruleset. Required for
+  `Integration`, `RepositoryRole`, `Team`, and `User` actor types", and lists no id for the
+  base roles (checked 2026-12-07 in `github/rest-api-description`, schema
+  `repository-ruleset-bypass-actor`). The value comes from the live ruleset of another
+  repository of the same owner, and GitHub uses the same value for an admin bypass in a
+  maintenance script of `github/docs`, which is not documentation. Step 5 confirms it.
+- **App ids** 15368 (GitHub Actions) and 254 (Codecov) are read from the API:
+  `gh api apps/github-actions --jq .id` and `gh api apps/codecov --jq .id` (2026-12-07).
 - **Bypass in `pull_request` mode only** (proposed), against `always`, which would also allow
   direct pushes to `main`. A maintainer decision.
 - **Pages `build` stays advisory** (proposed). It runs only on pull requests whose base is
