@@ -214,6 +214,9 @@ describe('ingredient quantities of a built site', () => {
   // worked out into one unit (`18 tbsp butter`), while every list on the page
   // keeps the form the author wrote (`1 cup + 2 tbsp`). The value is the same,
   // which the parity test above accepts; the authored units are lost.
+  // Blocked upstream: a shopping entry keeps no authored terms, and
+  // `buying: true` only recomposes the total, which also turns a French
+  // `4 cuillères à soupe` into `1/4 cup`.
   it.fails('publishes a compound amount in the units the page shows', async () => {
     const published = jsonLdOf(await page('recettes/measures')).recipeIngredient ?? [];
     const shown = visibleQuantities(await page('natif/measures'), 'native', '.by-recipe');
