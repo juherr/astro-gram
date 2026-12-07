@@ -139,7 +139,7 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
       severity: 'warning',
       code: 'ASTRO_GRAM_FRONTMATTER_IGNORED',
       message:
-        blockOffset === 0
+        blockOffset === bomLength(entrySource ?? '')
           ? 'The frontmatter block was ignored: Gram only reads flat `key: value` lines, without comments or indentation.'
           : 'The frontmatter block was ignored: Gram only reads it at the very start of the file, before any blank line or comment.',
       file: toRelative(entry),
@@ -182,11 +182,18 @@ const FRONTMATTER_CLOSER = /^[ \t]*---[ \t]*$/m;
  */
 function frontmatterBlockOffset(source: string | undefined): number | undefined {
   if (source === undefined) return undefined;
+  const start = bomLength(source);
   const trivia = new RegExp(LEADING_TRIVIA);
-  let offset = 0;
+  trivia.lastIndex = start;
+  let offset = start;
   while (trivia.exec(source)) offset = trivia.lastIndex;
-  const atLineStart = offset === 0 || source[offset - 1] === '\n' || source[offset - 1] === '\r';
+  const atLineStart = offset === start || source[offset - 1] === '\n' || source[offset - 1] === '\r';
   return atLineStart && isFrontmatterBlock(source, offset) ? offset : undefined;
+}
+
+/** `Recipe = bom? Frontmatter? …`: the length of the byte order mark opening `source`, if any. */
+function bomLength(source: string): number {
+  return source.startsWith('\uFEFF') ? 1 : 0;
 }
 
 /** Whether `source` holds, from `offset`, an opening `---` line and a later closing one. */

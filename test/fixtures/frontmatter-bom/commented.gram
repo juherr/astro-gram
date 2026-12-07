@@ -1,0 +1,6 @@
+﻿---
+title: 'BOM commentée'
+# a YAML comment makes Gram ignore the whole block
+portions: 2
+---
+[Mélanger] @sucre{10g}.
