@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Prettier also skips what .gitignore lists (node_modules/, dist/, .astro/,
+# coverage/, test-results/, playwright-report/...).
+
+# Several tests assert exact lines and columns in the fixtures.
+test/fixtures/
+
+# Prose is written by hand: Markdown keeps its own wrapping.
+*.md
+
+# Generated or third-party files.
+bun.lock
+LICENSES/

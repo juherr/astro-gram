@@ -20,6 +20,8 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run format:check
       - run: bun run test
 
   # Every file states its copyright and license (REUSE specification):

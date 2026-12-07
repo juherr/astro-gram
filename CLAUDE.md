@@ -18,8 +18,10 @@ would; its floor mode with npm only.
 
 ```bash
 mise install && bun install
-bun run verify              # typecheck + all tests: what CI runs
+bun run verify              # typecheck + lint + format:check + all tests: what CI runs
 bun run typecheck           # tsc --noEmit, astro check (src/ components), then on examples/basic
+bun run lint                # ESLint (typescript-eslint, eslint-plugin-astro, jsx-a11y); lint:fix to fix
+bun run format              # Prettier (with prettier-plugin-astro) rewrites; format:check only checks
 bun run test:unit           # vitest project "unit" (test/unit)
 bun run test:components     # vitest project "components": .astro components via the container API
 bun run test:integration    # vitest project "integration": real astro builds, slow (120 s timeouts)
@@ -39,7 +41,9 @@ bun run example:build
 uvx reuse lint              # REUSE compliance (SPDX headers, REUSE.toml); CI `reuse` job
 ```
 
-There is no linter or formatter configured, and no build step.
+There is no build step. ESLint (`eslint.config.js`) runs untyped and leaves formatting to Prettier
+(`prettier.config.js`, `.prettierignore`); neither touches `test/fixtures/` (tests assert exact
+lines and columns there), and Prettier leaves Markdown alone.
 
 ## Architecture
 
