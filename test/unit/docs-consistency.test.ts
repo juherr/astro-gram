@@ -97,4 +97,25 @@ describe('docs consistency', () => {
       expect(rules, banned).toContain(banned);
     }
   });
+
+  it.each([
+    'a `rules.<id>.ignore` or `disable` entry',
+    '`--no-ignores',
+    '--no-config`',
+    'A zizmor finding has no exception',
+  ])('states the zizmor contract in the rules for agents: %s', (element) => {
+    // Markdown wraps lines anywhere, inside code spans too.
+    expect(section(agents, 'Rules for agents').replace(/\s+/g, ' ')).toContain(element);
+  });
+
+  it('runs every zizmor of security:workflows with --no-ignores and --no-config', () => {
+    const script = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts[
+      'security:workflows'
+    ];
+    const runs = [...(script ?? '').matchAll(/\bzizmor((?: --[\w-]+)*) \.github\/workflows/g)].map((m) => m[1] ?? '');
+    expect(runs.length).toBeGreaterThan(0);
+    for (const flags of runs) {
+      expect(flags.split(' ')).toEqual(expect.arrayContaining(['--no-ignores', '--no-config']));
+    }
+  });
 });
