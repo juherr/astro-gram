@@ -511,6 +511,73 @@ describe('stepSections', () => {
   });
 });
 
+describe('names that Object.prototype also holds (#112)', () => {
+  const prototypeRoot = join(fixturesDir, 'prototype-names');
+  const load = async (file: string) =>
+    (await compileGramFile(join(prototypeRoot, file), { root: prototypeRoot })).recipe;
+  const parts = (recipe: GramRecipeData) =>
+    stepSections(recipe, { lang: 'en' }).sections.flatMap((section) =>
+      section.blocks.flatMap((block) => (block.kind === 'steps' ? block.steps.flatMap((step) => step.parts) : [])),
+    );
+  const tokens = (recipe: GramRecipeData) =>
+    parts(recipe)
+      .filter((part) => part.kind !== 'text')
+      .map((part) => ({ kind: part.kind, name: 'name' in part ? part.name : undefined }));
+
+  it('keeps an ingredient named `constructor` an ingredient, by its own name', async () => {
+    const recipe = await load('ingredients.gram');
+
+    expect(tokens(recipe)).toEqual([
+      { kind: 'ingredient', name: 'constructor' },
+      { kind: 'ingredient', name: 'toString' },
+      { kind: 'ingredient', name: '__proto__' },
+      { kind: 'ingredient', name: 'hasOwnProperty' },
+      { kind: 'ingredient', name: 'flour' },
+      { kind: 'cookware', name: 'bowl' },
+    ]);
+    expect(parts(recipe)[1]).toMatchObject({ kind: 'ingredient', name: 'constructor', quantity: '1 g' });
+    const entries = ingredientGroups(recipe, { group: 'recipe', lang: 'en' }).flatMap((group) => group.items);
+    expect(entries.map((item) => item.name)).toEqual([
+      'constructor',
+      'toString',
+      '__proto__',
+      'hasOwnProperty',
+      'flour',
+    ]);
+  });
+
+  it('names cookware called `constructor` by its own registry entry', async () => {
+    const recipe = await load('cookware.gram');
+
+    expect(tokens(recipe)).toEqual([
+      { kind: 'ingredient', name: 'flour' },
+      { kind: 'cookware', name: 'constructor' },
+      { kind: 'cookware', name: 'toString' },
+      { kind: 'cookware', name: '__proto__' },
+      { kind: 'cookware', name: 'hasOwnProperty' },
+      { kind: 'cookware', name: 'bowl' },
+    ]);
+  });
+
+  it('names a section output and its reference called `constructor`', async () => {
+    const view = stepSections(await load('intermediate.gram'), { lang: 'en' });
+
+    expect(view.sections[0]?.output).toBe('constructor');
+    expect(tokens(await load('intermediate.gram'))).toContainEqual({ kind: 'reference', name: 'constructor' });
+  });
+
+  it('falls back on the token itself when the registry has no own entry', () => {
+    const view = stepSections(synthetic([{ id: 'constructor', qty: 1 }, ' and ', { id: 'toString' }]), { lang: 'en' });
+    const block = view.sections[0]?.blocks[0];
+    const stepParts = block?.kind === 'steps' ? block.steps[0]?.parts : undefined;
+
+    expect(stepParts?.filter((part) => part.kind !== 'text')).toMatchObject([
+      { kind: 'ingredient', name: 'constructor' },
+      { kind: 'ingredient', name: 'toString' },
+    ]);
+  });
+});
+
 /** A recipe of one untitled section whose single step holds `content`, plus an unknown block. */
 function synthetic(content: unknown[]): GramRecipeData {
   return {

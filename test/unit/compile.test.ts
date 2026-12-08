@@ -36,6 +36,22 @@ describe('compileGramFile', () => {
     expect(result.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', file: 'tarte.gram' }));
   });
 
+  it('reports an alias named like an Object.prototype property as undeclared (#112)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'astro-gram-proto-alias-'));
+    try {
+      await writeFile(join(root, 'tarte.gram'), '@use "@toString/pate.gram" as &pate\n\nBake &pate{}.\n');
+
+      const result = await compileGramFile(join(root, 'tarte.gram'), { root, paths: { bases: './bases' } });
+
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({ severity: 'error', file: 'tarte.gram', line: 1, code: 'MODULE_SPECIFIER_INVALID' }),
+      );
+      expect(result.diagnostics[0]?.message).toContain('"@toString/" is not declared');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('composes modular recipes and reports their dependencies', async () => {
     const result = await compileGramFile(join(recipesDir, 'brookie.gram'), { root: recipesDir });
 

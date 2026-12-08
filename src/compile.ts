@@ -95,9 +95,12 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const realRoot = await realpath(root).catch(() => root);
   /** Files refused because their real path lies outside the root. */
   const outside = new Set<string>();
+  // Gram looks the `@alias/` of the recipe text up as `paths[alias]`: with no prototype,
+  // `@toString/` is undeclared instead of resolving to `Object.prototype.toString` (#112).
+  const paths = options.paths && Object.assign(Object.create(null) as Record<string, string>, options.paths);
 
   const host: ModuleHost = {
-    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
+    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, paths),
     read: async (uri) => {
       requested.add(uri);
       const real = await realpath(uri);
