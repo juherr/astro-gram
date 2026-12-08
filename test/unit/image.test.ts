@@ -195,6 +195,37 @@ describe('recipeImage confinement to the base directory', () => {
   });
 
   it.each([
+    ['NFC', 'NFD'],
+    ['NFD', 'NFC'],
+  ] as const)(
+    'refuses, unprobed, a path climbing back in through the base name in %s spelled in %s',
+    async (baseForm, valueForm) => {
+      // On a filesystem that keeps both forms apart (Linux), the other spelling may be a twin folder
+      // outside the base: only the string check, before any probe, keeps it out.
+      const name = 'recettes-é';
+      const base = join(dir, name.normalize(baseForm));
+      await mkdir(join(base, 'galette'), { recursive: true });
+      await writeFile(join(base, 'galette/photo.png'), png);
+      const image = `../../${name.normalize(valueForm)}/galette/photo.png`;
+
+      const result = await recipeImage(
+        withImage(image),
+        join(base, 'galette/recipe.gram'),
+        'galette/recipe.gram',
+        `---\ntitle: 'Galette'\nimage: ${image}\n---\n`,
+        {
+          base,
+          root: dir,
+          publicDir: join(dir, 'public'),
+        },
+      );
+
+      expect(result.file).toBeUndefined();
+      expect(result.diagnostic).toMatchObject(outsideBase);
+    },
+  );
+
+  it.each([
     ['a file', 'images/leak.png', 'outside/secret.png', 'images/leak.png'],
     ['a directory', 'leak', 'outside', 'leak/secret.png'],
   ])('refuses a symbolic link to %s outside the base', async (_, link, target, image) => {
