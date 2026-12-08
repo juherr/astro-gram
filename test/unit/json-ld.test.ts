@@ -278,6 +278,49 @@ describe('recipeToJsonLd names that Object.prototype also holds (#112)', () => {
   });
 });
 
+describe('recipeToJsonLd mention aliases (#114)', () => {
+  const dir = join(fixturesDir, 'mention-aliases');
+  const steps = (jsonLd: ReturnType<typeof recipeToJsonLd>) =>
+    (jsonLd.recipeInstructions as { text: string }[]).map((step) => step.text);
+
+  it('shows an aliased ingredient by its alias, as GramSteps does, in a definition and a reference', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'alias.gram'));
+
+    expect(steps(jsonLd)).toEqual(['Beat the egg.', 'Brush with the beaten egg.']);
+    expect(jsonLd.recipeIngredient).toEqual(['1 eggs']);
+  });
+
+  it('shows each mention by its own alias, cookware, alternatives and optional mentions included', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'mixed.gram'));
+
+    expect(steps(jsonLd)).toEqual([
+      'Crack eggs and add the flour.',
+      'Whisk one egg, then the other yolk.',
+      'Heat the skillet and melt beurre or margarine.',
+      'Add the parsley if you like, and bake 10 min.',
+    ]);
+    expect(jsonLd.recipeIngredient).toEqual([
+      '2 eggs',
+      '100 g flour',
+      '1 tbsp herbs (optional)',
+      '10 g butter or 10 g margarine',
+    ]);
+  });
+
+  it('falls back on the registry name when the alias is empty', () => {
+    const recipe = {
+      meta: {},
+      registry: { ingredients: { eggs: { name: 'eggs' } }, cookware: {} },
+      sections: [
+        { title: null, ingredients: [], steps: [{ type: 'step', content: ['Beat the ', { id: 'eggs', alias: '' }] }] },
+      ],
+      shopping_list: [],
+    } as unknown as GramRecipeData;
+
+    expect(steps(recipeToJsonLd(recipe))).toEqual(['Beat the eggs']);
+  });
+});
+
 describe('recipeToJsonLd durations', () => {
   const withMeta = async (meta: Record<string, string>) => {
     const recipe = await load(recipesDir, 'salade-minute.gram');
