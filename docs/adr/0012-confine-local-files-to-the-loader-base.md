@@ -69,6 +69,12 @@ answered:
 So a `/…` value naming an existing file anywhere on the disk reaches the image pipeline. The same
 chain serves Astro's own `glob()` loader: this is Astro's behaviour, not one astro-gram added.
 
+The first row holds for plain Vite only. In a real `astro build` of a site whose collection
+schema applies `image()` (`gramSchema`), `image: /pub.jpg` with `public/pub.jpg` present fails
+with Astro's `ImageNotFound` error, before this change (`main` at `0d873eb`) as after it: Astro's
+`image()` does not resolve public-directory files. Without `image()`, `data.image` stays the
+string astro-gram returns, and the site renders the URL itself.
+
 ### Current Limitations
 
 1. **Images outside `base`**: a `../` path, a bare value climbing out (`images/../../x.png`) or a
@@ -97,7 +103,8 @@ chain serves Astro's own `glob()` loader: this is Astro's behaviour, not one ast
    already confined to `base` through their real path; images should not be the exception.
 2. **Contributed recipes**: building a pull request must not read files outside the site.
 3. **Nothing legitimate breaks**: public assets and site-owned files under the project root keep
-   working, in the order Vite resolves them.
+   working, in the order Vite resolves them. A public asset keeps working as a string only:
+   Astro's `image()` (`gramSchema`) already failed on it with `ImageNotFound`, and still does.
 
 ### Secondary Decision Drivers
 
@@ -131,7 +138,8 @@ does not follow symbolic links.
 
 **Disadvantages**:
 - A site whose recipes use images outside `base` (a shared `../photos/` folder beside it) must
-  move them under `base`, or into `public/` or `src/assets/` and name them with `/…`. A site
+  move them under `base`, or into `src/assets/` and name them with `/src/assets/…` (`public/`
+  only suits a site that keeps the string, since Astro's `image()` does not resolve it). A site
   whose recipes name images through a Vite alias must rewrite them as `/…` paths.
 
 **Risk Assessment**:
@@ -191,7 +199,7 @@ table (`src/image.ts`, `recipeImage`):
 | an http(s) URL | the URL parser accepts it | left to Astro as written |
 | any other value outside the grammar below | none, before any probe | `UNSUPPORTED_URL` |
 | `/@…` (first segment starting with `@`) | none, before any probe | `UNSUPPORTED_URL` |
-| `/…`, a file of `publicDir` | real path inside the real `publicDir` | left to Astro as a public asset, else `OUTSIDE_PROJECT` |
+| `/…`, a file of `publicDir` | real path inside the real `publicDir` | left to Astro as a public asset (`image()` then fails with `ImageNotFound`, as before), else `OUTSIDE_PROJECT` |
 | `/…`, climbing out of `root` | none, before any probe | `OUTSIDE_PROJECT` |
 | `/…`, a file under `root` | real path inside the real `root` | left to Astro, else `OUTSIDE_PROJECT` |
 | `/…`, an existing absolute filesystem path | none | `OUTSIDE_PROJECT` |
@@ -295,7 +303,8 @@ five levels above `base`, outside the project.
 
 1. **Compatibility break**: a `../` image leaving `base`, previously accepted, now fails `astro
    build` (and is logged by `astro dev`); so does an absolute filesystem path outside the
-   project. Mitigation: move the file under `base`, `public/` or `src/assets/`. A value outside
+   project. Mitigation: move the file under `base` or `src/assets/` (`public/` only for a site
+   that keeps the string, since Astro's `image()` does not resolve it). A value outside
    the grammar (a query, `%`, `#`, a backslash) and a bare or alias value with `..` fail too, even
    when they would have stayed inside: write a plain `./` or `../` path instead. A Vite alias or
    a package specifier (`~/assets/x.jpg`, `@scope/x.jpg`), previously deferred to Astro, now
@@ -307,7 +316,8 @@ five levels above `base`, outside the project.
 
 ### Neutral
 
-1. **Public assets and project files**: unchanged; paths that leave the project, and `/…` paths
+1. **Public assets and project files**: unchanged (a public asset still fails Astro's `image()`
+   with `ImageNotFound`, and works as a string); paths that leave the project, and `/…` paths
    naming no file, which Astro already failed on, are refused by astro-gram instead.
 
 ## Decision Outcome

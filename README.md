@@ -240,8 +240,12 @@ export const collections = {
 ```
 
 `data.image` is then the `ImageMetadata` of a local file, for `<Image>`, `<Picture>` or
-`getImage()`, or the string of a remote URL, passed through as Astro does. `GramJsonLd` accepts
-either and publishes the absolute URL of the optimized image:
+`getImage()`, or the string of a remote URL, passed through as Astro does. A file of the public
+directory (`/pub.jpg` for `public/pub.jpg`) is the exception: astro-gram accepts the value once
+its checks pass, but Astro's `image()` does not resolve public-directory files, so with
+`gramSchema` the build fails with Astro's `ImageNotFound` error. A site that wants public images
+keeps a string schema (or none) and renders the URL itself. `GramJsonLd` accepts the
+`ImageMetadata` or the remote URL and publishes the absolute URL of the optimized image:
 
 ```astro
 ---
@@ -276,7 +280,8 @@ an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the key, whether the fil
 `astro dev` logs it, skips the recipe and does not watch the file. A symbolic link inside `base`
 that resolves inside it is accepted; `astro dev` then watches the link, not its target, so
 editing the target file in place does not reload the recipe. A path with one leading `/` is
-resolved as Vite does: a file of the public directory is a public asset and must lie inside it,
+resolved as Vite does: a file of the public directory is a public asset and must lie inside it
+(accepted by astro-gram, though `gramSchema` cannot resolve it, see above),
 a file under the project root (`/src/assets/crepes.jpg`) must lie inside the root, both with
 symbolic links resolved, and an existing absolute filesystem path outside the project fails with
 `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, as does a link leading out; a `/` path that names no
@@ -849,7 +854,8 @@ would leave the collection, but it does not sanitize what an author writes.
   `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED` error (`astro dev` logs it and skips the recipe): Astro
   resolves the recipe's image from that other path. Rename the folder or file. Diagnostics name
   files relative to `base`, never by their absolute path.
-- **Refused:** `image` values other than relative paths, public paths and http(s) URLs (Vite
+- **Refused:** `image` values other than relative paths, public paths (accepted, but Astro's
+  `image()` behind `gramSchema` fails on them with `ImageNotFound`) and http(s) URLs (Vite
   aliases and package specifiers included, `ASTRO_GRAM_IMAGE_NOT_FOUND`),
   and any of them but an http(s) URL that leaves the image grammar (a query, `#`, `%`, a
   backslash, `..` outside a `.`-relative path), which Vite would read differently from the checks
