@@ -5,6 +5,7 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
+import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
@@ -24,7 +25,7 @@ import {
 } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
-import { astroFindsFilePath, toPosixRelative } from './paths.ts';
+import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 
@@ -174,11 +175,30 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
-          const previousId = recipeStates.get(file)?.id;
+          const previous = recipeStates.get(file);
+          const previousId = previous?.id;
           const result = await syncFile(context, options, { baseDir, file, prefix, previousId, owners, config });
-          // A recipe that failed keeps its last stored entry, so the id it holds.
-          const id = result.id ?? previousId;
-          remember(file, { watched: result.watched, duplicate: result.duplicate, ...(id === undefined ? {} : { id }) });
+          // A recipe that failed keeps its last stored entry, so the id it holds and the image it names.
+          let id = result.id ?? previousId;
+          let image = result.id === undefined ? previous?.image : result.image;
+          // Unless that image now leads outside the base (a link swapped in while `astro dev` runs):
+          // Vite would import it through the link on every render, whatever made the reload fail.
+          if (
+            result.id === undefined &&
+            id !== undefined &&
+            image !== undefined &&
+            (await leavesBase(baseDir, image))
+          ) {
+            context.store.delete(id);
+            id = undefined;
+            image = undefined;
+          }
+          remember(file, {
+            watched: result.watched,
+            duplicate: result.duplicate,
+            ...(id === undefined ? {} : { id }),
+            ...(image === undefined ? {} : { image }),
+          });
           errors.push(...result.diagnostics.filter((d) => d.severity === 'error'));
         }
         return errors;
@@ -275,6 +295,8 @@ interface RecipeState {
   id?: string;
   /** Whether the recipe was refused because another file holds its id: retried on every dev reload. */
   duplicate: boolean;
+  /** The local image file (absolute, as validated) that its stored entry names, if any. */
+  image?: string;
 }
 
 interface FileToSync {
@@ -297,7 +319,8 @@ interface SyncedFile extends Omit<RecipeState, 'id'> {
 /**
  * Compiles one recipe and stores it. An invalid recipe logs its located errors
  * and leaves the store untouched: like Astro's glob loader, a failed reload keeps
- * the last valid version of the entry.
+ * the last valid version of the entry (unless its image now leads outside the
+ * base, `compileRecipes` in `gramLoader`).
  */
 async function syncFile(
   context: LoaderContext,
@@ -406,7 +429,7 @@ async function syncFile(
 
   logDiagnostics(context, diagnostics, prefix);
   if (hasError(diagnostics) || langRejected) return { diagnostics, watched, duplicate, id: undefined };
-  const result = { diagnostics, watched, duplicate, id };
+  const result = { diagnostics, watched, duplicate, id, ...(image.file === undefined ? {} : { image: image.file }) };
 
   // Like the glob loader, an entry whose id changed leaves its previous id.
   if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
@@ -450,6 +473,17 @@ async function syncFile(
   const digest = context.generateDigest({ inputDigest, data });
   context.store.set({ id, data, filePath, digest, rendered });
   return result;
+}
+
+/**
+ * Whether an image file accepted earlier now resolves, symbolic links followed, outside
+ * the real base directory. A missing file leads nowhere: Vite has nothing to serve.
+ */
+async function leavesBase(base: string, file: string): Promise<boolean> {
+  const real = await realpath(file).catch(() => undefined);
+  if (real === undefined) return false;
+  const realBase = await realpath(base).catch(() => base);
+  return !isInside(realBase, real);
 }
 
 function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagnostic[], prefix: string): void {
