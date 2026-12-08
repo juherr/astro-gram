@@ -260,24 +260,30 @@ and loads it once the file appears. A bare file name (`image: crepes.jpg`) that 
 recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
 Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`).
 
+A value other than an http(s) URL may only use letters, digits, spaces and
+`. _ ~ + - , ( ) & @ /`, and `..` only in a path starting with `.`. Anything else, such as a
+query (`?`), `#`, `%` or a backslash, and a bare value or alias with a `..` segment
+(`images/../crepes.jpg`, `~/../crepes.jpg`), fails `astro build` with an
+`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key: Vite would read such a value
+differently from the checks below.
+
 A local image must lie inside `base`, symbolic links resolved: anywhere inside it is fine (a
 shared `images/` folder named `../images/crepes.jpg` from a recipe folder), but a path that
-leaves it (`../../photos/crepes.jpg`, `images/../../crepes.jpg`, a symbolic link pointing
-outside) fails `astro build` with an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the
-key, whether the file exists or not; `astro dev` logs it, skips the recipe and does not watch
-the file. A bare value whose path leaves `base` is refused too, even one meant as an alias. A
-symbolic link inside `base` that resolves inside it is accepted; `astro dev` then watches the
-link, not its target, so editing the target file in place does not reload the recipe. A path
-with one leading `/` is resolved as Vite does: a file of the public directory is a public asset, a
-file under the project root (`/src/assets/crepes.jpg`) must lie inside it, and an existing
-absolute filesystem path outside the project fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; a `/`
-path that exists nowhere is left to Astro, which reports it. Aliases are site configuration and
-are not checked. See [ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md).
+leaves it (`../../photos/crepes.jpg`, a symbolic link pointing outside) fails `astro build` with
+an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the key, whether the file exists or not;
+`astro dev` logs it, skips the recipe and does not watch the file. A symbolic link inside `base`
+that resolves inside it is accepted; `astro dev` then watches the link, not its target, so
+editing the target file in place does not reload the recipe. A path with one leading `/` is
+resolved as Vite does: a file of the public directory is a public asset, a file under the
+project root (`/src/assets/crepes.jpg`) must lie inside it, and an existing absolute filesystem
+path outside the project fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; a `/` path that names no
+such file (Vite's `/@fs/…` included) fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`. Where an alias
+points is site configuration and is not checked. See
+[ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md).
 
 Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser
-refuses (`https://` alone, a space in the host), control characters, and a query (`?`) in any
-value other than an http(s) URL (a relative path, a bare value or alias, a `/…` path) fail
+refuses (`https://` alone, a space in the host) and control characters fail
 `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
 logs it and skips the recipe. Without `gramSchema`, `data.image` stays the string as written, and
 `GramJsonLd` refuses a value that is not an absolute http(s) URL rather than publishing a relative
@@ -837,7 +843,8 @@ would leave the collection, but it does not sanitize what an author writes.
   not loaded, even when it points inside `base`, so a link to `/` cannot make a build walk the
   disk. Diagnostics name files relative to `base`, never by their absolute path.
 - **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs,
-  and a query (`?`) on any of them but an http(s) URL, since Vite reads only the part before it
+  and any of them but an http(s) URL that leaves the image grammar (a query, `#`, `%`, a
+  backslash, `..` outside a `.`-relative path), which Vite would read differently from the checks
   (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, see [Images](#images)), and slugs that are not one safe
   entry id (`ASTRO_GRAM_INVALID_SLUG`, see [Loader options](#loader-options)). `GramJsonLd`
   publishes only http(s) URLs as images.

@@ -4,7 +4,7 @@
 
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GramRecipeData } from '../../src/compile.ts';
 import { recipeImage } from '../../src/image.ts';
@@ -32,7 +32,6 @@ describe('recipeImage', () => {
     ['a `~/` alias', '~/assets/galette.jpg', '~/assets/galette.jpg'],
     ['an `@/` alias', '@/assets/galette.jpg', '@/assets/galette.jpg'],
     ['a scoped package', '@scope/images/galette.jpg', '@scope/images/galette.jpg'],
-    ['a public path', '/images/galette.jpg', '/images/galette.jpg'],
     ['an http URL', 'http://example.com/galette.jpg', 'http://example.com/galette.jpg'],
     ['an https URL', 'https://example.com/galette.jpg', 'https://example.com/galette.jpg'],
     ['an upper-case scheme', 'HTTPS://example.com/galette.jpg', 'HTTPS://example.com/galette.jpg'],
@@ -164,10 +163,8 @@ describe('recipeImage confinement to the base directory', () => {
 
   it.each([
     ['a `../` path', '../../outside/secret.png'],
-    ['a bare path climbing out', 'images/../../../outside/secret.png'],
     ['a sibling folder sharing the base prefix', '../../recipes-evil/photo.png'],
     ['a missing `../` path', '../../outside/missing.png'],
-    ['a missing bare path climbing out', 'images/../../../outside/missing.png'],
   ])('refuses %s leaving the base, without watching it', async (_, image) => {
     const result = await readIn(image);
 
@@ -207,6 +204,44 @@ describe('recipeImage confinement to the base directory', () => {
     expect(result.diagnostic?.message).toContain('`?`');
   });
 
+  // Vite turns `\\` into `/` and decodes `%`, so the checks would see one in-base file name.
+  it.each([
+    [
+      'a backslash path through a file named after it',
+      './a\\..\\..\\..\\outside\\secret.png',
+      'a\\..\\..\\..\\outside\\secret.png',
+    ],
+    ['a bare backslash path', 'a\\..\\..\\..\\outside\\secret.png', 'a\\..\\..\\..\\outside\\secret.png'],
+    ['a percent-encoded path', './%2e%2e/%2e%2e/outside/secret.png', '%2e%2e/%2e%2e/outside/secret.png'],
+    ['a fragment', '../../outside/secret.png#/../../recipes/galette/images/photo.png', undefined],
+  ])('refuses %s, a character outside the image grammar', async (_, image, literal) => {
+    if (literal !== undefined) {
+      await mkdir(dirname(join(recipesBase, 'galette', literal)), { recursive: true });
+      await writeFile(join(recipesBase, 'galette', literal), png);
+    }
+
+    const result = await readIn(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL' });
+  });
+
+  // Vite resolves an alias against its target, which these checks do not know.
+  it.each([
+    ['an alias climbing out of its target', '~/../../outside/secret.png'],
+    ['a bare path climbing out', 'images/../../../outside/secret.png'],
+    ['a missing bare path climbing out', 'images/../../../outside/missing.png'],
+    ['a bare path staying in the base', 'images/../images/photo.png'],
+  ])('refuses %s, a `..` segment outside a `.`-relative path', async (_, image) => {
+    const result = await readIn(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL' });
+    expect(result.diagnostic?.message).toContain('`..`');
+  });
+
   it('keeps reporting a missing file inside the base as not found, watching it', async () => {
     const result = await readIn('./images/missing.png');
 
@@ -216,8 +251,8 @@ describe('recipeImage confinement to the base directory', () => {
 
   it.each([
     ['a remote URL', 'https://example.com/galette.png'],
-    ['a public path', '/images/galette.png'],
     ['an alias', '~/assets/galette.png'],
+    ['an alias with the allowed punctuation', '@/assets/Crêpe (1) & co, ~v1+2_x.png'],
   ])('leaves %s to Astro', async (_, image) => {
     expect(await readIn(image)).toEqual({ src: image });
   });
@@ -258,9 +293,21 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
   it.each([
     ['a public asset', '/images/pub.png'],
     ['a file of the project', '/src/assets/photo.png'],
-    ['a path that exists nowhere', '/images/missing.png'],
   ])('leaves %s to Astro', async (_, image) => {
     expect(await readIn(image)).toEqual({ src: image });
+  });
+
+  // Astro fails the build on such a path anyway; Vite would read `/@fs/<path>` as that file.
+  it.each([
+    ['a path that exists nowhere', () => '/images/missing.png'],
+    ['a Vite `/@fs/` path', () => `/@fs${join(dir, 'outside/secret.png')}`],
+    ['a Vite `/@id/` path', () => `/@id${join(dir, 'outside/secret.png')}`],
+  ])('refuses %s, found neither in the public directory nor in the project', async (_, value) => {
+    const result = await readIn(value());
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_NOT_FOUND', file: 'galette.gram', line: 3 });
   });
 
   it('refuses an absolute filesystem path outside the project', async () => {

@@ -1,6 +1,6 @@
 ---
 title: "Confine the image files and the recipe discovery to the loader base"
-description: "A relative or bare local image must lie inside the loader base and a `/…` image inside the Astro project, symbolic links resolved; the recipe glob no longer follows symbolic links; aliases stay site configuration."
+description: "A non-http image value keeps to a character grammar; a relative or bare local image must lie inside the loader base and a `/…` image must be an existing file of the Astro project, symbolic links resolved; the recipe glob no longer follows symbolic links; alias targets stay site configuration."
 type: adr
 category: security
 tags:
@@ -64,6 +64,7 @@ answered:
 | `/src/assets/x.jpg`, present under the project root | the file under the project root |
 | an absolute filesystem path outside the project, present | that file, outside the project |
 | `/images/none.jpg`, present nowhere | nothing (Astro reports the image as not found) |
+| `/@fs/<absolute path>`, present nowhere under the project | the absolute file (Vite's own prefix) |
 
 So a `/…` value naming an existing file anywhere on the disk reaches the image pipeline. The same
 chain serves Astro's own `glob()` loader: this is Astro's behaviour, not one astro-gram added.
@@ -73,6 +74,11 @@ chain serves Astro's own `glob()` loader: this is Astro's behaviour, not one ast
 1. **Images outside `base`**: a `../` path, a bare value climbing out (`images/../../x.png`) or a
    symbolic link could publish any readable image file.
 2. **Absolute paths**: a `/…` value could name any existing image file on the filesystem.
+3. **Vite reads the value differently from a path check**: Astro's `vite-plugin-content-assets.js`
+   hands Vite only the part before `?`, Vite turns `\` into `/`, decodes `%` and reads prefixes
+   such as `/@fs/`, and resolves an alias against its target. Two review rounds of real
+   `astro build` probes found an escape through each, after a lexical check on the whole value
+   had passed.
 3. **Discovery walks symbolic links**: a link to `/` made every load walk the whole disk.
 
 ## Decision Drivers
@@ -89,8 +95,9 @@ chain serves Astro's own `glob()` loader: this is Astro's behaviour, not one ast
 
 1. **Probe as little as possible outside**: a relative or bare value whose path already leaves
    `base`, or a `/…` value climbing out of the project root, is refused before any filesystem
-   call. Only an absolute filesystem path is checked for existence, to tell it from a public
-   path that exists nowhere, which is left to Astro as before.
+   call, and so is a value outside the grammar. Only an absolute filesystem path is checked for
+   existence, to tell an existing file outside the project from a path that exists nowhere; both
+   are refused, with different codes.
 2. **Measured consumer impact**: the one known consumer, Carnet de Saveurs (`base:
    "./recipes"`, `pattern: "*/recipe.gram"`), has no symbolic link under `recipes/`; 225 of its
    229 recipes carry an `image`, all bare `images/<file>` values whose real path lies inside
@@ -110,8 +117,8 @@ does not follow symbolic links.
   `config.root`, `config.publicDir`).
 
 **Advantages**:
-- One rule, no configuration to get wrong; with queries refused on local values (see
-  *Decision*), closes every escape found, alias targets aside.
+- One rule, no configuration to get wrong; the values Vite could read differently from the
+  checks are refused by a character grammar rather than case by case.
 
 **Disadvantages**:
 - A site whose recipes use images outside `base` (a shared `../photos/` folder beside it) must
@@ -166,33 +173,37 @@ the loader reads.
 
 Option 1.
 
+- **Grammar**, checked first, before any resolution or filesystem call: an http(s) URL is left
+  to Astro with its query; any other value (relative, bare or alias, `/…`) may only carry
+  Unicode letters, marks and digits, spaces and `. _ ~ + - , ( ) & @ /`. Anything else (`?`,
+  `#`, `%`, `\`, `:`, `;`, quotes…) fails with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, located at the
+  `image` key. This is a refusal, not a truncation: Astro appends its own query to the import,
+  and these are exactly the characters Vite would read otherwise (query split, backslash as a
+  separator, percent-decoding).
+- **`..` segments** are allowed only in a `.`-prefixed value, which is confinement-checked
+  below. A bare value or an alias containing a `..` segment is refused with
+  `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`: Vite resolves an alias against its target, which the
+  loader does not know (a real build emitted `~/../../outside/secret.jpg` with `~` → `src`).
 - **Relative and bare local images** (a `.`-prefixed path, or a bare value naming a file next to
   the recipe): the path must lie inside `base`, then, once the file exists, its real path inside
-  the real path of `base`. A path that already leaves `base`, present or not, is refused unprobed;
-  so is a bare value whose path, read against the recipe's folder, climbs out of `base` (from a
-  recipe at the root of `base`, `images/../../x.png`), even one meant as an alias, since Astro
-  itself would read it as `./…` when such a file exists. Otherwise the error is
-  `ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, located at the `image` key, and the file is not watched. A
-  missing file inside `base` keeps `ASTRO_GRAM_IMAGE_NOT_FOUND`. Anywhere inside `base` is fine,
-  a shared `base/images/` folder included, and a symbolic link resolving inside `base` is
-  accepted; `astro dev` watches the link, not its target, so editing the target in place does
-  not reload the recipe.
-- **Queries**: any value other than an http(s) URL that contains `?` (relative, bare or alias,
-  `/…`) is refused with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, located at the `image` key, before
-  any resolution or filesystem probe. Astro's `vite-plugin-content-assets.js` hands Vite only
-  the part before `?`, while the checks above read the whole value, so `..` segments after the
-  `?` could lead them back into `base` or `public/` while Vite reads a file outside: a real
-  `astro build` emitted such a file. This is a refusal, not a truncation: Astro appends its own
-  query to the import. A `#` is not affected (Vite normalises the id before splitting it), and
-  http(s) URLs keep their queries.
-- **`/…` images**, in Vite's resolution order: a file of `config.publicDir` is accepted as a
-  public asset; otherwise a file under `config.root` must lie inside its real path; otherwise an
-  existing absolute filesystem path is refused; a path that exists nowhere is left to Astro, which
-  reports it. A value climbing out of the root (`/../x.png`) is refused unprobed. The error is
-  `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`.
-- **Aliases** (`~/assets/…`, `@/…`, `@scope/…`) stay out of scope: their roots are site
-  configuration (Vite or TypeScript paths), not recipe input. Only the lexical rule above
-  applies to them; where an alias target leads, inside the project or not, is not checked.
+  the real path of `base`. A path that already leaves `base`, present or not, is refused
+  unprobed with `ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, located at the `image` key, and the file is not
+  watched. A missing `.`-prefixed file inside `base` keeps `ASTRO_GRAM_IMAGE_NOT_FOUND`; a bare
+  value naming no file is deferred to Astro as an alias. Anywhere inside `base` is fine, a shared
+  `base/images/` folder included, and a symbolic link resolving inside `base` is accepted;
+  `astro dev` watches the link, not its target, so editing the target in place does not reload
+  the recipe.
+- **`/…` images** fail closed, in Vite's resolution order: a file of `config.publicDir` is
+  accepted as a public asset; otherwise a file under `config.root` must lie inside its real
+  path; otherwise an existing absolute filesystem path, or a value climbing out of the root
+  (`/../x.png`, refused unprobed), fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; anything else
+  fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`. Nothing is deferred to Vite, so its prefixes
+  (`/@fs/`, `/@id/`, `/@vite/`…) never reach it; Astro already failed the build on a missing
+  `/…` image (`ImageNotFound`, probed with a real build), so no working site loses anything.
+- **Out of scope**: alias targets themselves (`~/assets/…`, `@/…`, `@scope/…`). Their roots are
+  site configuration (Vite or TypeScript paths), not recipe input: an alias without `..` is
+  deferred to Astro as it is, wherever the site points it. So is an http(s) URL, which the
+  build does not read from the disk.
 - **Discovery**: the recipe glob sets tinyglobby's `followSymbolicLinks: false`. Through fdir, this
   skips every symbolic link, to a file or a directory, even one resolving inside `base`: such
   recipes are no longer listed. This is the simplest setting that closes the disk walk.
@@ -202,32 +213,37 @@ Option 1.
 ### Positive
 
 1. **One confinement rule**: every local file the loader reads or hands to Astro stays inside
-   the base, or inside the project for `/…` images.
+   the base, or inside the project for `/…` images, alias targets aside.
 2. **No disk walk**: a symbolic link under `base` cannot make a load traverse the filesystem.
 
 ### Negative
 
 1. **Compatibility break**: a `../` image leaving `base`, previously accepted, now fails `astro
    build` (and is logged by `astro dev`); so does an absolute filesystem path outside the
-   project. Mitigation: move the file under `base`, `public/` or `src/assets/`. A query on a
-   local, alias or `/…` value fails too, even one that would have stayed inside: remove it.
+   project. Mitigation: move the file under `base`, `public/` or `src/assets/`. A value outside
+   the grammar (a query, `%`, `#`, a backslash) and a bare or alias value with `..` fail too, even
+   when they would have stayed inside: write a plain `./` or `../` path instead.
 2. **Linked recipes are no longer discovered**: a recipe file or folder reached through a
    symbolic link, even one inside `base`, is ignored. Mitigation: commit the files themselves,
    or point `base` at the real folder.
 
 ### Neutral
 
-1. **Public assets and project files**: unchanged; only paths that left the project are refused.
+1. **Public assets and project files**: unchanged; paths that leave the project, and `/…` paths
+   naming no file, which Astro already failed on, are refused by astro-gram instead.
 
 ## Decision Outcome
 
 The escapes listed in #111 are refused with located errors, and the tests pin each of them with
 fixtures created at runtime: `../` and bare traversal, a symbolic link to a file and to a
 directory, a sibling folder sharing the base prefix, missing escaping paths, an absolute path
-outside the project, a project symbolic link leading outside, a query whose `..` segments lead
-the checks back inside (relative, bare and `/…` values, and one real `astro build`), and a
-symbolic link to a recipe folder outside `base` that is not walked. The one known consumer is
-unaffected by the confinement (see the scan above).
+outside the project, a project symbolic link leading outside, values outside the grammar (a
+query whose `..` lead the checks back inside, a backslash path through a file named after it,
+`%2e%2e`, `#`), `..` in a bare value or an alias, `/@fs/` and `/@id/` paths, and a symbolic link
+to a recipe folder outside `base` that is not walked. `test/integration/image-escape-build.test.ts`
+runs a real `astro build` for each escape a build had proven (the query, the backslash file,
+`/@fs/`, the alias `..`). These tests pin the escapes found; they do not prove there is no other.
+The one known consumer is unaffected: its 225 `image` values keep to the grammar.
 
 ## Related Decisions
 

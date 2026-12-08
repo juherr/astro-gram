@@ -18,4 +18,4 @@ playwright-report/
 .context/
 # Sites the integration tests build in a temporary directory
 test/fixtures/.schema-cache-*/
-test/fixtures/.image-query-*/
+test/fixtures/.image-escape-*/
