@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Julien Herr
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+when:
+  - event: push
+    branch: main
+  - event: pull_request
+
+steps:
+  - name: verify
+    image: node:26.14.0-bookworm@sha256:9f86aa4ebc43c4d83c6c53ed61ec5b969a5204c6c59af9ff36a1d566b9b6218f
+    commands:
+      # Match mise.toml: Bun runs scripts; Node runs the tools. The packaged
+      # consumer tests also exercise pnpm, so install its pinned version too.
+      - npm install --global bun@1.4.5 pnpm@12.26.0
+      - bun install --frozen-lockfile
+      - bun run verify
