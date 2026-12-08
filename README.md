@@ -844,7 +844,11 @@ would leave the collection, but it does not sanitize what an author writes.
   (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, see [Images](#images)).
   Recipe discovery does not follow symbolic links: a recipe file or folder reached through one is
   not loaded, even when it points inside `base`, so a link to `/` cannot make a build walk the
-  disk. Diagnostics name files relative to `base`, never by their absolute path.
+  disk. A recipe whose path Astro would read as another file, because a folder or file name
+  holds a `%` escape (`%2e%2e` is read as `..`), a `?` or a `#`, fails `astro build` with an
+  `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED` error (`astro dev` logs it and skips the recipe): Astro
+  resolves the recipe's image from that other path. Rename the folder or file. Diagnostics name
+  files relative to `base`, never by their absolute path.
 - **Refused:** `image` values other than relative paths, public paths and http(s) URLs (Vite
   aliases and package specifiers included, `ASTRO_GRAM_IMAGE_NOT_FOUND`),
   and any of them but an http(s) URL that leaves the image grammar (a query, `#`, `%`, a

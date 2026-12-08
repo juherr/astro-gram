@@ -17,9 +17,10 @@
  *   misnamed convention keys (`image-key-misnamed`, `date-key-misnamed`),
  *   non-ISO dates, recipes without ingredients or steps, no `image`
  *   (`image-missing`), an `image` whose file is absent
- *   (`image-file-missing`) or that astro-gram refuses (`image-invalid`).
+ *   (`image-file-missing`) or that astro-gram refuses (`image-invalid`), a
+ *   recipe path Astro cannot represent (`recipe-path-unsupported`).
  *
- * Recipes whose Gram compilation fails or whose `image` astro-gram refuses are
+ * Recipes whose path or Gram compilation fails or whose `image` astro-gram refuses are
  * conversion defects, and are left out of the build so that one of them does
  * not hide the others. A corpus that is
  * not a directory, or that leaves no recipe to build, is an error.
@@ -27,6 +28,7 @@
 import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import Validator from '@adobe/structured-data-validator';
 import { build } from 'astro';
 import { glob } from 'tinyglobby';
@@ -34,6 +36,7 @@ import { compileGramFile, type GramRecipeData } from '../src/compile.ts';
 import { readGramConfig } from '../src/config.ts';
 import { recipeImage } from '../src/image.ts';
 import { DEFAULT_PATTERN } from '../src/loader.ts';
+import { astroFindsFilePath } from '../src/paths.ts';
 import { IMAGE_ALT_KEY, IMAGE_KEY, PUBLISHED_KEY, recipeMetadata, SLUG_KEY, UPDATED_KEY } from '../src/meta.ts';
 import { makeBuildOutDir, repoRoot } from './helpers.ts';
 
@@ -233,6 +236,14 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
     const expected: { id: string; hasImage: boolean }[] = [];
     for (const file of files) {
       const id = folderId(file);
+      // The loader refuses a recipe whose path Astro would read as another file.
+      if (
+        !astroFindsFilePath(pathToFileURL(join(siteDir, '/')), `src/content/recipes/${file}`, join(recipesDir, file))
+      ) {
+        add(conversion, 'recipe-path-unsupported', { id, detail: file });
+        excluded.push(file);
+        continue;
+      }
       const { recipe, diagnostics } = await compileGramFile(join(recipesDir, file), {
         root: recipesDir,
         paths: config.paths,

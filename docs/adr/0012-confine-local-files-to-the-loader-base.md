@@ -254,6 +254,34 @@ Codes are `ASTRO_GRAM_IMAGE_*`, located at the `image` key.
   skips every symbolic link, to a file or a directory, even one resolving inside `base`: such
   recipes are no longer listed. This is the simplest setting that closes the disk walk.
 
+### Recipe paths Astro cannot represent
+
+Every check above reads the recipe's real location, but Vite resolves a relative image from the
+importer Astro rebuilds out of the entry's `filePath`:
+`fileURLToPath(new URL(filePath, config.root))` (`imageSrcToImportId` stores `filePath` as the
+`importer` parameter, `astro/dist/content/vite-plugin-content-assets.js` rebuilds it). URL
+parsing reads a folder literally named `%2e%2e` as `..` and cuts the path at a `?` (query) or a
+`#` (fragment), and `fileURLToPath` decodes any other `%XX`. A real build proved it: a recipe committed at
+`src/content/recipes/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/recipe.gram` with `image: './secret.png'`
+and a decoy `secret.png` beside it passed every check, and the build emitted the `secret.png`
+five levels above `base`, outside the project.
+
+- **Rule**: before compiling a recipe, the loader rebuilds its path exactly as Astro does, from
+  the `filePath` it stores and `config.root`. A recipe whose rebuilt path differs from its real
+  path (or that `fileURLToPath` refuses, as with `%2F`) fails with
+  `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED`, located at the file: `astro build` and `astro sync`
+  fail, `astro dev` logs it and skips the recipe, like any recipe error. The round trip is the
+  rule rather than a list of refused characters: spaces, accents and apostrophes survive it and
+  stay accepted, and any other character URL parsing alters is caught without being named.
+  `test/corpus-check.ts` applies the same check and reports such a recipe as
+  `recipe-path-unsupported`.
+- **Upstream**: this is an Astro defect, to report upstream. Astro's own content entries store
+  their `filePath` the same way and their images go through the same reconstruction, so a
+  Markdown or data entry under such a path should resolve its images from another file without
+  astro-gram (read in the source, not yet shown by a build). A fix there (passing
+  the importer as a file URL built with `pathToFileURL`, or as an absolute path) would make this
+  refusal unnecessary for new Astro versions, but not for the ones the package supports.
+
 ## Consequences
 
 ### Positive
@@ -296,7 +324,7 @@ leading outside, a public link leaving `public/`, and a symbolic link
 to a recipe folder outside `base` that is not walked. `test/integration/image-escape-build.test.ts`
 runs a real `astro build` for each escape a build had proven (the query, the backslash file,
 `/@fs/` with and without a decoy, the alias `..`, the `node_modules` link, the alias target
-link). These tests pin the escapes found; they do not prove there is no other.
+link) and for a recipe under `%2e%2e` folders. These tests pin the escapes found; they do not prove there is no other.
 The one known consumer is unaffected: its 225 `image` values keep to the grammar.
 
 ## Related Decisions
@@ -310,7 +338,11 @@ The one known consumer is unaffected: its 225 `image` values keep to the grammar
 
 - [Issue #111](https://github.com/juherr/astro-gram/issues/111) - Confine image paths and the
   recipe glob to the loader base.
-- `src/image.ts` (`recipeImage`, `projectImage`), `src/loader.ts` (`listRecipes`).
+- `src/image.ts` (`recipeImage`, `projectImage`), `src/loader.ts` (`listRecipes`, `syncFile`),
+  `src/paths.ts` (`astroFindsFilePath`).
+- `node_modules/astro/dist/assets/utils/resolveImports.js` (`imageSrcToImportId`) and
+  `node_modules/astro/dist/content/vite-plugin-content-assets.js` (the `importer` rebuilt with
+  `new URL(importerParam, settings.config.root)`).
 - `node_modules/tinyglobby/dist/index.mjs` (0.2.17, `followSymbolicLinks` mapped to fdir's
   `resolveSymlinks` and `excludeSymlinks`), `node_modules/fdir/dist/index.mjs` (6.5.0, `walk`).
 
@@ -331,6 +363,7 @@ The one known consumer is unaffected: its 225 `image` values keep to the grammar
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
 | Confinement implemented with tests, awaiting approval | src/image.ts, src/loader.ts | - | pending |
+| Recipe paths Astro rebuilds as another file refused, Astro defect to report upstream | src/loader.ts, src/paths.ts | - | pending |
 
 **Summary:** ADR proposed with its implementation on the branch of #111.
 

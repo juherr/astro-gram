@@ -41,7 +41,8 @@ function createContext(root: string) {
   const log = (level: string) => (message: string) => logs.push({ level, message });
   const context = {
     collection: 'recipes',
-    config: { root: pathToFileURL(root), publicDir: pathToFileURL(join(root, 'public')) },
+    // Astro's `config.root` ends with a slash (astro/dist/core/config/schemas/relative.js, `resolveDirAsUrl`).
+    config: { root: pathToFileURL(join(root, '/')), publicDir: pathToFileURL(join(root, 'public')) },
     logger: { info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') },
     generateDigest: (data: unknown) => {
       if (typeof data === 'object' && data !== null && 'version' in data) digestInputs.push(data);
@@ -1003,6 +1004,68 @@ describe('gramLoader path confinement', () => {
     const loading = gramLoader({ base: './recipes' }).load(context);
 
     await expect(loading).rejects.toThrow(/recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE: /);
+  });
+});
+
+describe('gramLoader recipe paths Astro cannot represent', () => {
+  let root: string;
+  const recipe = (title: string) => `---\ntitle: ${title}\nimage: './photo.png'\n---\nMix @flour{250 g}.\n`;
+
+  async function addRecipe(file: string, title: string): Promise<void> {
+    await mkdir(join(root, 'recipes', file, '..'), { recursive: true });
+    await writeFile(join(root, 'recipes', file), recipe(title));
+    await writeFile(join(root, 'recipes', file, '../photo.png'), 'not really a png');
+  }
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-recipe-path-'));
+    await addRecipe('crepes.gram', 'Crêpes');
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  // Astro rebuilds a content image's importer as `new URL(filePath, root)`: these
+  // folder names would make it a file elsewhere, from which Vite resolves `./photo.png`.
+  it.each([
+    ['`%2e%2e` folders, read as `..`', '%2e%2e/%2e%2e/%2e%2e/recipe.gram'],
+    ['a `?` in a folder name, read as a query', 'a?b/recipe.gram'],
+    ['a `#` in a folder name, read as a fragment', 'c#d/recipe.gram'],
+    ['a `%2F` folder, which `fileURLToPath` refuses', '%2F/recipe.gram'],
+  ])('fails the build on a recipe under %s', async (_, file) => {
+    await addRecipe(file, 'Escape');
+    const { context, entries } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes' }).load(context);
+
+    const label = `recipes/${file}`.replace(/[.?#%]/g, '\\$&');
+    await expect(loading).rejects.toThrow(new RegExp(`${label} error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: `));
+    expect([...entries.keys()]).toEqual(['crepes']);
+  });
+
+  it('logs the refused recipe in dev and loads the others', async () => {
+    await addRecipe('%2e%2e/recipe.gram', 'Escape');
+    const { context, entries, logs } = createContext(root);
+    (context as { watcher?: unknown }).watcher = new FakeWatcher();
+
+    await gramLoader({ base: './recipes' }).load(context);
+
+    expect([...entries.keys()]).toEqual(['crepes']);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/%2e%2e\/recipe\.gram error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: /),
+    });
+  });
+
+  it('accepts nested folders and names with spaces, accents and apostrophes', async () => {
+    await addRecipe('desserts/tartes/flan.gram', 'Flan');
+    await addRecipe("plats d'été/crème brûlée.gram", 'Crème brûlée');
+    const { context, entries } = createContext(root);
+
+    await gramLoader({ base: './recipes' }).load(context);
+
+    expect([...entries.keys()].sort()).toEqual(['crepes', 'desserts/tartes/flan', "plats d'été/crème brûlée"]);
   });
 });
 

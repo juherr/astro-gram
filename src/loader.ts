@@ -24,7 +24,7 @@ import {
 } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
-import { toPosixRelative } from './paths.ts';
+import { astroFindsFilePath, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 
@@ -305,6 +305,19 @@ async function syncFile(
   { baseDir, file, prefix, previousId, owners, config }: FileToSync,
 ): Promise<SyncedFile> {
   const entry = resolve(baseDir, file);
+  // Astro resolves the recipe's image from the path stored as `filePath`: one it reads as
+  // another file would let Vite import an image from anywhere, past every check below.
+  if (!astroFindsFilePath(context.config.root, `${prefix}${file}`, entry)) {
+    const diagnostics = [
+      errorDiagnostic(
+        'ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED',
+        'Astro cannot locate this recipe from its path: a `%` escape, `?` or `#` in a folder or file name makes it read another path; rename it.',
+        { file },
+      ),
+    ];
+    logDiagnostics(context, diagnostics, prefix);
+    return { diagnostics, watched: new Set([file]), duplicate: false, id: undefined };
+  }
   const compiled = await compileGramFile(entry, { root: baseDir, paths: config.paths });
   const { recipe, source, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;

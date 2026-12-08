@@ -31,6 +31,8 @@ async function write(path: string, content: string | Buffer): Promise<void> {
 interface Site {
   /** The `image` value of the recipe, given the site root. */
   image: (root: string) => string;
+  /** The recipe folder, relative to the base. Defaults to `galette`. */
+  folder?: string;
   /** A file to create in the recipe folder, named literally. */
   literal?: string;
   /** A copy of the PNG to create at this path relative to the site root, given the site root. */
@@ -45,7 +47,7 @@ interface Site {
  * `galette/`; `secret/secret.png` lies inside the project but outside the base,
  * `src/content/recipes/photo.png` inside it.
  */
-async function createSite({ image, literal, decoy, links, config }: Site): Promise<void> {
+async function createSite({ image, folder = 'galette', literal, decoy, links, config }: Site): Promise<void> {
   // Inside the repository, so that `astro` and `astro-gram` resolve from its node_modules.
   root = await mkdtemp(join(fixturesDir, '.image-escape-'));
   await write(join(root, 'astro.config.mjs'), config ?? 'export default {};\n');
@@ -61,14 +63,14 @@ export const collections = {
   );
   await write(join(root, 'secret/secret.png'), PNG);
   await write(join(root, 'src/content/recipes/photo.png'), PNG);
-  if (literal !== undefined) await write(join(root, 'src/content/recipes/galette', literal), PNG);
+  if (literal !== undefined) await write(join(root, 'src/content/recipes', folder, literal), PNG);
   if (decoy !== undefined) await write(join(root, decoy(root)), PNG);
   for (const [link, target] of Object.entries(links ?? {})) {
     await mkdir(dirname(join(root, link)), { recursive: true });
     await symlink(join(root, target), join(root, link));
   }
   await write(
-    join(root, 'src/content/recipes/galette/recipe.gram'),
+    join(root, 'src/content/recipes', folder, 'recipe.gram'),
     `---\ntitle: Galette\nimage: '${image(root)}'\n---\nMix @flour{250 g}.\n`,
   );
   await write(join(root, 'src/pages/index.astro'), '<p>recipes</p>\n');
@@ -148,5 +150,18 @@ describe('build with an image value that would escape the base', () => {
     const building = build({ root, logLevel: 'silent' });
 
     await expect(building).rejects.toThrow(new RegExp(`galette/recipe\\.gram:3:1 error ${code}: `));
+  });
+
+  // Astro rebuilt the importer as `new URL(filePath, root)`, which reads each `%2e%2e` as `..`:
+  // Vite resolved `./secret.png` from `secret/recipe.gram`, while the checks saw the copy
+  // next to the recipe.
+  it('fails on a recipe under folders named `%2e%2e`, whose image Astro would resolve elsewhere', async () => {
+    await createSite({ image: () => './secret.png', folder: '%2e%2e/%2e%2e/%2e%2e/secret', literal: 'secret.png' });
+
+    const building = build({ root, logLevel: 'silent' });
+
+    await expect(building).rejects.toThrow(
+      /recipes\/%2e%2e\/%2e%2e\/%2e%2e\/secret\/recipe\.gram error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: /,
+    );
   });
 });
