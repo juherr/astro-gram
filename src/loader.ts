@@ -187,11 +187,13 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         const entry = resolve(baseDir, file);
         const dirs = imageDirectories(context, baseDir);
         const image = await recipeImage(data as unknown as GramRecipeData, entry, file, undefined, dirs);
-        if (image.diagnostic !== undefined && image.diagnostic.code !== 'ASTRO_GRAM_IMAGE_NOT_FOUND') {
+        // Only a missing relative or bare image comes with its file, inside the base, which later
+        // reloads can check; a missing `/…` image names none, so its entry is not kept either.
+        const keptMissing = image.diagnostic?.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' && image.file !== undefined;
+        if (image.diagnostic !== undefined && !keptMissing) {
           context.store.delete(id);
           return {};
         }
-        // A missing image file is a local one, so inside the base.
         return {
           id,
           ...(image.file === undefined ? {} : { image: { file: image.file, within: image.within ?? baseDir } }),

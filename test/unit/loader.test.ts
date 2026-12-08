@@ -1036,6 +1036,22 @@ describe('gramLoader in dev', () => {
       expect(logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(1);
     });
 
+    it('removes a persisted entry whose image went missing while dev was stopped', async () => {
+      // Unlike a missing relative image, a missing `/…` value names no file whose later swap the
+      // loader could check: the entry is not kept.
+      const first = await startDev();
+      expect(first.entries.has('galette')).toBe(true);
+
+      await rm(join(recipes, 'photos/galette.jpg'));
+      await restartDev(first);
+
+      expect(first.logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
+      });
+      expect(first.entries.has('galette')).toBe(false);
+    });
+
     it('keeps the last valid version when the recipe breaks and its image stays in the project', async () => {
       const { emit, entries } = await startDev();
       const galette = entries.get('galette');

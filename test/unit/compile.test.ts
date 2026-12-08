@@ -312,6 +312,27 @@ describe('compileGramFile path confinement', () => {
     expect(JSON.stringify(result.diagnostics)).not.toContain(dir);
   });
 
+  it('refuses a module reached through a `paths:` alias whose folder is a symlink pointing outside', async () => {
+    await symlink(join(dir, 'outside'), join(base, '_linked'));
+    await writeFile(
+      join(base, 'uses-alias.gram'),
+      recipe('@use "@sec/secret.gram" as &s\n\nMix @flour{100 g} with &s{}.'),
+    );
+
+    const result = await compileGramFile(join(base, 'uses-alias.gram'), { root: base, paths: { sec: './_linked' } });
+
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        severity: 'error',
+        code: 'ASTRO_GRAM_PATH_OUTSIDE_ROOT',
+        file: 'uses-alias.gram',
+        line: 4,
+      }),
+    );
+    expect(result.dependencies.map((d) => d.path)).toEqual(['uses-alias.gram']);
+    expect(JSON.stringify(result)).not.toContain('Add @salt');
+  });
+
   it('refuses a recipe file that is a symlink pointing outside the base directory', async () => {
     await symlink(join(dir, 'outside/secret.gram'), join(base, 'leak.gram'));
 
