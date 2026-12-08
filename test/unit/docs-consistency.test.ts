@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { repoRoot } from '../helpers.ts';
 
 // The contributor and agent instructions name ADRs, scripts and banned suppressions that live
@@ -23,20 +24,27 @@ function section(markdown: string, title: string): string {
   return end === -1 ? rest : rest.slice(0, end);
 }
 
+/** The `status` and `title` of an ADR's frontmatter. */
+function adrMetadata(source: string, file: string): { status: string | undefined; title: string | undefined } {
+  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(source);
+  if (!frontmatter?.[1]) throw new Error(`${file} has no frontmatter`);
+  const { status, title } = parse(frontmatter[1]) as { status?: string; title?: string };
+  return { status, title };
+}
+
 const adrDir = join(repoRoot, 'docs/adr');
 const adrs = readdirSync(adrDir)
   .filter((file) => /^\d{4}-.+\.md$/.test(file))
   .sort()
-  .map((file) => {
-    const frontmatter = /^---\n([\s\S]*?)\n---/.exec(readFileSync(join(adrDir, file), 'utf-8'));
-    if (!frontmatter?.[1]) throw new Error(`${file} has no frontmatter`);
-    const body = frontmatter[1];
-    const field = (name: string) => new RegExp(`^${name}: *"?(.*?)"?$`, 'm').exec(body)?.[1];
-    return { number: file.slice(0, 4), file, status: field('status'), title: field('title') };
-  });
+  .map((file) => ({ number: file.slice(0, 4), file, ...adrMetadata(readFileSync(join(adrDir, file), 'utf-8'), file) }));
 const accepted = adrs.filter((adr) => adr.status === 'accepted');
 
 describe('docs consistency', () => {
+  it('reads ADR frontmatter as YAML, whatever the quoting', () => {
+    const source = "---\ntitle: 'Quoted: with a colon'\nstatus: 'accepted'\n---\n\n# Body\n";
+    expect(adrMetadata(source, 'synthetic.md')).toEqual({ status: 'accepted', title: 'Quoted: with a colon' });
+  });
+
   it('finds the ADRs and at least one accepted one', () => {
     expect(accepted.length).toBeGreaterThan(0);
   });
