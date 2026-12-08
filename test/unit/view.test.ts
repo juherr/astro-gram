@@ -576,6 +576,40 @@ describe('names that Object.prototype also holds (#112)', () => {
       { kind: 'ingredient', name: 'toString' },
     ]);
   });
+
+  describe('a token whose id is `constructor`, with an empty registry', () => {
+    const step = (content: unknown[]) => {
+      const block = stepSections(synthetic(content), { lang: 'en' }).sections[0]?.blocks[0];
+      return block?.kind === 'steps' ? block.steps[0] : undefined;
+    };
+
+    it('names cookware by its id', () => {
+      expect(step([{ type: 'cookware', id: 'constructor' }])?.parts[0]).toMatchObject({
+        kind: 'cookware',
+        name: 'constructor',
+      });
+    });
+
+    it('names a reference by its id', () => {
+      expect(step([{ type: 'reference', id: 'constructor' }])?.parts[0]).toMatchObject({
+        kind: 'reference',
+        name: 'constructor',
+      });
+    });
+
+    it('names the parent of a composite by its id', () => {
+      const composite = { parent: 'constructor', quantity: 1, unit: 'g' };
+
+      expect(step([{ id: 'flour', composite }])?.parts[0]).toMatchObject({
+        kind: 'ingredient',
+        parent: '1 g constructor',
+      });
+    });
+
+    it('names a declared result by its id', () => {
+      expect(step(['Mix', { type: 'declaration', id: 'constructor' }])?.results).toEqual(['constructor']);
+    });
+  });
 });
 
 /** A recipe of one untitled section whose single step holds `content`, plus an unknown block. */
