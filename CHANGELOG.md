@@ -63,6 +63,9 @@ and the fix belongs upstream (#70).
   validated against an ISO 8601 profile
 - Mark an optional ingredient in `recipeIngredient` with the localized label `GramIngredients`
   shows (`1 gousse vanille (optionnel)`), only when every mention of it is optional (#71)
+- Format `recipeIngredient` amounts in the language `GramIngredients` uses: a recipe without
+  `language` on a site whose loader `locale` is `fr` publishes `1,5 dl cream (optionnel)`, as the
+  page shows it; `inLanguage` stays the recipe's own `language` (#77)
 - Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
   that lists unreadable values in `issues` instead of guessing them
 - Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`
