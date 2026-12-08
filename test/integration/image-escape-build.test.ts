@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { build } from 'astro';
@@ -16,9 +16,24 @@ const PNG = Buffer.from(
   'base64',
 );
 
+// A 2×1 PNG for the image inside the base, so that its emitted copy cannot be the secret's.
+const PHOTO = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwPAfAAcAAf9+CLHQAAAAAElFTkSuQmCC',
+  'base64',
+);
+
 const ALIAS_CONFIG = `import { fileURLToPath } from 'node:url';
 
 export default { vite: { resolve: { alias: { '~': fileURLToPath(new URL('./src', import.meta.url)) } } } };
+`;
+
+// A page that renders the recipe image, so that a build emits it.
+const PHOTO_PAGE = `---
+import { getCollection } from 'astro:content';
+
+const [recipe] = await getCollection('recipes');
+---
+<img src={recipe.data.image.src} alt="" />
 `;
 
 let root = '';
@@ -40,6 +55,8 @@ interface Site {
   /** Symbolic links to create, both paths relative to the site root: link path → target. */
   links?: Record<string, string>;
   config?: string;
+  /** The source of `src/pages/index.astro`. */
+  page?: string;
 }
 
 /**
@@ -47,7 +64,7 @@ interface Site {
  * `galette/`; `secret/secret.png` lies inside the project but outside the base,
  * `src/content/recipes/photo.png` inside it.
  */
-async function createSite({ image, folder = 'galette', literal, decoy, links, config }: Site): Promise<void> {
+async function createSite({ image, folder = 'galette', literal, decoy, links, config, page }: Site): Promise<void> {
   // Inside the repository, so that `astro` and `astro-gram` resolve from its node_modules.
   root = await mkdtemp(join(fixturesDir, '.image-escape-'));
   await write(join(root, 'astro.config.mjs'), config ?? 'export default {};\n');
@@ -62,7 +79,7 @@ export const collections = {
 `,
   );
   await write(join(root, 'secret/secret.png'), PNG);
-  await write(join(root, 'src/content/recipes/photo.png'), PNG);
+  await write(join(root, 'src/content/recipes/photo.png'), PHOTO);
   if (literal !== undefined) await write(join(root, 'src/content/recipes', folder, literal), PNG);
   if (decoy !== undefined) await write(join(root, decoy(root)), PNG);
   for (const [link, target] of Object.entries(links ?? {})) {
@@ -73,7 +90,7 @@ export const collections = {
     join(root, 'src/content/recipes', folder, 'recipe.gram'),
     `---\ntitle: Galette\nimage: '${image(root)}'\n---\nMix @flour{250 g}.\n`,
   );
-  await write(join(root, 'src/pages/index.astro'), '<p>recipes</p>\n');
+  await write(join(root, 'src/pages/index.astro'), page ?? '<p>recipes</p>\n');
 }
 
 describe('build with an image value that would escape the base', () => {
@@ -88,6 +105,22 @@ describe('build with an image value that would escape the base', () => {
     // Left in place rather than removed under a pending write; .gitignore covers it.
     if (!existsSync(store)) throw new Error(`Astro wrote no content store within 5 s; ${site} is left in place.`);
     await rm(site, { recursive: true, force: true });
+  });
+
+  // The control for every case below: the same site, with an image inside the base, builds and
+  // emits that image, so a refusal there cannot come from a harness that builds nothing.
+  it('builds a recipe whose image lies inside the base and emits that image', async () => {
+    await createSite({ image: () => '../photo.png', page: PHOTO_PAGE });
+
+    await build({ root, logLevel: 'silent' });
+
+    const dist = join(root, 'dist');
+    const files = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith('.png'));
+    const contents = await Promise.all(files.map(async (file) => [file, await readFile(join(dist, file))] as const));
+    const photos = contents.filter(([, content]) => content.equals(PHOTO)).map(([file]) => file);
+    expect(photos).toHaveLength(1);
+    expect(contents.filter(([, content]) => content.equals(PNG))).toEqual([]);
+    expect(await readFile(join(dist, 'index.html'), 'utf-8')).toContain(`src="/${photos[0]}"`);
   });
 
   // Each value made a real build emit the secret file before astro-gram refused it.
