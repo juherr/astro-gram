@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { build } from 'astro';
@@ -35,6 +35,8 @@ interface Site {
   literal?: string;
   /** A copy of the PNG to create at this path relative to the site root, given the site root. */
   decoy?: (root: string) => string;
+  /** Symbolic links to create, both paths relative to the site root: link path → target. */
+  links?: Record<string, string>;
   config?: string;
 }
 
@@ -43,7 +45,7 @@ interface Site {
  * `galette/`; `secret/secret.png` lies inside the project but outside the base,
  * `src/content/recipes/photo.png` inside it.
  */
-async function createSite({ image, literal, decoy, config }: Site): Promise<void> {
+async function createSite({ image, literal, decoy, links, config }: Site): Promise<void> {
   // Inside the repository, so that `astro` and `astro-gram` resolve from its node_modules.
   root = await mkdtemp(join(fixturesDir, '.image-escape-'));
   await write(join(root, 'astro.config.mjs'), config ?? 'export default {};\n');
@@ -61,6 +63,10 @@ export const collections = {
   await write(join(root, 'src/content/recipes/photo.png'), PNG);
   if (literal !== undefined) await write(join(root, 'src/content/recipes/galette', literal), PNG);
   if (decoy !== undefined) await write(join(root, decoy(root)), PNG);
+  for (const [link, target] of Object.entries(links ?? {})) {
+    await mkdir(dirname(join(root, link)), { recursive: true });
+    await symlink(join(root, target), join(root, link));
+  }
   await write(
     join(root, 'src/content/recipes/galette/recipe.gram'),
     `---\ntitle: Galette\nimage: '${image(root)}'\n---\nMix @flour{250 g}.\n`,
@@ -122,6 +128,19 @@ describe('build with an image value that would escape the base', () => {
       'an alias climbing out of its target',
       { image: () => '~/../secret/secret.png', config: ALIAS_CONFIG },
       'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+    ],
+    [
+      'a bare path that a committed `node_modules` link resolves as a package',
+      {
+        image: () => 'evil/secret.png',
+        links: { 'src/content/recipes/galette/node_modules/evil': 'secret' },
+      },
+      'ASTRO_GRAM_IMAGE_NOT_FOUND',
+    ],
+    [
+      'an alias whose target holds a link leading out of the project',
+      { image: () => '~/leak.png', links: { 'src/leak.png': 'secret/secret.png' }, config: ALIAS_CONFIG },
+      'ASTRO_GRAM_IMAGE_NOT_FOUND',
     ],
   ])('fails on %s at the line of the key', async (_, site, code) => {
     await createSite(site);

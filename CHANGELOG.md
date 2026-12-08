@@ -44,6 +44,12 @@ and the fix belongs upstream (#70).
   digits, spaces and `. _ ~ + - , ( ) & @ /`, with `..` only after a leading `.` and no `/@…`
   first segment (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`). Recipe discovery no longer follows symbolic links, so
   recipes reached through one are not loaded (#111, ADR-0012)
+- **Breaking:** read a bare `image` value as a path relative to the recipe file, which must name
+  an existing file inside `base` (`ASTRO_GRAM_IMAGE_NOT_FOUND` otherwise): Vite aliases and
+  package specifiers (`~/…`, `@/…`, `@scope/…`) are no longer supported in recipes, since Vite
+  resolved them against targets the loader cannot check. Write `/src/assets/x.jpg` instead of
+  `~/assets/x.jpg`. A public asset reached through a symbolic link must also stay inside the
+  public directory (`ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`) (#111, ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
   and a page importing only native components does not bundle `gram.css`

@@ -830,11 +830,21 @@ describe('gramLoader images', () => {
     expect((entries.get('bare')?.data as { image?: unknown }).image).toBe('./photo.jpg');
   });
 
-  it('passes remote URLs and aliases through unchanged', async () => {
+  it('passes remote URLs through unchanged', async () => {
     const { entries } = await loadImages();
 
     expect((entries.get('remote')?.data as { image?: unknown }).image).toBe('https://example.com/images/galette.jpg');
-    expect((entries.get('alias')?.data as { image?: unknown }).image).toBe('~/assets/galette.jpg');
+  });
+
+  it('fails with the location of an `image` naming a Vite alias, which recipes may not use', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/image-alias' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      /test\/fixtures\/image-alias\/alias\.gram:3:1 error ASTRO_GRAM_IMAGE_NOT_FOUND: .*~\/assets\/galette\.jpg.*aliases/,
+    );
+    expect(entries.size).toBe(0);
   });
 
   it('adds no `image` to recipes without one', async () => {

@@ -28,10 +28,6 @@ describe('recipeImage', () => {
     ['a relative path', './photo.jpg', './photo.jpg'],
     ['a parent-relative path that stays in the base', '../images/photo.jpg', '../images/photo.jpg'],
     ['a bare file name that exists', 'photo.jpg', './photo.jpg'],
-    ['a bare alias', 'missing.jpg', 'missing.jpg'],
-    ['a `~/` alias', '~/assets/galette.jpg', '~/assets/galette.jpg'],
-    ['an `@/` alias', '@/assets/galette.jpg', '@/assets/galette.jpg'],
-    ['a scoped package', '@scope/images/galette.jpg', '@scope/images/galette.jpg'],
     ['an http URL', 'http://example.com/galette.jpg', 'http://example.com/galette.jpg'],
     ['an https URL', 'https://example.com/galette.jpg', 'https://example.com/galette.jpg'],
     ['an upper-case scheme', 'HTTPS://example.com/galette.jpg', 'HTTPS://example.com/galette.jpg'],
@@ -41,6 +37,29 @@ describe('recipeImage', () => {
 
     expect(result.diagnostic?.code).not.toBe('ASTRO_GRAM_IMAGE_UNSUPPORTED_URL');
     if (src !== undefined) expect(result.src).toBe(src);
+  });
+
+  // A bare value is a path relative to the recipe file, never handed to Vite to resolve as an alias.
+  it.each([
+    ['a bare file name that exists nowhere', 'missing.jpg'],
+    ['a `~/` alias', '~/assets/galette.jpg'],
+    ['an `@/` alias', '@/assets/galette.jpg'],
+    ['a scoped package', '@scope/images/galette.jpg'],
+    ['a package specifier', 'some-package/galette.jpg'],
+  ])('refuses %s, naming no file next to the recipe, as not found', async (_, image) => {
+    const result = await read(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBe(join(base, image));
+    expect(result.diagnostic).toMatchObject({
+      severity: 'error',
+      code: 'ASTRO_GRAM_IMAGE_NOT_FOUND',
+      file: 'galette.gram',
+      line: 3,
+      column: 1,
+    });
+    expect(result.diagnostic?.message).toContain('relative to the recipe file');
+    expect(result.diagnostic?.message).toContain('aliases');
   });
 
   it.each([
@@ -249,12 +268,38 @@ describe('recipeImage confinement to the base directory', () => {
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_NOT_FOUND', file: 'galette/recipe.gram' });
   });
 
-  it.each([
-    ['a remote URL', 'https://example.com/galette.png'],
-    ['an alias', '~/assets/galette.png'],
-    ['an alias with the allowed punctuation', '@/assets/Crêpe (1) & co, ~v1+2_x.png'],
-  ])('leaves %s to Astro', async (_, image) => {
+  it('leaves a remote URL to Astro', async () => {
+    const image = 'https://example.com/galette.png';
+
     expect(await readIn(image)).toEqual({ src: image });
+  });
+
+  it('accepts a bare path with the allowed punctuation, made relative', async () => {
+    const name = 'images/Crêpe (1) & co, ~v1+2_x @2.png';
+    await writeFile(join(recipesBase, 'galette', name), png);
+
+    expect(await readIn(name)).toEqual({ src: `./${name}`, file: join(recipesBase, 'galette', name) });
+  });
+
+  // Vite would resolve the missing `evil/…` as a package from the recipe folder, following the link out of the base.
+  it('refuses a bare path that a committed `node_modules` link would resolve as a package', async () => {
+    await mkdir(join(recipesBase, 'galette/node_modules'));
+    await symlink(join(dir, 'outside'), join(recipesBase, 'galette/node_modules/evil'));
+
+    const result = await readIn('evil/secret.png');
+
+    expect(result.src).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_NOT_FOUND' });
+  });
+
+  it('refuses an alias whose target holds a link leading outside, as not found next to the recipe', async () => {
+    await mkdir(join(dir, 'src'));
+    await symlink(join(dir, 'outside/secret.png'), join(dir, 'src/leak.png'));
+
+    const result = await readIn('~/leak.png');
+
+    expect(result.src).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_NOT_FOUND' });
   });
 });
 
@@ -358,6 +403,25 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
 
     expect(result.src).toBeUndefined();
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT' });
+  });
+
+  // Vite serves the public file, so a link there must not lead out of the public directory, even into the project.
+  it.each([
+    ['outside the project', 'outside/secret.png'],
+    ['into the project', 'site/src/assets/photo.png'],
+  ])('refuses a public asset whose symbolic link leads out of the public directory, %s', async (_, target) => {
+    await symlink(join(dir, target), join(site, 'public/images/leak.png'));
+
+    const result = await readIn('/images/leak.png');
+
+    expect(result.src).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT', line: 3, column: 1 });
+  });
+
+  it('accepts a public asset whose symbolic link stays in the public directory', async () => {
+    await symlink(join(site, 'public/images/pub.png'), join(site, 'public/images/link.png'));
+
+    expect(await readIn('/images/link.png')).toEqual({ src: '/images/link.png' });
   });
 
   // Astro hands Vite only the part before `?`; the `..` after it lead the checks back into public/.
