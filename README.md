@@ -265,7 +265,9 @@ shared `images/` folder named `../images/crepes.jpg` from a recipe folder), but 
 leaves it (`../../photos/crepes.jpg`, `images/../../crepes.jpg`, a symbolic link pointing
 outside) fails `astro build` with an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the
 key, whether the file exists or not; `astro dev` logs it, skips the recipe and does not watch
-the file. A bare value whose path leaves `base` is refused too, even one meant as an alias. A path
+the file. A bare value whose path leaves `base` is refused too, even one meant as an alias. A
+symbolic link inside `base` that resolves inside it is accepted; `astro dev` then watches the
+link, not its target, so editing the target file in place does not reload the recipe. A path
 with one leading `/` is resolved as Vite does: a file of the public directory is a public asset, a
 file under the project root (`/src/assets/crepes.jpg`) must lie inside it, and an existing
 absolute filesystem path outside the project fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; a `/`
@@ -274,7 +276,8 @@ are not checked. See [ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-
 
 Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser
-refuses (`https://` alone, a space in the host) and control characters fail
+refuses (`https://` alone, a space in the host), control characters, and a query (`?`) in any
+value other than an http(s) URL (a relative path, a bare value or alias, a `/…` path) fail
 `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
 logs it and skips the recipe. Without `gramSchema`, `data.image` stays the string as written, and
 `GramJsonLd` refuses a value that is not an absolute http(s) URL rather than publishing a relative
@@ -833,7 +836,8 @@ would leave the collection, but it does not sanitize what an author writes.
   Recipe discovery does not follow symbolic links: a recipe file or folder reached through one is
   not loaded, even when it points inside `base`, so a link to `/` cannot make a build walk the
   disk. Diagnostics name files relative to `base`, never by their absolute path.
-- **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs
+- **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs,
+  and a query (`?`) on any of them but an http(s) URL, since Vite reads only the part before it
   (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, see [Images](#images)), and slugs that are not one safe
   entry id (`ASTRO_GRAM_INVALID_SLUG`, see [Loader options](#loader-options)). `GramJsonLd`
   publishes only http(s) URLs as images.

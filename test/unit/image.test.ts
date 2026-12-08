@@ -36,6 +36,7 @@ describe('recipeImage', () => {
     ['an http URL', 'http://example.com/galette.jpg', 'http://example.com/galette.jpg'],
     ['an https URL', 'https://example.com/galette.jpg', 'https://example.com/galette.jpg'],
     ['an upper-case scheme', 'HTTPS://example.com/galette.jpg', 'HTTPS://example.com/galette.jpg'],
+    ['an https URL with a query', 'https://example.com/galette.jpg?w=800', 'https://example.com/galette.jpg?w=800'],
   ])('accepts %s', async (_, image, src) => {
     const result = await read(image);
 
@@ -191,6 +192,21 @@ describe('recipeImage confinement to the base directory', () => {
     }
   });
 
+  // Astro hands Vite only the part before `?`, so the `..` after it would lead the checks back into the base.
+  it.each([
+    ['a relative path', '../../outside/secret.png?astroContentImageFlag=&/../../recipes/galette/images/photo.png'],
+    ['a bare path', 'images/../../../outside/secret.png?a=&/../../recipes/galette/images/photo.png'],
+    ['a relative path inside the base', './images/photo.png?w=10'],
+    ['an alias', '~/assets/galette.png?w=10'],
+  ])('refuses %s carrying a query, without watching it', async (_, image) => {
+    const result = await readIn(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL' });
+    expect(result.diagnostic?.message).toContain('`?`');
+  });
+
   it('keeps reporting a missing file inside the base as not found, watching it', async () => {
     const result = await readIn('./images/missing.png');
 
@@ -273,5 +289,29 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
 
     expect(result.src).toBeUndefined();
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT' });
+  });
+
+  // Astro hands Vite only the part before `?`; the `..` after it lead the checks back into public/.
+  it.each([
+    [
+      'an absolute path outside the project',
+      () => {
+        const path = join(dir, 'outside/secret.png');
+        const depth = path.split('/').filter(Boolean).length;
+        return `${path}?astroContentImageFlag=&${'/..'.repeat(depth)}/images/pub.png`;
+      },
+    ],
+    ['a path climbing out of the project root', () => '/../outside/secret.png?a=&/../../public/images/pub.png'],
+  ])('refuses %s whose query leads back into the public directory', async (_, value) => {
+    const result = await readIn(value());
+
+    expect(result.src).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL', line: 3, column: 1 });
+  });
+
+  it('refuses a public asset carrying a query', async () => {
+    expect((await readIn('/images/pub.png?w=10')).diagnostic).toMatchObject({
+      code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+    });
   });
 });

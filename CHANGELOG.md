@@ -39,7 +39,8 @@ and the fix belongs upstream (#70).
   pipeline with `gramSchema`, and read its text alternative from `image_alt`
 - Confine local images to `base` and `/…` images to the Astro project, symbolic links resolved
   (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`): a `../` image leaving
-  `base` fails the build. Recipe discovery no longer follows symbolic links, so recipes
+  `base` fails the build, and so does a query (`?`) on any image value but an http(s) URL
+  (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`), which could hide such a path. Recipe discovery no longer follows symbolic links, so recipes
   reached through one are not loaded (#111, ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,

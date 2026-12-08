@@ -35,7 +35,8 @@ export interface ImageDirectories {
  * Reads the `image` frontmatter key of a compiled recipe the way Astro's
  * `image()` helper reads a content collection field: an http(s) URL or a
  * public path (`/…`) is left to Astro, any other URL scheme or a network path
- * (`//host`) is refused; a path starting with `.` is relative to the
+ * (`//host`) is refused, and so is any value other than an http(s) URL that
+ * carries a query (`?`); a path starting with `.` is relative to the
  * recipe file and must exist; a bare file name that exists next to the recipe
  * becomes `./name`, any other bare value is left to Astro as a Vite alias.
  * A local file must lie inside the base directory, symbolic links resolved:
@@ -78,6 +79,18 @@ export async function recipeImage(
     };
   }
   if (isHttpUrl(src)) return { src };
+  // Astro hands Vite only the part before `?` (vite-plugin-content-assets), so a query would let
+  // `..` segments after it lead these checks back into the base while Vite reads another file.
+  // Refused before any resolution or probe: Astro appends its own query to the import.
+  if (src.includes('?')) {
+    return {
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+        'The `image` frontmatter key takes no query (`?`) in a local path, an alias or a public path; only an http(s) URL may carry one.',
+        located,
+      ),
+    };
+  }
   if (src.startsWith('/')) {
     if (await isInsideProject(src, dirs)) return { src };
     return {
