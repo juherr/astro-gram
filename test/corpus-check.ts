@@ -253,7 +253,7 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
         join(recipesDir, file),
         file,
         await readFile(join(recipesDir, file), 'utf-8'),
-        recipesDir,
+        { base: recipesDir, root: siteDir, publicDir: join(siteDir, 'public') },
       );
       if (image.diagnostic !== undefined) {
         const kind = image.diagnostic.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' ? 'image-file-missing' : 'image-invalid';

@@ -41,7 +41,7 @@ function createContext(root: string) {
   const log = (level: string) => (message: string) => logs.push({ level, message });
   const context = {
     collection: 'recipes',
-    config: { root: pathToFileURL(root) },
+    config: { root: pathToFileURL(root), publicDir: pathToFileURL(join(root, 'public')) },
     logger: { info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') },
     generateDigest: (data: unknown) => {
       if (typeof data === 'object' && data !== null && 'version' in data) digestInputs.push(data);

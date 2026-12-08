@@ -37,6 +37,10 @@ and the fix belongs upstream (#70).
 - Warn with `ASTRO_GRAM_FRONTMATTER_IGNORED` about a frontmatter block that Gram silently drops
 - Resolve the `image` frontmatter key (a relative path or an http(s) URL) through Astro's image
   pipeline with `gramSchema`, and read its text alternative from `image_alt`
+- Confine local images to `base` and `/…` images to the Astro project, symbolic links resolved
+  (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`): a `../` image leaving
+  `base` fails the build. Recipe discovery no longer follows symbolic links, so recipes
+  reached through one are not loaded (#111, ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
   and a page importing only native components does not bundle `gram.css`

@@ -12,6 +12,7 @@ import { fixturesDir } from '../helpers.ts';
 
 const base = join(fixturesDir, 'images');
 const entry = join(base, 'relative.gram');
+const roots = { base, root: base, publicDir: join(base, 'public') };
 
 function withImage(image: string): GramRecipeData {
   return { meta: { title: 'Galette', image } } as unknown as GramRecipeData;
@@ -19,7 +20,7 @@ function withImage(image: string): GramRecipeData {
 
 async function read(image: string) {
   const source = `---\ntitle: 'Galette'\nimage: ${image}\n---\n[Mélanger] @farine{250g}.\n`;
-  return recipeImage(withImage(image), entry, 'galette.gram', source, base);
+  return recipeImage(withImage(image), entry, 'galette.gram', source, roots);
 }
 
 describe('recipeImage', () => {
@@ -72,7 +73,7 @@ describe('recipeImage', () => {
   });
 
   it('checks the value as read, trimmed, so leading spaces hide no scheme', async () => {
-    const result = await recipeImage(withImage('  javascript:alert(1)  '), entry, 'galette.gram', undefined, base);
+    const result = await recipeImage(withImage('  javascript:alert(1)  '), entry, 'galette.gram', undefined, roots);
 
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL', file: 'galette.gram' });
   });
@@ -82,7 +83,7 @@ describe('recipeImage', () => {
     const recipe = { meta: { title: 'Galette', image: images } } as unknown as GramRecipeData;
     const source = `---\ntitle: 'Galette'\nimage:\n  - ./photo.jpg\n  - https://example.com/galette.jpg\n---\n`;
 
-    const result = await recipeImage(recipe, entry, 'galette.gram', source, base);
+    const result = await recipeImage(recipe, entry, 'galette.gram', source, roots);
 
     expect(result.src).toBeUndefined();
     expect(result.file).toBeUndefined();
@@ -123,7 +124,11 @@ describe('recipeImage confinement to the base directory', () => {
   async function readIn(image: string) {
     const source = `---\ntitle: 'Galette'\nimage: ${image}\n---\n`;
     const recipeEntry = join(recipesBase, 'galette/recipe.gram');
-    return recipeImage(withImage(image), recipeEntry, 'galette/recipe.gram', source, recipesBase);
+    return recipeImage(withImage(image), recipeEntry, 'galette/recipe.gram', source, {
+      base: recipesBase,
+      root: dir,
+      publicDir: join(dir, 'public'),
+    });
   }
 
   const outsideBase = {
@@ -199,5 +204,74 @@ describe('recipeImage confinement to the base directory', () => {
     ['an alias', '~/assets/galette.png'],
   ])('leaves %s to Astro', async (_, image) => {
     expect(await readIn(image)).toEqual({ src: image });
+  });
+});
+
+describe('recipeImage confinement of `/…` paths to the project', () => {
+  // <dir>/site is the Astro project, <dir>/outside lies elsewhere on the filesystem.
+  let dir: string;
+  let site: string;
+  const png = 'not really a png';
+
+  beforeEach(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'astro-gram-image-project-')));
+    site = join(dir, 'site');
+    await mkdir(join(site, 'public/images'), { recursive: true });
+    await mkdir(join(site, 'src/assets'), { recursive: true });
+    await mkdir(join(site, 'src/content/recipes'), { recursive: true });
+    await mkdir(join(dir, 'outside'));
+    await writeFile(join(site, 'public/images/pub.png'), png);
+    await writeFile(join(site, 'src/assets/photo.png'), png);
+    await writeFile(join(dir, 'outside/secret.png'), png);
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function readIn(image: string) {
+    const base = join(site, 'src/content/recipes');
+    const source = `---\ntitle: 'Galette'\nimage: ${image}\n---\n`;
+    return recipeImage(withImage(image), join(base, 'galette.gram'), 'galette.gram', source, {
+      base,
+      root: site,
+      publicDir: join(site, 'public'),
+    });
+  }
+
+  it.each([
+    ['a public asset', '/images/pub.png'],
+    ['a file of the project', '/src/assets/photo.png'],
+    ['a path that exists nowhere', '/images/missing.png'],
+  ])('leaves %s to Astro', async (_, image) => {
+    expect(await readIn(image)).toEqual({ src: image });
+  });
+
+  it('refuses an absolute filesystem path outside the project', async () => {
+    const image = join(dir, 'outside/secret.png');
+
+    const result = await readIn(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({
+      severity: 'error',
+      code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT',
+      file: 'galette.gram',
+      line: 3,
+      column: 1,
+    });
+  });
+
+  it.each([
+    ['through a symbolic link of the project', '/src/assets/leak.png'],
+    ['by climbing out of the project root', '/../outside/secret.png'],
+  ])('refuses a `/…` path leaving the project %s', async (_, image) => {
+    await symlink(join(dir, 'outside/secret.png'), join(site, 'src/assets/leak.png'));
+
+    const result = await readIn(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT' });
   });
 });

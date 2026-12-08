@@ -310,7 +310,11 @@ async function syncFile(
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
   // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = await recipeImage(recipe, entry, file, source, baseDir);
+  const image = await recipeImage(recipe, entry, file, source, {
+    base: baseDir,
+    root: fileURLToPath(context.config.root),
+    publicDir: fileURLToPath(context.config.publicDir),
+  });
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,

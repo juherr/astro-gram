@@ -258,8 +258,21 @@ A path starting with `.` that points at no file fails `astro build` with an
 `ASTRO_GRAM_IMAGE_NOT_FOUND` error at the line of the key; `astro dev` logs it, skips the recipe
 and loads it once the file appears. A bare file name (`image: crepes.jpg`) that exists next to the
 recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
-Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`), and a path with one leading
-`/` as a public file. Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
+Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`).
+
+A local image must lie inside `base`, symbolic links resolved: anywhere inside it is fine (a
+shared `images/` folder named `../images/crepes.jpg` from a recipe folder), but a path that
+leaves it (`../../photos/crepes.jpg`, `images/../../crepes.jpg`, a symbolic link pointing
+outside) fails `astro build` with an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the
+key, whether the file exists or not; `astro dev` logs it, skips the recipe and does not watch
+the file. A bare value whose path leaves `base` is refused too, even one meant as an alias. A path
+with one leading `/` is resolved as Vite does: a file of the public directory is a public asset, a
+file under the project root (`/src/assets/crepes.jpg`) must lie inside it, and an existing
+absolute filesystem path outside the project fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; a `/`
+path that exists nowhere is left to Astro, which reports it. Aliases are site configuration and
+are not checked. See [ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md).
+
+Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser
 refuses (`https://` alone, a space in the host) and control characters fail
 `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
@@ -815,15 +828,18 @@ would leave the collection, but it does not sanitize what an author writes.
   `astro build` with an `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the
   recipe, or reads no aliases for the config file). `@use`
   specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
-  `base`. Diagnostics name files relative to `base`, never by their absolute path.
+  `base`. A local `image` must lie inside `base` too, and a `/…` image inside the Astro project
+  (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, see [Images](#images)).
+  Recipe discovery does not follow symbolic links: a recipe file or folder reached through one is
+  not loaded, even when it points inside `base`, so a link to `/` cannot make a build walk the
+  disk. Diagnostics name files relative to `base`, never by their absolute path.
 - **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs
   (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, see [Images](#images)), and slugs that are not one safe
   entry id (`ASTRO_GRAM_INVALID_SLUG`, see [Loader options](#loader-options)). `GramJsonLd`
   publishes only http(s) URLs as images.
 - **Not done:** `GramRecipe` inserts the HTML of `@gram-lang/renderer` with `set:html`; it is
-  escaped by Gram, not sanitized again by astro-gram. A relative `image` may point outside `base`
-  (`../photos/crepes.jpg`), on purpose: images are the site's assets. Symbolic links that stay
-  inside `base` are followed.
+  escaped by Gram, not sanitized again by astro-gram. Image aliases (`~/assets/…`) are not
+  checked: their roots are site configuration, not recipe input.
 
 ## Limitations
 
