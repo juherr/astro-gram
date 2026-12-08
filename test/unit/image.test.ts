@@ -168,7 +168,7 @@ describe('recipeImage confinement to the base directory', () => {
       'images/shared.png',
     ],
   ])('accepts %s inside the base', async (_, image, src, file) => {
-    expect(await readIn(image)).toEqual({ src, file: join(recipesBase, file) });
+    expect(await readIn(image)).toEqual({ src, file: join(recipesBase, file), within: recipesBase });
   });
 
   it('accepts a symbolic link that resolves inside the base, watching the link', async () => {
@@ -177,6 +177,7 @@ describe('recipeImage confinement to the base directory', () => {
     expect(await readIn('./images/link.png')).toEqual({
       src: './images/link.png',
       file: join(recipesBase, 'galette/images/link.png'),
+      within: recipesBase,
     });
   });
 
@@ -278,7 +279,11 @@ describe('recipeImage confinement to the base directory', () => {
     const name = 'images/Crêpe (1) & co, ~v1+2_x @2.png';
     await writeFile(join(recipesBase, 'galette', name), png);
 
-    expect(await readIn(name)).toEqual({ src: `./${name}`, file: join(recipesBase, 'galette', name) });
+    expect(await readIn(name)).toEqual({
+      src: `./${name}`,
+      file: join(recipesBase, 'galette', name),
+      within: recipesBase,
+    });
   });
 
   // Vite would resolve the missing `evil/…` as a package from the recipe folder, following the link out of the base.
@@ -336,10 +341,12 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
   }
 
   it.each([
-    ['a public asset', '/images/pub.png'],
-    ['a file of the project', '/src/assets/photo.png'],
-  ])('leaves %s to Astro', async (_, image) => {
-    expect(await readIn(image)).toEqual({ src: image });
+    ['a public asset', '/images/pub.png', 'public'],
+    ['a file of the project', '/src/assets/photo.png', '.'],
+  ])('leaves %s to Astro, with the directory it lies in', async (_, image, dir) => {
+    const within = join(site, dir);
+
+    expect(await readIn(image)).toEqual({ src: image, file: join(within, image.slice(1)), within });
   });
 
   // Astro fails the build on such a path anyway.
@@ -421,7 +428,11 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
   it('accepts a public asset whose symbolic link stays in the public directory', async () => {
     await symlink(join(site, 'public/images/pub.png'), join(site, 'public/images/link.png'));
 
-    expect(await readIn('/images/link.png')).toEqual({ src: '/images/link.png' });
+    expect(await readIn('/images/link.png')).toEqual({
+      src: '/images/link.png',
+      file: join(site, 'public/images/link.png'),
+      within: join(site, 'public'),
+    });
   });
 
   // Astro hands Vite only the part before `?`; the `..` after it lead the checks back into public/.

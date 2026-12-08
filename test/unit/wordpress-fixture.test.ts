@@ -62,6 +62,7 @@ describe('a recipe migrated from WordPress', () => {
     ).toEqual({
       src: './images/tarte.jpg',
       file: join(root, 'images/tarte.jpg'),
+      within: root,
     });
   });
 

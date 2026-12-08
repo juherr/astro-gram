@@ -181,14 +181,10 @@ export function gramLoader(options: GramLoaderOptions): Loader {
           // A recipe that failed keeps its last stored entry, so the id it holds and the image it names.
           let id = result.id ?? previousId;
           let image = result.id === undefined ? previous?.image : result.image;
-          // Unless that image now leads outside the base (a link swapped in while `astro dev` runs):
-          // Vite would import it through the link on every render, whatever made the reload fail.
-          if (
-            result.id === undefined &&
-            id !== undefined &&
-            image !== undefined &&
-            (await leavesBase(baseDir, image))
-          ) {
+          // Unless that image now leads outside the directory it was accepted in (a link swapped in
+          // while `astro dev` runs): Vite would import it through the link on every render, whatever
+          // made the reload fail.
+          if (result.id === undefined && id !== undefined && image !== undefined && (await escapes(image))) {
             context.store.delete(id);
             id = undefined;
             image = undefined;
@@ -295,8 +291,15 @@ interface RecipeState {
   id?: string;
   /** Whether the recipe was refused because another file holds its id: retried on every dev reload. */
   duplicate: boolean;
-  /** The local image file (absolute, as validated) that its stored entry names, if any. */
-  image?: string;
+  /** The local or `/…` image file its stored entry names, and the directory it was accepted in. */
+  image?: AcceptedImage;
+}
+
+interface AcceptedImage {
+  /** Absolute path, as validated. */
+  file: string;
+  /** `base`, `publicDir` or `root`: its real path held the file's real path. */
+  within: string;
 }
 
 interface FileToSync {
@@ -345,7 +348,8 @@ async function syncFile(
   const { recipe, source, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
-  // Its appearance or removal decides whether the recipe is valid, so it is watched.
+  // Its appearance or removal decides whether the recipe is valid, so it is watched when it lies
+  // inside the base; a `/…` file of the public directory or elsewhere in the project is not.
   const image = await recipeImage(recipe, entry, file, source, {
     base: baseDir,
     root: fileURLToPath(context.config.root),
@@ -356,7 +360,7 @@ async function syncFile(
     file,
     ...dependencies.map((d) => d.path),
     ...missing,
-    ...(image.file ? [toPosixRelative(baseDir, image.file)] : []),
+    ...(image.file && isInside(baseDir, image.file) ? [toPosixRelative(baseDir, image.file)] : []),
     // Its `paths:` aliases decide what `@use` resolves to.
     GRAM_CONFIG_FILE,
   ]);
@@ -429,7 +433,9 @@ async function syncFile(
 
   logDiagnostics(context, diagnostics, prefix);
   if (hasError(diagnostics) || langRejected) return { diagnostics, watched, duplicate, id: undefined };
-  const result = { diagnostics, watched, duplicate, id, ...(image.file === undefined ? {} : { image: image.file }) };
+  const accepted =
+    image.file === undefined || image.within === undefined ? undefined : { file: image.file, within: image.within };
+  const result = { diagnostics, watched, duplicate, id, ...(accepted === undefined ? {} : { image: accepted }) };
 
   // Like the glob loader, an entry whose id changed leaves its previous id.
   if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
@@ -476,14 +482,15 @@ async function syncFile(
 }
 
 /**
- * Whether an image file accepted earlier now resolves, symbolic links followed, outside
- * the real base directory. A missing file leads nowhere: Vite has nothing to serve.
+ * Whether an image file accepted earlier now resolves, symbolic links followed, outside the
+ * real path of the directory it was accepted in. A missing file leads nowhere: Vite has
+ * nothing to serve.
  */
-async function leavesBase(base: string, file: string): Promise<boolean> {
+async function escapes({ file, within }: AcceptedImage): Promise<boolean> {
   const real = await realpath(file).catch(() => undefined);
   if (real === undefined) return false;
-  const realBase = await realpath(base).catch(() => base);
-  return !isInside(realBase, real);
+  const realWithin = await realpath(within).catch(() => within);
+  return !isInside(realWithin, real);
 }
 
 function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagnostic[], prefix: string): void {

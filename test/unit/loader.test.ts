@@ -833,6 +833,114 @@ describe('gramLoader in dev', () => {
     expect(entries.get('crepes')).toBe(crepes);
   });
 
+  describe('with a `/…` image', () => {
+    /** A folder outside the Astro project, where the swapped-in links lead. */
+    let elsewhere: string;
+    const photo = join(fixturesDir, 'images/photo.jpg');
+
+    async function writeGalette(image: string): Promise<void> {
+      await writeFile(
+        join(recipes, 'galette.gram'),
+        `---\ntitle: 'Galette'\nimage: ${image}\n---\n[Mélanger] @farine{250g}.\n`,
+      );
+    }
+
+    beforeEach(async () => {
+      elsewhere = await mkdtemp(join(tmpdir(), 'astro-gram-elsewhere-'));
+      await mkdir(join(elsewhere, 'photos'));
+      await cp(photo, join(elsewhere, 'photos/galette.jpg'));
+      await mkdir(join(recipes, 'photos'));
+      await cp(photo, join(recipes, 'photos/galette.jpg'));
+      await writeGalette('/recipes/photos/galette.jpg');
+    });
+
+    afterEach(async () => {
+      await rm(elsewhere, { recursive: true, force: true });
+    });
+
+    async function linkGaletteImageOutside(): Promise<void> {
+      await rm(join(recipes, 'photos/galette.jpg'));
+      await symlink(join(elsewhere, 'photos/galette.jpg'), join(recipes, 'photos/galette.jpg'));
+    }
+
+    it('removes the entry when its file inside the base becomes a link leading outside the project', async () => {
+      const { entries, logs, watcher } = await startDev();
+      expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('/recipes/photos/galette.jpg');
+
+      await linkGaletteImageOutside();
+      watcher.emit('change', join(recipes, 'photos/galette.jpg'));
+
+      await vi.waitFor(() => expect(entries.has('galette')).toBe(false));
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT/),
+      });
+    });
+
+    it('removes the entry when its folder inside the base becomes a link leading outside the project', async () => {
+      const { entries, watcher } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+
+      await rm(join(recipes, 'photos'), { recursive: true });
+      await symlink(join(elsewhere, 'photos'), join(recipes, 'photos'));
+      watcher.emit('unlink', join(recipes, 'photos/galette.jpg'));
+      watcher.emit('add', join(recipes, 'photos/galette.jpg'));
+
+      await vi.waitFor(() => expect(entries.has('galette')).toBe(false));
+    });
+
+    it('removes the entry when its file becomes a link leading outside the project and the recipe breaks', async () => {
+      const { emit, entries } = await startDev();
+
+      await linkGaletteImageOutside();
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('removes the entry when its public file becomes a link leading outside the project and the recipe breaks', async () => {
+      await mkdir(join(root, 'public'));
+      await cp(photo, join(root, 'public/galette.jpg'));
+      await writeGalette('/galette.jpg');
+      const { emit, entries } = await startDev();
+      expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('/galette.jpg');
+
+      await rm(join(root, 'public/galette.jpg'));
+      await symlink(join(elsewhere, 'photos/galette.jpg'), join(root, 'public/galette.jpg'));
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('does not watch a public file, which lies outside the base', async () => {
+      await mkdir(join(root, 'public'));
+      await cp(photo, join(root, 'public/galette.jpg'));
+      await writeGalette('/galette.jpg');
+      const { compiles, emit, entries, logs, watcher } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+      const before = compiles();
+
+      watcher.emit('change', join(root, 'public/galette.jpg'));
+      // Reloads are queued: once this one is done, one for the public file would be too.
+      await emit('change', 'crepes.gram');
+
+      expect(compiles() - before).toBe(1);
+      expect(logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(1);
+    });
+
+    it('keeps the last valid version when the recipe breaks and its image stays in the project', async () => {
+      const { emit, entries } = await startDev();
+      const galette = entries.get('galette');
+
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.get('galette')).toBe(galette);
+    });
+  });
+
   it('neither reads nor stores a recipe added under a symbolic link leading outside the base', async () => {
     await mkdir(join(root, 'outside'));
     await symlink(join(root, 'outside'), join(recipes, 'linked'));
