@@ -54,6 +54,9 @@ and the fix belongs upstream (#70).
 - Name ingredients and cookware from the recipe's own registry only: an ingredient or tool
   called `constructor` is neither shown nor published as `Object`, and an `@toString/` alias
   is reported as undeclared (#112)
+- Write a step mention in `recipeInstructions` as `GramSteps` shows it: by its alias when it has
+  one (`Beat the @eggs:egg{1}` reads `Beat the egg`, `@&` references and cookware included), by
+  its registry name otherwise; `recipeIngredient` keeps the registry name (#114)
 - Publish the authored `prep_time`, `cook_time` and `total_time` durations, and Gram's computed
   total only on request (`durations="computed"`)
 - Publish the `published` and `updated` frontmatter dates as `datePublished` and `dateModified`,

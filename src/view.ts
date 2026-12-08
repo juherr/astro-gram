@@ -245,6 +245,15 @@ export function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key
   return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
+/**
+ * The name a step mention shows instead of the registry name
+ * (`@eggs:egg{1}`, `@&eggs:egg{}`, `#frying pan:skillet{}`), else `''`.
+ * `GramSteps` and the JSON-LD `recipeInstructions` share it (#114).
+ */
+export function mentionAlias(item: Readonly<Record<string, unknown>>): string {
+  return text(item.alias);
+}
+
 /** The registry name (step tokens and section entries carry only an id), else the entry's own. */
 export function ingredientName(recipe: GramRecipeData, item: Item): string {
   const id = typeof item.id === 'string' ? item.id : '';
@@ -472,7 +481,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
     case 'ingredient': {
       const view: PartOf<'ingredient'> = {
         kind: 'ingredient',
-        name: text(item.alias) || ingredientName(recipe, item),
+        name: mentionAlias(item) || ingredientName(recipe, item),
         quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang }), ''),
         optional: Array.isArray(item.modifiers) && item.modifiers.includes('optional'),
       };
@@ -485,7 +494,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       const id = text(item.id);
       const view: PartOf<'cookware'> = {
         kind: 'cookware',
-        name: text(item.alias) || ownEntry(recipe.registry?.cookware, id)?.name || id,
+        name: mentionAlias(item) || ownEntry(recipe.registry?.cookware, id)?.name || id,
       };
       // The renderer shows a count other than one only in a tooltip (`×2`).
       const qty = safely(recipe, 'getQty', () => getQty(item, { lang }), undefined);

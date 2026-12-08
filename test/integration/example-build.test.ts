@@ -293,6 +293,23 @@ describe('example site build', () => {
     );
   });
 
+  // The step parity tests below only guard the alias rule of #114 while a
+  // demo step shows an ingredient under a name other than its registry name.
+  it('has a step mention shown by its alias for the step parity tests to compare', async () => {
+    const aliased: string[] = [];
+    for (const id of recipeIds) {
+      const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
+      for (const step of recipe.sections.flatMap((section) => section.steps)) {
+        for (const token of step.type === 'step' ? step.content : []) {
+          const { id: ingredient, alias } = token as { id?: string; alias?: string };
+          if (ingredient && alias && alias !== recipe.registry.ingredients[ingredient]?.name) aliased.push(alias);
+        }
+      }
+    }
+
+    expect(aliased).not.toEqual([]);
+  });
+
   describe.each(recipeIds)('structured data of %s', (id) => {
     const paths = [`recettes/${id}`, `rendu/${id}`, `natif/${id}`];
     const canonical = () => page(`recettes/${id}/index.html`);

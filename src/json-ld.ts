@@ -11,7 +11,7 @@ import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
 import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
-import { ingredientName, localeLowerCase, ownEntry, rendererStrings, resolveLang } from './view.ts';
+import { ingredientName, localeLowerCase, mentionAlias, ownEntry, rendererStrings, resolveLang } from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -239,10 +239,12 @@ function tokenText(recipe: GramRecipeData, token: StepToken, or: string): string
       return String(item.name ?? item.id ?? '');
     default: {
       const id = String(item.id ?? '');
+      // A mention shows its alias first, as `GramSteps` does (#114).
       return (
-        ownEntry(recipe.registry.ingredients, id)?.name ??
-        ownEntry(recipe.registry.cookware, id)?.name ??
-        String(item.name ?? id)
+        mentionAlias(item) ||
+        (ownEntry(recipe.registry.ingredients, id)?.name ??
+          ownEntry(recipe.registry.cookware, id)?.name ??
+          String(item.name ?? id))
       );
     }
   }
