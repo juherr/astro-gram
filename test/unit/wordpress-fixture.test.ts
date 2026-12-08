@@ -53,7 +53,7 @@ describe('a recipe migrated from WordPress', () => {
   it('resolves the image next to the recipe', async () => {
     const recipe = await load();
 
-    expect(await recipeImage(recipe, entry, 'tarte-aux-pommes.gram', undefined)).toEqual({
+    expect(await recipeImage(recipe, entry, 'tarte-aux-pommes.gram', undefined, root)).toEqual({
       src: './images/tarte.jpg',
       file: join(root, 'images/tarte.jpg'),
     });

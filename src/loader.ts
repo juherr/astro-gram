@@ -166,8 +166,10 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         return errors;
       };
 
+      // Symbolic links are not followed, to files or directories alike (tinyglobby
+      // `followSymbolicLinks`): a link to `/` would otherwise make every load walk the disk.
       const listRecipes = async (): Promise<Set<string>> =>
-        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false }));
+        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false, followSymbolicLinks: false }));
 
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
@@ -308,7 +310,7 @@ async function syncFile(
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
   // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = await recipeImage(recipe, entry, file, source);
+  const image = await recipeImage(recipe, entry, file, source, baseDir);
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,

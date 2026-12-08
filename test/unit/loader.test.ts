@@ -701,10 +701,10 @@ describe('gramLoader in dev', () => {
     });
   });
 
-  it('logs a missing image without failing, and loads the recipe once the image is added, even outside the base', async () => {
+  it('logs a missing image without failing, and loads the recipe once the image is added', async () => {
     await writeFile(
       join(recipes, 'galette.gram'),
-      "---\ntitle: 'Galette'\nimage: ../photos/galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
+      "---\ntitle: 'Galette'\nimage: ./photos/galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
     );
 
     const { entries, emit, logs } = await startDev();
@@ -715,11 +715,32 @@ describe('gramLoader in dev', () => {
       message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
     });
 
-    await mkdir(join(root, 'photos'));
-    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'photos/galette.jpg'));
-    await emit('add', '../photos/galette.jpg');
+    await mkdir(join(recipes, 'photos'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(recipes, 'photos/galette.jpg'));
+    await emit('add', 'photos/galette.jpg');
 
-    expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('../photos/galette.jpg');
+    expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('./photos/galette.jpg');
+  });
+
+  it('logs an image outside the base without failing, and does not watch it', async () => {
+    await writeFile(
+      join(recipes, 'galette.gram'),
+      "---\ntitle: 'Galette'\nimage: ../photos/galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
+    );
+
+    const { entries, compiles, watcher, logs } = await startDev();
+    const before = compiles();
+
+    expect(entries.has('galette')).toBe(false);
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE/),
+    });
+
+    watcher.emit('add', join(root, 'photos/galette.jpg'));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(compiles() - before).toBe(0);
   });
 
   it('ignores files outside the base directory or that are not Gram files', async () => {
@@ -937,27 +958,41 @@ describe('gramLoader path confinement', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('fails the build on a recipe reached through a symlinked directory pointing outside the base', async () => {
-    const { context, entries } = createContext(root);
+  it('does not walk a symlinked directory pointing outside the base, in build and in dev', async () => {
+    for (const dev of [false, true]) {
+      const { context, entries, logs } = createContext(root);
+      if (dev) (context as { watcher?: unknown }).watcher = new FakeWatcher();
 
-    const loading = gramLoader({ base: './recipes' }).load(context);
+      await gramLoader({ base: './recipes' }).load(context);
 
-    await expect(loading).rejects.toThrow(/recipes\/linked\/secret\.gram error ASTRO_GRAM_PATH_OUTSIDE_ROOT: /);
-    await expect(loading).rejects.not.toThrow(join(root, 'outside'));
-    expect([...entries.keys()]).toEqual(['crepes']);
+      expect([...entries.keys()]).toEqual(['crepes']);
+      expect(logs.filter((log) => log.level !== 'debug' && log.message.includes('linked'))).toEqual([]);
+    }
   });
 
-  it('logs the refused recipe in dev and loads the others', async () => {
-    const { context, entries, logs } = createContext(root);
-    (context as { watcher?: unknown }).watcher = new FakeWatcher();
+  it('does not list recipes through symbolic links, even ones resolving inside the base', async () => {
+    await mkdir(join(root, 'recipes/desserts'));
+    await writeFile(join(root, 'recipes/desserts/flan.gram'), '---\ntitle: Flan\n---\nMix @milk{1 l}.\n');
+    await symlink(join(root, 'recipes/desserts'), join(root, 'recipes/desserts-link'));
+    await symlink(join(root, 'recipes/crepes.gram'), join(root, 'recipes/crepes-link.gram'));
+    const { context, entries } = createContext(root);
 
     await gramLoader({ base: './recipes' }).load(context);
 
-    expect([...entries.keys()]).toEqual(['crepes']);
-    expect(logs).toContainEqual({
-      level: 'error',
-      message: expect.stringMatching(/^recipes\/linked\/secret\.gram error ASTRO_GRAM_PATH_OUTSIDE_ROOT: /),
-    });
+    expect([...entries.keys()].sort()).toEqual(['crepes', 'desserts/flan']);
+  });
+
+  it('fails the build on an image that leaves the base directory', async () => {
+    await writeFile(join(root, 'outside/secret.png'), 'not really a png');
+    await writeFile(
+      join(root, 'recipes/galette.gram'),
+      '---\ntitle: Galette\nimage: ../outside/secret.png\n---\nMix @flour{250 g}.\n',
+    );
+    const { context } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes' }).load(context);
+
+    await expect(loading).rejects.toThrow(/recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE: /);
   });
 });
 

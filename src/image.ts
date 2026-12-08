@@ -5,11 +5,12 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { access } from 'node:fs/promises';
+import { access, realpath } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
 import { errorDiagnostic, frontmatterLine, type GramDiagnostic } from './diagnostics.ts';
 import { IMAGE_KEY, recipeMetadata } from './meta.ts';
+import { isInside } from './paths.ts';
 import { hasHttpScheme, isHttpUrl } from './url.ts';
 
 export interface RecipeImage {
@@ -27,16 +28,20 @@ export interface RecipeImage {
  * (`//host`) is refused; a path starting with `.` is relative to the
  * recipe file and must exist; a bare file name that exists next to the recipe
  * becomes `./name`, any other bare value is left to Astro as a Vite alias.
+ * A local file must lie inside the base directory, symbolic links resolved:
+ * one leading outside it is refused, unprobed when its path already leaves it.
  *
  * @param entry Absolute path of the recipe file.
  * @param file Its path relative to the loader's base directory, for diagnostics.
  * @param source Its source, to locate the key.
+ * @param base The loader's base directory, which local images may not leave.
  */
 export async function recipeImage(
   recipe: GramRecipeData,
   entry: string,
   file: string,
   source: string | undefined,
+  base: string,
 ): Promise<RecipeImage> {
   const meta = recipeMetadata(recipe);
   const line = frontmatterLine(source, IMAGE_KEY);
@@ -64,8 +69,18 @@ export async function recipeImage(
   if (isHttpUrl(src) || src.startsWith('/')) return { src };
 
   const path = resolve(dirname(entry), src);
-  if (src.startsWith('.')) {
-    if (await exists(path)) return { src, file: path };
+  const outsideBase = {
+    diagnostic: errorDiagnostic(
+      'ASTRO_GRAM_IMAGE_OUTSIDE_BASE',
+      `The image ${src} leads outside the base directory: a local image must lie inside the base directory.`,
+      located,
+    ),
+  };
+  // Refused before any probe, so nothing outside the base is read or watched.
+  if (!isInside(resolve(base), path)) return outsideBase;
+  const relativePath = src.startsWith('.');
+  if (!(await exists(path))) {
+    if (!relativePath) return { src };
     return {
       file: path,
       diagnostic: errorDiagnostic(
@@ -75,7 +90,10 @@ export async function recipeImage(
       ),
     };
   }
-  return (await exists(path)) ? { src: `./${src}`, file: path } : { src };
+  // Symbolic links are only resolved here, against the real base, as for recipes and modules (compile.ts).
+  const realBase = await realpath(base).catch(() => base);
+  if (!isInside(realBase, await realpath(path))) return outsideBase;
+  return { src: relativePath ? src : `./${src}`, file: path };
 }
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;

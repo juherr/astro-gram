@@ -226,7 +226,7 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
     await cp(corpusDir, recipesDir, { recursive: true, filter: (source) => basename(source) !== '.DS_Store' });
 
     // The same files the loader reads, with the same ids.
-    const files = (await glob([...DEFAULT_PATTERN], { cwd: recipesDir })).sort();
+    const files = (await glob([...DEFAULT_PATTERN], { cwd: recipesDir, followSymbolicLinks: false })).sort();
     const config = await readGramConfig(recipesDir);
     const excluded: string[] = [];
     const ids = new Map<string, string>();
@@ -253,6 +253,7 @@ export async function checkCorpus(corpusDir: string, options: CheckCorpusOptions
         join(recipesDir, file),
         file,
         await readFile(join(recipesDir, file), 'utf-8'),
+        recipesDir,
       );
       if (image.diagnostic !== undefined) {
         const kind = image.diagnostic.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' ? 'image-file-missing' : 'image-invalid';
