@@ -51,6 +51,9 @@ and the fix belongs upstream (#70).
   data, with the optimized recipe image; an ingredient alternative is one `recipeIngredient`
   entry (`20 g butter or 20 g margarine`, #74), and a step names its options
   (`butter or margarine`)
+- Name ingredients and cookware from the recipe's own registry only: an ingredient or tool
+  called `constructor` is neither shown nor published as `Object`, and an `@toString/` alias
+  is reported as undeclared (#112)
 - Publish the authored `prep_time`, `cook_time` and `total_time` durations, and Gram's computed
   total only on request (`durations="computed"`)
 - Publish the `published` and `updated` frontmatter dates as `datePublished` and `dateModified`,

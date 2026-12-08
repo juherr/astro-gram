@@ -236,10 +236,19 @@ function ingredientView(
   return view;
 }
 
+/**
+ * The entry `record` holds under `key` as its own property, else `undefined`:
+ * the key comes from the recipe text, and an ingredient or tool named
+ * `constructor` must not read `Object.prototype` (#112).
+ */
+export function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 /** The registry name (step tokens and section entries carry only an id), else the entry's own. */
 export function ingredientName(recipe: GramRecipeData, item: Item): string {
   const id = typeof item.id === 'string' ? item.id : '';
-  const entry = id ? recipe.registry?.ingredients?.[id] : undefined;
+  const entry = id ? ownEntry(recipe.registry?.ingredients, id) : undefined;
   const name = entry?.name ?? item.name ?? id;
   return typeof name === 'string' ? name : String(name);
 }
@@ -476,7 +485,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       const id = text(item.id);
       const view: PartOf<'cookware'> = {
         kind: 'cookware',
-        name: text(item.alias) || recipe.registry?.cookware?.[id]?.name || id,
+        name: text(item.alias) || ownEntry(recipe.registry?.cookware, id)?.name || id,
       };
       // The renderer shows a count other than one only in a tooltip (`×2`).
       const qty = safely(recipe, 'getQty', () => getQty(item, { lang }), undefined);
@@ -494,7 +503,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
       const id = text(item.id);
       const view: PartOf<'reference'> = {
         kind: 'reference',
-        name: recipe.registry?.ingredients?.[id]?.name ?? (text(item.name) || id),
+        name: ownEntry(recipe.registry?.ingredients, id)?.name ?? (text(item.name) || id),
         quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang }), ''),
       };
       const target = id ? context.outputs.indexOf(id) : -1;
@@ -546,14 +555,14 @@ function kindOf(recipe: GramRecipeData, item: Item): string {
   if (type === 'text') return 'text';
   if (type) return type;
   if (typeof item.id !== 'string') return 'unknown';
-  return recipe.registry?.cookware?.[item.id] ? 'cookware' : 'ingredient';
+  return ownEntry(recipe.registry?.cookware, item.id) ? 'cookware' : 'ingredient';
 }
 
 /** The renderer's "Taken from" value of a composite: the parent's amount (as a step reads it) and name. */
 function compositeParent(recipe: GramRecipeData, composite: unknown, lang: string): string | undefined {
   const { parent, quantity, unit, parts } = asItem(composite);
   if (typeof parent !== 'string' || !parent) return undefined;
-  const name = recipe.registry?.ingredients?.[parent]?.name || parent;
+  const name = ownEntry(recipe.registry?.ingredients, parent)?.name || parent;
   const amount = safely(
     recipe,
     'formatUsageQuantity',
@@ -565,7 +574,7 @@ function compositeParent(recipe: GramRecipeData, composite: unknown, lang: strin
 
 function declarationName(recipe: GramRecipeData, item: Item): string {
   const id = text(item.id);
-  return (id && recipe.registry?.ingredients?.[id]?.name) || text(item.name) || id;
+  return (id && ownEntry(recipe.registry?.ingredients, id)?.name) || text(item.name) || id;
 }
 
 /**

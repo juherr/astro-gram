@@ -237,6 +237,47 @@ describe('recipeToJsonLd ingredient alternatives', () => {
   });
 });
 
+describe('recipeToJsonLd names that Object.prototype also holds (#112)', () => {
+  const dir = join(fixturesDir, 'prototype-names');
+  const steps = (jsonLd: ReturnType<typeof recipeToJsonLd>) =>
+    (jsonLd.recipeInstructions as { '@type': string; text?: string; itemListElement?: { text: string }[] }[]).flatMap(
+      (entry) => (entry.itemListElement ?? [entry]).map((step) => step.text),
+    );
+
+  it('names tools called `constructor`, `toString`, `__proto__` or `hasOwnProperty` as written', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'cookware.gram'));
+
+    expect(steps(jsonLd)).toEqual([
+      'Put flour in the constructor, the toString, the __proto__, the hasOwnProperty and the bowl.',
+    ]);
+    expect(jsonLd.recipeIngredient).toEqual(['100 g flour']);
+  });
+
+  it('publishes ingredients called like Object.prototype properties as written', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'ingredients.gram'));
+
+    expect(steps(jsonLd)).toEqual(['Mix constructor, toString, __proto__, hasOwnProperty and flour in the bowl.']);
+    expect(jsonLd.recipeIngredient).toEqual([
+      '1 g constructor',
+      '2 g toString',
+      '3 g __proto__',
+      '4 g hasOwnProperty',
+      '100 g flour',
+    ]);
+  });
+
+  it('falls back on the token itself when the registry has no own entry', () => {
+    const recipe = {
+      meta: {},
+      registry: { ingredients: {}, cookware: {} },
+      sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content: ['Use ', { id: 'constructor' }] }] }],
+      shopping_list: [],
+    } as unknown as GramRecipeData;
+
+    expect(steps(recipeToJsonLd(recipe))).toEqual(['Use constructor']);
+  });
+});
+
 describe('recipeToJsonLd durations', () => {
   const withMeta = async (meta: Record<string, string>) => {
     const recipe = await load(recipesDir, 'salade-minute.gram');
