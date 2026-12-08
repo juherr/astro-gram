@@ -8,7 +8,7 @@ tags:
   - loader
   - images
   - filesystem
-status: proposed
+status: accepted
 created: 2026-12-08
 updated: 2026-12-08
 author: Julien Herr
@@ -366,15 +366,18 @@ The one known consumer is unaffected: its 225 `image` values keep to the grammar
 
 ### 2026-12-08
 
-**Status:** Pending
+**Status:** Compliant
 
 **Findings:**
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Confinement implemented with tests, awaiting approval | src/image.ts, src/loader.ts | - | pending |
-| Recipe paths Astro rebuilds as another file refused, Astro defect to report upstream | src/loader.ts, src/paths.ts | - | pending |
+| Confinement implemented with tests | src/image.ts, src/loader.ts | - | compliant |
+| Recipe paths Astro rebuilds as another file refused | src/loader.ts, src/paths.ts | - | compliant |
+| Astro defect not yet reported to Astro (private security advisory) | - | - | pending |
 
-**Summary:** ADR proposed with its implementation on the branch of #111.
+**Summary:** Accepted by the maintainer on 2026-12-08, with its implementation on the #111
+branch. CI evidence is pending: GitHub Actions does not start on this repository.
 
-**Action Required:** Maintainer review; accept or supersede.
+**Action Required:** File the private Astro security advisory before the repository changes
+visibility (#11).

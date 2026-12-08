@@ -36,6 +36,10 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
 - 0011: consolidate the mandatory CI checks into one aggregate gate per workflow
   (`quality-gate`, `security-gate`), failing closed; CODEOWNERS stays advisory until a ruleset
   requires review.
+- 0012: confine the files a recipe reaches to the loader base: non-http `image` values keep to
+  a grammar and must be existing files inside `base` (or, for `/…`, the public directory or the
+  project), symbolic links resolved; no Vite aliases or package specifiers; the recipe glob
+  does not follow symbolic links.
 
 ## Commands
 
