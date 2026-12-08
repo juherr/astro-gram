@@ -65,6 +65,16 @@ describe('docs consistency', () => {
     },
   );
 
+  it.each([
+    ['.github/pull_request_template.md', () => read('.github/pull_request_template.md')],
+    ['CONTRIBUTING.md *Pull requests and review*', () => section(read('CONTRIBUTING.md'), 'Pull requests and review')],
+  ])('requires verify:full, not the bare verify, before review in %s', (_, text) => {
+    const instructions = text();
+    expect(instructions).toContain('mise exec -- bun run verify:full');
+    // `verify` alone leaves out REUSE, the ADRs, the security self-test and the browser tests.
+    expect(instructions).not.toMatch(/\bbun run verify(?!:full)\b/);
+  });
+
   it('keeps CLAUDE.md a thin import of AGENTS.md', () => {
     const claude = read('CLAUDE.md');
     expect(claude.split('\n')).toContain('@AGENTS.md');
