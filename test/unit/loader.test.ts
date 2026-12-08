@@ -775,18 +775,17 @@ describe('gramLoader in dev', () => {
     );
     await mkdir(join(recipes, 'photos'));
     await cp(join(fixturesDir, 'images/photo.jpg'), join(recipes, 'photos/galette.jpg'));
-    const { emit, entries, logs, watcher } = await startDev();
+    const { emit, entries, logs } = await startDev();
     expect(entries.has('galette')).toBe(true);
 
     await mkdir(join(root, 'outside/photos'), { recursive: true });
     await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'outside/photos/galette.jpg'));
     await rm(join(recipes, 'photos'), { recursive: true });
     await symlink(join(root, 'outside/photos'), join(recipes, 'photos'));
-    // What a watcher that follows links reports for a folder swapped for a link: the file under the
-    // old folder is unlinked, the one under the link is added.
+    // A watcher that follows links reports the file under the old folder as unlinked, then the one
+    // under the link as added. Only the unlink reaches the loader: the refused image is no longer
+    // watched, so the add is ignored.
     await emit('unlink', 'photos/galette.jpg');
-    watcher.emit('add', join(recipes, 'photos/galette.jpg'));
-    await new Promise((resolve) => setImmediate(resolve));
 
     expect(logs).toContainEqual({
       level: 'error',
@@ -817,6 +816,81 @@ describe('gramLoader in dev', () => {
       expect(entries.has('brookie')).toBe(true);
     },
   );
+
+  it('removes the entry of a recipe whose removed image comes back as a link leading outside the base', async () => {
+    const { emit, entries } = await startDev();
+
+    // A swap seen as two reloads: the first fails on a missing image and keeps the entry…
+    await rm(join(recipes, 'crepes.jpg'));
+    await emit('unlink', 'crepes.jpg');
+    expect(entries.has('crepes')).toBe(true);
+    // …so the second must still know which image that kept entry names.
+    await mkdir(join(root, 'outside'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'outside/crepes.jpg'));
+    await symlink(join(root, 'outside/crepes.jpg'), join(recipes, 'crepes.jpg'));
+    await emit('add', 'crepes.jpg');
+
+    expect(entries.has('crepes')).toBe(false);
+  });
+
+  /** Runs a second loader, as `astro dev` restarts, over the entries the first one stored. */
+  async function restartDev(fake: ReturnType<typeof createContext>) {
+    const watcher = new FakeWatcher();
+    (fake.context as { watcher?: unknown }).watcher = watcher;
+    await gramLoader({ base: './recipes' }).load(fake.context);
+    return watcher;
+  }
+
+  it('removes a persisted entry whose image led outside the base while dev was stopped', async () => {
+    const first = await startDev();
+    expect(first.entries.has('crepes')).toBe(true);
+
+    await linkCrepesImageOutside();
+    await restartDev(first);
+
+    expect(first.logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:\d+:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE/),
+    });
+    expect(first.entries.has('crepes')).toBe(false);
+    expect(first.entries.has('brookie')).toBe(true);
+  });
+
+  it('removes a persisted entry whose image led outside the base, even when the recipe no longer names it', async () => {
+    const first = await startDev();
+
+    await linkCrepesImageOutside();
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    await restartDev(first);
+
+    expect(first.entries.has('crepes')).toBe(false);
+  });
+
+  it('keeps a persisted entry whose recipe broke while dev was stopped, and removes it once its image leads outside', async () => {
+    const first = await startDev();
+    const crepes = first.entries.get('crepes');
+
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    const watcher = await restartDev(first);
+    expect(first.entries.get('crepes')).toBe(crepes);
+
+    // The broken recipe no longer names its image: the next change to the recipe reloads it.
+    await linkCrepesImageOutside();
+    await appendFile(join(recipes, 'crepes.gram'), '\n');
+    watcher.emit('change', join(recipes, 'crepes.gram'));
+
+    await vi.waitFor(() => expect(first.entries.has('crepes')).toBe(false));
+  });
+
+  it('keeps a persisted entry whose image went missing while dev was stopped', async () => {
+    const first = await startDev();
+    const crepes = first.entries.get('crepes');
+
+    await rm(join(recipes, 'crepes.jpg'));
+    await restartDev(first);
+
+    expect(first.entries.get('crepes')).toBe(crepes);
+  });
 
   it('keeps the last valid version of a recipe whose image is removed, and logs the error', async () => {
     const { emit, entries, logs } = await startDev();
@@ -883,8 +957,8 @@ describe('gramLoader in dev', () => {
 
       await rm(join(recipes, 'photos'), { recursive: true });
       await symlink(join(elsewhere, 'photos'), join(recipes, 'photos'));
+      // Only the unlink reaches the loader; the add that follows is ignored once the image is refused.
       watcher.emit('unlink', join(recipes, 'photos/galette.jpg'));
-      watcher.emit('add', join(recipes, 'photos/galette.jpg'));
 
       await vi.waitFor(() => expect(entries.has('galette')).toBe(false));
     });
@@ -939,6 +1013,20 @@ describe('gramLoader in dev', () => {
 
       expect(entries.get('galette')).toBe(galette);
     });
+  });
+
+  it('neither publishes nor checks the `image` of an imported module', async () => {
+    const module = join(recipes, '_preparations/cookie.gram');
+    await writeFile(module, (await readFile(module, 'utf-8')).replace('---\n', '---\nimage: ../../../outside.png\n'));
+
+    const { entries, logs } = await startDev();
+
+    const brookie = entries.get('brookie')?.data as GramRecipeData & { image?: unknown };
+    expect(brookie.image).toBeUndefined();
+    expect(brookie.meta?.image).toBeUndefined();
+    // The value reaches the model unvalidated, which is why it must never be passed to `<Image>`.
+    expect(brookie.modules?.map((m) => m.meta?.image)).toContain('../../../outside.png');
+    expect(logs.filter((log) => /IMAGE/.test(log.message))).toEqual([]);
   });
 
   it('neither reads nor stores a recipe added under a symbolic link leading outside the base', async () => {

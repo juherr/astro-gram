@@ -23,7 +23,7 @@ import {
   GramLoadError,
   type GramDiagnostic,
 } from './diagnostics.ts';
-import { recipeImage } from './image.ts';
+import { recipeImage, type ImageDirectories } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
@@ -172,6 +172,32 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const listRecipes = async (): Promise<Set<string>> =>
         new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false, followSymbolicLinks: false }));
 
+      /**
+       * The entry a previous run stored for a recipe file (Astro restores the store when `astro dev`
+       * starts), kept like the last valid version when the recipe fails on its first compilation.
+       * Its image is read again from the stored frontmatter: an entry whose image is now refused, a
+       * link leading outside swapped in while the server was stopped, is deleted; a missing one is
+       * not, as there is nothing to serve.
+       */
+      const persistedEntry = async (file: string): Promise<{ id?: string; image?: AcceptedImage }> => {
+        const filePath = `${prefix}${file}`;
+        const id = context.store.keys().find((key) => context.store.get(key)?.filePath === filePath);
+        const data = id === undefined ? undefined : context.store.get(id)?.data;
+        if (id === undefined || data === undefined) return {};
+        const entry = resolve(baseDir, file);
+        const dirs = imageDirectories(context, baseDir);
+        const image = await recipeImage(data as unknown as GramRecipeData, entry, file, undefined, dirs);
+        if (image.diagnostic !== undefined && image.diagnostic.code !== 'ASTRO_GRAM_IMAGE_NOT_FOUND') {
+          context.store.delete(id);
+          return {};
+        }
+        // A missing image file is a local one, so inside the base.
+        return {
+          id,
+          ...(image.file === undefined ? {} : { image: { file: image.file, within: image.within ?? baseDir } }),
+        };
+      };
+
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
@@ -181,10 +207,13 @@ export function gramLoader(options: GramLoaderOptions): Loader {
           // A recipe that failed keeps its last stored entry, so the id it holds and the image it names.
           let id = result.id ?? previousId;
           let image = result.id === undefined ? previous?.image : result.image;
-          // Unless that image now leads outside the directory it was accepted in (a link swapped in
-          // while `astro dev` runs): Vite would import it through the link on every render, whatever
-          // made the reload fail.
-          if (result.id === undefined && id !== undefined && image !== undefined && (await escapes(image))) {
+          // On a first compilation, that entry may be one a previous run stored, as Astro restores it.
+          if (result.id === undefined && previous === undefined) {
+            ({ id, image } = await persistedEntry(file));
+          } else if (result.id === undefined && id !== undefined && image !== undefined && (await escapes(image))) {
+            // Unless that image now leads outside the directory it was accepted in (a link swapped in
+            // while `astro dev` runs): Vite would import it through the link on every render, whatever
+            // made the reload fail.
             context.store.delete(id);
             id = undefined;
             image = undefined;
@@ -302,6 +331,10 @@ interface AcceptedImage {
   within: string;
 }
 
+function imageDirectories(context: LoaderContext, base: string): ImageDirectories {
+  return { base, root: fileURLToPath(context.config.root), publicDir: fileURLToPath(context.config.publicDir) };
+}
+
 interface FileToSync {
   baseDir: string;
   file: string;
@@ -350,11 +383,7 @@ async function syncFile(
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
   // Its appearance or removal decides whether the recipe is valid, so it is watched when it lies
   // inside the base; a `/…` file of the public directory or elsewhere in the project is not.
-  const image = await recipeImage(recipe, entry, file, source, {
-    base: baseDir,
-    root: fileURLToPath(context.config.root),
-    publicDir: fileURLToPath(context.config.publicDir),
-  });
+  const image = await recipeImage(recipe, entry, file, source, imageDirectories(context, baseDir));
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,

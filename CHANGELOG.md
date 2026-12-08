@@ -53,11 +53,12 @@ and the fix belongs upstream (#70).
 - Refuse a recipe whose path Astro would read as another file, a `%` escape, `?` or `#` in a
   folder or file name, with `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED`: Astro resolved its image from
   that other path, outside `base` for a folder named `%2e%2e` (#111, ADR-0012)
-- In `astro dev`, remove the entry of a recipe whose reload fails while its image, or a folder
-  above it, has become a symbolic link leading out of the directory it was accepted in (`base`,
-  or the public directory or the project for a `/…` image), instead of keeping its last valid
-  version, which Vite served through the link; a `/…` image inside `base` is now watched like a
-  relative one (#138, ADR-0012)
+- In `astro dev`, when a recipe fails to reload, or fails at startup over an entry persisted by
+  a previous run, remove its entry if its image, or a folder above it, has become a symbolic
+  link leading out of the directory it was accepted in (`base`, or the public directory or the
+  project for a `/…` image), instead of keeping its last valid version, which Vite served
+  through the link; a `/…` image inside `base` is now watched like a relative one (#138,
+  ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
   and a page importing only native components does not bundle `gram.css`

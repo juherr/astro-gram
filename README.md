@@ -18,10 +18,11 @@ packages.
   does for Markdown.
 - Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
   recipe logs the same located errors and is skipped (or keeps its last valid version) instead
-  of stopping the server. A failed reload whose recipe image, or a folder above it, now leads
-  through a symbolic link out of `base` (out of the public directory or the project for a `/…`
-  image) removes the entry instead; it comes back when the recipe is edited after the image is
-  fixed.
+  of stopping the server. A failed reload or dev restart whose recipe image, or a folder above
+  it, now leads through a symbolic link out of `base` (out of the public directory or the
+  project for a `/…` image) removes the entry instead; it comes back when the recipe is edited
+  after the image is fixed. A `/…` image outside `base` is not watched: it is checked again
+  only when its recipe reloads.
 - In dev, a change recompiles only the changed recipe and the recipes that import the changed
   file, directly or through other imports.
 - `<GramRecipe>`: the complete recipe as static HTML, no client-side JavaScript.
@@ -229,7 +230,8 @@ asks for "a brief description of the image in a way that conveys that meaning".
 
 The loader copies the value to `data.image` (`meta.image` keeps it as written). Only that value
 is validated: `data.modules[].meta` holds the frontmatter of imported modules as written,
-unvalidated, so never pass a value from it to `<Image>`. To resolve `data.image` through Astro's image pipeline, declare `gramSchema` as the collection schema: it applies Astro's
+unvalidated, so never pass a value from it to `<Image>`. To resolve `data.image` through
+Astro's image pipeline, declare `gramSchema` as the collection schema: it applies Astro's
 `image()` helper, which Astro only hands to a collection schema, never to a loader's.
 
 ```ts
