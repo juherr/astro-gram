@@ -51,8 +51,10 @@ export type RecipeJsonLd = Record<string, unknown>;
  *
  * Only data written by the author is published: frontmatter keys, ingredients
  * and steps. An ingredient marked optional (`@?`) in every one of its mentions
- * keeps the localized marker `GramIngredients` shows (`(optional)`), in the
- * language the components resolve (`resolveLang()`). Publication dates come
+ * keeps the localized marker `GramIngredients` shows (`(optional)`); quantities
+ * and markers are formatted in the language the components resolve
+ * (`resolveLang()`), while `inLanguage` stays the recipe's own `language`.
+ * Publication dates come
  * from the options, else from the author's `published` and `updated` keys. Durations come from the author's `prep_time`, `cook_time` and
  * `total_time` keys; Gram's computed total, which includes estimates the
  * author never wrote, is published only with `durations: 'computed'`.
@@ -86,7 +88,7 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   }
   const computed = options.durations === 'computed' ? recipe.schedule?.totalTime : undefined;
   assign(jsonLd, 'totalTime', isoDuration(totalTime ?? computed));
-  assign(jsonLd, 'recipeIngredient', ingredients(recipe, lang, resolveLang(recipe)));
+  assign(jsonLd, 'recipeIngredient', ingredients(recipe, resolveLang(recipe)));
   assign(jsonLd, 'recipeInstructions', instructions(recipe));
   return jsonLd;
 }
@@ -153,22 +155,23 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
 
 /**
  * One entry per shopping list item: its quantity, its name, then the optional
- * marker. Quantities are formatted in the recipe's own `language` (#70 keeps
- * them as they are); the marker is in the UI language of the components.
+ * marker, all in the language `GramIngredients` resolves without a `lang` prop
+ * (`resolveLang()`: the recipe's `language`, then the loader's default, then
+ * `en`), so `1,5 dl` reads as the native list shows it. Amounts keep the
+ * author's units (#70).
  *
  * An alternative (`@butter{20 g}|@margarine{20 g}`) stays one entry, as
  * `GramIngredients` shows it: each option in order with its own quantity and
- * marker, joined with Gram's localized `or` in the marker's language
- * (`20 g butter or 20 g margarine`). Options are never split or chosen
- * between. Preparations are not published, for options as for other entries.
+ * marker, joined with Gram's localized `or` (`20 g butter or 20 g margarine`).
+ * Options are never split or chosen between. Preparations are not published,
+ * for options as for other entries.
  */
-function ingredients(recipe: GramRecipeData, lang: string | undefined, uiLang: string): string[] | undefined {
-  const strings = rendererStrings(uiLang);
-  const marker = `(${localeLowerCase(strings.optional, uiLang)})`;
+function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined {
+  const strings = rendererStrings(lang);
+  const marker = `(${localeLowerCase(strings.optional, lang)})`;
   const usages = usagesById(recipe);
   // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
-  const quantityOf = (item: unknown) =>
-    formatUsageQuantity(item as Record<string, unknown>, lang ? { lang } : undefined);
+  const quantityOf = (item: unknown) => formatUsageQuantity(item as Record<string, unknown>, { lang });
   const withMarker = (entry: string, optional: boolean) => (optional ? `${entry} ${marker}` : entry);
   return list(
     recipe.shopping_list.map((item) => {

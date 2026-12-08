@@ -297,7 +297,10 @@ left out, and why).
 adds up, then the name (`600 g farine`). An ingredient marked `@?` in every one of its mentions,
 modules included, ends with the label `GramIngredients` shows, from Gram's UI strings in the
 component language (`1 gousse vanille (optionnel)`, `50-75 g nuts (optional)`); one that is
-also required somewhere stays unmarked. A compound amount is published worked out into one unit
+also required somewhere stays unmarked. Amounts are formatted in that language too, the one
+`GramIngredients` resolves without a `lang` prop (the recipe's `language`, then the loader's
+`locale`, then `en`): a recipe without `language` on a `locale: 'fr'` site publishes
+`1,5 dl cream`, while `inLanguage` stays absent. A compound amount is published worked out into one unit
 (`1 cup + 2 tbsp` as `18 tbsp`): the shopping list keeps no authored terms, and Gram's buying
 format would turn `4 cuillères à soupe` into `1/4 cup` (#70). An alternative
 (`@butter{20 g}|@margarine{20 g}`) stays one entry, as `GramIngredients` shows it: each option

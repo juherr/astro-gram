@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { join } from 'node:path';
+import { formatUsageQuantity } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
@@ -318,6 +319,95 @@ describe('recipeToJsonLd mention aliases (#114)', () => {
     } as unknown as GramRecipeData;
 
     expect(steps(recipeToJsonLd(recipe))).toEqual(['Beat the eggs']);
+  });
+});
+
+describe('recipeToJsonLd quantity language', () => {
+  const dir = join(fixturesDir, 'json-ld-locale');
+  const french = [
+    '1,5 dl cream (optionnel)',
+    '3/4 l milk',
+    '1/2 cup sugar',
+    '50-75 g nuts (optionnel)',
+    '20 g butter ou 1,5 dl margarine',
+  ];
+  const english = [
+    '1.5 dl cream (optional)',
+    '3/4 l milk',
+    '1/2 cup sugar',
+    '50-75 g nuts (optional)',
+    '20 g butter or 1.5 dl margarine',
+  ];
+
+  it("formats the quantities of a recipe without a language in the loader's default language", async () => {
+    const jsonLd = recipeToJsonLd({ ...(await load(dir, 'untagged.gram')), astroGram: { lang: 'fr' } });
+
+    expect(jsonLd.recipeIngredient).toEqual(french);
+    expect(jsonLd).not.toHaveProperty('inLanguage');
+  });
+
+  it("formats the quantities in the recipe's own language over the loader's default", async () => {
+    const en = recipeToJsonLd({ ...(await load(dir, 'en.gram')), astroGram: { lang: 'fr' } });
+    const fr = recipeToJsonLd({ ...(await load(dir, 'fr.gram')), astroGram: { lang: 'en' } });
+
+    expect(en.recipeIngredient).toEqual(english);
+    expect(en.inLanguage).toBe('en');
+    expect(fr.recipeIngredient).toEqual(french);
+    expect(fr.inLanguage).toBe('fr');
+  });
+
+  it('formats in English the quantities of a recipe with neither a language nor a loader default', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'untagged.gram'));
+
+    expect(jsonLd.recipeIngredient).toEqual(english);
+    expect(jsonLd).not.toHaveProperty('inLanguage');
+  });
+
+  it('formats a raw compiled recipe in English exactly as Gram does without a language', async () => {
+    // A recipe compiled outside the loader has no `astroGram`: its quantities,
+    // once formatted without a language, are now formatted in `en`. Decimals,
+    // fractions, ranges, compound amounts and units must read the same.
+    const cases = [
+      [dir, 'untagged.gram'],
+      [join(fixturesDir, 'optional'), 'extras.gram'],
+      [join(fixturesDir, 'optional'), 'units.gram'],
+      [join(fixturesDir, 'alternatives'), 'alternatives.gram'],
+      [join(fixturesDir, 'components'), 'kitchen-sink.gram'],
+    ] as const;
+    let compared = 0;
+    for (const [fixtureDir, file] of cases) {
+      const recipe = await load(fixtureDir, file);
+      for (const item of recipe.shopping_list) {
+        const options = 'options' in item && Array.isArray(item.options) ? item.options : [item];
+        for (const option of options as unknown as Record<string, unknown>[]) {
+          expect(formatUsageQuantity(option, { lang: 'en' }), file).toBe(formatUsageQuantity(option));
+          compared += 1;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(20);
+  });
+
+  it('reads like the recipe-wide GramIngredients, in the language the component resolves', async () => {
+    for (const [file, lang] of [
+      ['untagged.gram', 'fr'],
+      ['untagged.gram', undefined],
+      ['en.gram', 'fr'],
+      ['fr.gram', 'en'],
+    ] as const) {
+      const compiled = await load(dir, file);
+      const recipe = lang ? { ...compiled, astroGram: { lang } } : compiled;
+      const ui = resolveLang(recipe);
+      const { or, optional } = rendererStrings(ui);
+      const marker = `(${localeLowerCase(optional, ui)})`;
+      const entry = (item: { quantity: string; name: string; optional: boolean }) =>
+        [item.quantity, item.name, item.optional && marker].filter(Boolean).join(' ');
+      const shown = ingredientGroups(recipe, { group: 'recipe', lang: ui })
+        .flatMap((group) => group.items)
+        .map((item) => (item.kind === 'alternative' ? (item.options ?? []).map(entry).join(` ${or} `) : entry(item)));
+
+      expect(recipeToJsonLd(recipe).recipeIngredient, `${file} under ${lang}`).toEqual(shown);
+    }
   });
 });
 
