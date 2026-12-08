@@ -37,6 +37,22 @@ and the fix belongs upstream (#70).
 - Warn with `ASTRO_GRAM_FRONTMATTER_IGNORED` about a frontmatter block that Gram silently drops
 - Resolve the `image` frontmatter key (a relative path or an http(s) URL) through Astro's image
   pipeline with `gramSchema`, and read its text alternative from `image_alt`
+- Confine local images to `base` and `/…` images to the Astro project, symbolic links resolved
+  (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`): a `../` image leaving
+  `base` fails the build, and so does a `/…` image naming no file
+  (`ASTRO_GRAM_IMAGE_NOT_FOUND`). An image value other than an http(s) URL keeps to letters,
+  digits, spaces and `. _ ~ + - , ( ) & @ /`, with `..` only after a leading `.` and no `/@…`
+  first segment (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`). Recipe discovery no longer follows symbolic links, so
+  recipes reached through one are not loaded (#111, ADR-0012)
+- **Breaking:** read a bare `image` value as a path relative to the recipe file, which must name
+  an existing file inside `base` (`ASTRO_GRAM_IMAGE_NOT_FOUND` otherwise): Vite aliases and
+  package specifiers (`~/…`, `@/…`, `@scope/…`) are no longer supported in recipes, since Vite
+  resolved them against targets the loader cannot check. Write `/src/assets/x.jpg` instead of
+  `~/assets/x.jpg`. A public asset reached through a symbolic link must also stay inside the
+  public directory (`ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`) (#111, ADR-0012)
+- Refuse a recipe whose path Astro would read as another file, a `%` escape, `?` or `#` in a
+  folder or file name, with `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED`: Astro resolved its image from
+  that other path, outside `base` for a folder named `%2e%2e` (#111, ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
   and a page importing only native components does not bundle `gram.css`

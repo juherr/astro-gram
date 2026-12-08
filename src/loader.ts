@@ -24,7 +24,7 @@ import {
 } from './diagnostics.ts';
 import { recipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
-import { toPosixRelative } from './paths.ts';
+import { astroFindsFilePath, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 
@@ -166,8 +166,10 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         return errors;
       };
 
+      // Symbolic links are not followed, to files or directories alike (tinyglobby
+      // `followSymbolicLinks`): a link to `/` would otherwise make every load walk the disk.
       const listRecipes = async (): Promise<Set<string>> =>
-        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false }));
+        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false, followSymbolicLinks: false }));
 
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
@@ -303,12 +305,29 @@ async function syncFile(
   { baseDir, file, prefix, previousId, owners, config }: FileToSync,
 ): Promise<SyncedFile> {
   const entry = resolve(baseDir, file);
+  // Astro resolves the recipe's image from the path stored as `filePath`: one it reads as
+  // another file would let Vite import an image from anywhere, past every check below.
+  if (!astroFindsFilePath(context.config.root, `${prefix}${file}`, entry)) {
+    const diagnostics = [
+      errorDiagnostic(
+        'ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED',
+        'Astro cannot locate this recipe from its path: a `%` escape, `?` or `#` in a folder or file name makes it read another path; rename it.',
+        { file },
+      ),
+    ];
+    logDiagnostics(context, diagnostics, prefix);
+    return { diagnostics, watched: new Set([file]), duplicate: false, id: undefined };
+  }
   const compiled = await compileGramFile(entry, { root: baseDir, paths: config.paths });
   const { recipe, source, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
   // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = await recipeImage(recipe, entry, file, source);
+  const image = await recipeImage(recipe, entry, file, source, {
+    base: baseDir,
+    root: fileURLToPath(context.config.root),
+    publicDir: fileURLToPath(context.config.publicDir),
+  });
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,

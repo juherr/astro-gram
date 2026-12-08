@@ -5,11 +5,12 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { access } from 'node:fs/promises';
+import { access, realpath } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
 import { errorDiagnostic, frontmatterLine, type GramDiagnostic } from './diagnostics.ts';
 import { IMAGE_KEY, recipeMetadata } from './meta.ts';
+import { isInside } from './paths.ts';
 import { hasHttpScheme, isHttpUrl } from './url.ts';
 
 export interface RecipeImage {
@@ -20,23 +21,39 @@ export interface RecipeImage {
   diagnostic?: GramDiagnostic;
 }
 
+/** Absolute paths of the directories an `image` value may lead into. */
+export interface ImageDirectories {
+  /** The loader's base directory: relative and bare local images stay inside it. */
+  base: string;
+  /** The Astro project root (`config.root`): `/…` files stay inside it. */
+  root: string;
+  /** The Astro public directory (`config.publicDir`), whose files `/…` may name. */
+  publicDir: string;
+}
+
 /**
  * Reads the `image` frontmatter key of a compiled recipe the way Astro's
  * `image()` helper reads a content collection field: an http(s) URL or a
  * public path (`/…`) is left to Astro, any other URL scheme or a network path
- * (`//host`) is refused; a path starting with `.` is relative to the
- * recipe file and must exist; a bare file name that exists next to the recipe
- * becomes `./name`, any other bare value is left to Astro as a Vite alias.
+ * (`//host`) is refused. Any other value must keep to the `LOCAL_IMAGE`
+ * characters. A path starting with `.`, or a bare value without a `..` segment,
+ * is relative to the recipe file and must exist; a bare value becomes `./value`.
+ * Nothing is left to Vite to resolve as an alias or a package specifier.
+ * A local file must lie inside the base directory, symbolic links resolved:
+ * one leading outside it is refused, unprobed when its path already leaves it.
+ * A `/…` value must name an existing file inside the Astro project (`projectImage`).
  *
  * @param entry Absolute path of the recipe file.
  * @param file Its path relative to the loader's base directory, for diagnostics.
  * @param source Its source, to locate the key.
+ * @param dirs The directories local images may not leave.
  */
 export async function recipeImage(
   recipe: GramRecipeData,
   entry: string,
   file: string,
   source: string | undefined,
+  dirs: ImageDirectories,
 ): Promise<RecipeImage> {
   const meta = recipeMetadata(recipe);
   const line = frontmatterLine(source, IMAGE_KEY);
@@ -56,29 +73,131 @@ export async function recipeImage(
     return {
       diagnostic: errorDiagnostic(
         'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
-        'The `image` frontmatter key takes a relative path, an alias, a public path (`/…`) or an http(s) URL.',
+        'The `image` frontmatter key takes a relative path, a public path (`/…`) or an http(s) URL.',
         located,
       ),
     };
   }
-  if (isHttpUrl(src) || src.startsWith('/')) return { src };
+  if (isHttpUrl(src)) return { src };
+  // Checked before any resolution or probe: these checks and Vite must read the same path.
+  if (!LOCAL_IMAGE.test(src)) {
+    return {
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+        `The image ${src} carries a character that a local path or a public path may not: only letters, digits, spaces and \`. _ ~ + - , ( ) & @ /\` are allowed, so no query (\`?\`), fragment (\`#\`), percent-encoding (\`%\`) or backslash (\`\\\`).`,
+        located,
+      ),
+    };
+  }
+  if (src.startsWith('/')) {
+    // Vite reserves this namespace (`/@fs/`, `/@id/`, `/@vite/`…) and resolves `/@fs/<path>` as that
+    // filesystem path, whatever file the project holds at that name: refused before any probe.
+    if (src.split('/')[1]?.startsWith('@')) {
+      return {
+        diagnostic: errorDiagnostic(
+          'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+          `The image ${src} starts with a segment beginning with \`@\`, which Vite reserves (\`/@fs/\`, \`/@id/\`…): a path starting with \`/\` must name a public asset or a file of the project.`,
+          located,
+        ),
+      };
+    }
+    const place = await projectImage(src, dirs);
+    if (place === 'inside') return { src };
+    if (place === 'missing') {
+      return {
+        diagnostic: errorDiagnostic(
+          'ASTRO_GRAM_IMAGE_NOT_FOUND',
+          `The image ${src} does not exist: a path starting with \`/\` must name a file of the public directory or of the Astro project.`,
+          located,
+        ),
+      };
+    }
+    return {
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT',
+        `The image ${src} leads outside the Astro project: a path starting with \`/\` must name a public asset or a file inside the project.`,
+        located,
+      ),
+    };
+  }
+  const relativePath = src.startsWith('.');
+  // A bare value names a file at or below the recipe folder; one that climbs must say so with `./` or `../`.
+  if (!relativePath && src.split('/').includes('..')) {
+    return {
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+        `The image ${src} climbs with \`..\` from a bare path: start a path that climbs with \`./\` or \`../\`.`,
+        located,
+      ),
+    };
+  }
 
+  const { base } = dirs;
   const path = resolve(dirname(entry), src);
-  if (src.startsWith('.')) {
-    if (await exists(path)) return { src, file: path };
+  const outsideBase = {
+    diagnostic: errorDiagnostic(
+      'ASTRO_GRAM_IMAGE_OUTSIDE_BASE',
+      `The image ${src} leads outside the base directory: a local image must lie inside the base directory.`,
+      located,
+    ),
+  };
+  // Refused before any probe, so nothing outside the base is read or watched.
+  if (!isInside(resolve(base), path)) return outsideBase;
+  // Never deferred to Vite, which would resolve a missing bare value as an alias or a package.
+  if (!(await exists(path))) {
     return {
       file: path,
       diagnostic: errorDiagnostic(
         'ASTRO_GRAM_IMAGE_NOT_FOUND',
-        `The image ${src} does not exist; the path is relative to the recipe file.`,
+        relativePath
+          ? `The image ${src} does not exist; the path is relative to the recipe file.`
+          : `The image ${src} does not exist; the path is relative to the recipe file, as Vite aliases and package specifiers are not supported in recipes: write \`./…\` for a file beside the recipe or \`/src/…\` for a file of the project.`,
         located,
       ),
     };
   }
-  return (await exists(path)) ? { src: `./${src}`, file: path } : { src };
+  // Symbolic links are only resolved here, against the real base, as for recipes and modules (compile.ts).
+  const realBase = await realpath(base).catch(() => base);
+  if (!isInside(realBase, await realpath(path))) return outsideBase;
+  return { src: relativePath ? src : `./${src}`, file: path };
+}
+
+/**
+ * Where a `/…` value leads, in the order Vite resolves it (vite 8.4.1, through
+ * Astro 7.4.14's `vite-plugin-content-assets`): a file of the public directory,
+ * then a file under the project root, then an absolute filesystem path. A
+ * public asset inside the real public directory, or a file inside the real
+ * project root, is `inside`; a public link leading out of the public directory,
+ * a value climbing out of the root, a link leading out of it or an existing
+ * absolute path is `outside`; anything else is `missing`, refused rather than
+ * left to Astro, which fails the build on a missing image anyway. Values in
+ * Vite's `/@…` namespace never get here (`recipeImage`).
+ */
+async function projectImage(
+  src: string,
+  { root, publicDir }: ImageDirectories,
+): Promise<'inside' | 'outside' | 'missing'> {
+  const publicPath = resolve(publicDir, `.${src}`);
+  // Vite serves the public file first, so a link there decides on its own: no fallback to the root.
+  if (isInside(resolve(publicDir), publicPath) && (await exists(publicPath))) {
+    const realPublic = await realpath(publicDir).catch(() => publicDir);
+    return isInside(realPublic, await realpath(publicPath)) ? 'inside' : 'outside';
+  }
+  const rootPath = resolve(root, `.${src}`);
+  // Refused before any probe, like a relative path leaving the base.
+  if (!isInside(resolve(root), rootPath)) return 'outside';
+  if (await exists(rootPath)) {
+    const realRoot = await realpath(root).catch(() => root);
+    return isInside(realRoot, await realpath(rootPath)) ? 'inside' : 'outside';
+  }
+  return (await exists(src)) ? 'outside' : 'missing';
 }
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+// The characters a local path or a public path may carry. Vite reads some others
+// differently from these checks: it drops what follows `?` and turns `\` into `/`. `%` is refused as
+// defence in depth: no build has shown Vite decoding it, but nothing guarantees it never will.
+const LOCAL_IMAGE = /^[\p{L}\p{M}\p{N} ._~+\-,()&@/]+$/u;
 // A browser reads `//host`, `/\host` and `\\host` as protocol-relative URLs.
 const NETWORK_PATH = /^\\|^\/[\\/]/;
 // Browsers drop them from URLs, which would hide a scheme (`java\tscript:`).
@@ -87,7 +206,7 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
 /**
  * Whether an `image` value is one the pages may load: an http(s) URL, a
- * public path, a relative path or a Vite alias. Any other scheme (`data:`,
+ * public path or a relative path. Any other scheme (`data:`,
  * `javascript:`, `file:`…) and network paths are refused.
  */
 function isSupportedImage(src: string): boolean {

@@ -240,8 +240,12 @@ export const collections = {
 ```
 
 `data.image` is then the `ImageMetadata` of a local file, for `<Image>`, `<Picture>` or
-`getImage()`, or the string of a remote URL, passed through as Astro does. `GramJsonLd` accepts
-either and publishes the absolute URL of the optimized image:
+`getImage()`, or the string of a remote URL, passed through as Astro does. A file of the public
+directory (`/pub.jpg` for `public/pub.jpg`) is the exception: astro-gram accepts the value once
+its checks pass, but Astro's `image()` does not resolve public-directory files, so with
+`gramSchema` the build fails with Astro's `ImageNotFound` error. A site that wants public images
+keeps a string schema (or none) and renders the URL itself. `GramJsonLd` accepts the
+`ImageMetadata` or the remote URL and publishes the absolute URL of the optimized image:
 
 ```astro
 ---
@@ -254,12 +258,38 @@ const alt = recipeMetadata(recipe.data).imageAlt ?? '';
 {typeof image === 'string' ? <img src={image} alt={alt} /> : image && <Image src={image} alt={alt} />}
 ```
 
-A path starting with `.` that points at no file fails `astro build` with an
-`ASTRO_GRAM_IMAGE_NOT_FOUND` error at the line of the key; `astro dev` logs it, skips the recipe
-and loads it once the file appears. A bare file name (`image: crepes.jpg`) that exists next to the
-recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
-Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`), and a path with one leading
-`/` as a public file. Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
+A path starting with `.` is relative to the recipe file, and so is a bare value
+(`image: images/crepes.jpg` is read as `./images/crepes.jpg`). Either must name an existing file:
+one that points at no file fails `astro build` with an `ASTRO_GRAM_IMAGE_NOT_FOUND` error at the
+line of the key; `astro dev` logs it, skips the recipe and loads it once the file appears. Vite
+aliases and package specifiers (`~/assets/crepes.jpg`, `@/…`, `@scope/…`) are not supported in
+recipes: they fail the same way, since Vite would resolve them against targets the loader cannot
+check. Name a file of the project from its root instead (`/src/assets/crepes.jpg`).
+
+A value other than an http(s) URL may only use letters, digits, spaces and
+`. _ ~ + - , ( ) & @ /`, and `..` only in a path starting with `.`. Anything else, such as a
+query (`?`), `#`, `%` or a backslash, and a bare value with a `..` segment
+(`images/../crepes.jpg`), fails `astro build` with an
+`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key: Vite would read such a value
+differently from the checks below.
+
+A local image must lie inside `base`, symbolic links resolved: anywhere inside it is fine (a
+shared `images/` folder named `../images/crepes.jpg` from a recipe folder), but a path that
+leaves it (`../../photos/crepes.jpg`, a symbolic link pointing outside) fails `astro build` with
+an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the key, whether the file exists or not;
+`astro dev` logs it, skips the recipe and does not watch the file. A symbolic link inside `base`
+that resolves inside it is accepted; `astro dev` then watches the link, not its target, so
+editing the target file in place does not reload the recipe. A path with one leading `/` is
+resolved as Vite does: a file of the public directory is a public asset and must lie inside it
+(accepted by astro-gram, though `gramSchema` cannot resolve it, see above),
+a file under the project root (`/src/assets/crepes.jpg`) must lie inside the root, both with
+symbolic links resolved, and an existing absolute filesystem path outside the project fails with
+`ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, as does a link leading out; a `/` path that names no
+such file fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`, and one whose first segment starts with `@`
+(Vite's `/@fs/…`, `/@id/…`) with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`. See
+[ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md).
+
+Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser
 refuses (`https://` alone, a space in the host) and control characters fail
 `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
@@ -818,15 +848,25 @@ would leave the collection, but it does not sanitize what an author writes.
   `astro build` with an `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the
   recipe, or reads no aliases for the config file). `@use`
   specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
-  `base`. Diagnostics name files relative to `base`, never by their absolute path.
-- **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs
+  `base`. A local `image` must lie inside `base` too, and a `/…` image inside the Astro project
+  (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, see [Images](#images)).
+  Recipe discovery does not follow symbolic links: a recipe file or folder reached through one is
+  not loaded, even when it points inside `base`, so a link to `/` cannot make a build walk the
+  disk. A recipe whose path Astro would read as another file, because a folder or file name
+  holds a `%` escape (`%2e%2e` is read as `..`), a `?` or a `#`, fails `astro build` with an
+  `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED` error (`astro dev` logs it and skips the recipe): Astro
+  resolves the recipe's image from that other path. Rename the folder or file. Diagnostics name
+  files relative to `base`, never by their absolute path.
+- **Refused:** `image` values other than relative paths, public paths (accepted, but Astro's
+  `image()` behind `gramSchema` fails on them with `ImageNotFound`) and http(s) URLs (Vite
+  aliases and package specifiers included, `ASTRO_GRAM_IMAGE_NOT_FOUND`),
+  and any of them but an http(s) URL that leaves the image grammar (a query, `#`, `%`, a
+  backslash, `..` outside a `.`-relative path), which Vite would read differently from the checks
   (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, see [Images](#images)), and slugs that are not one safe
   entry id (`ASTRO_GRAM_INVALID_SLUG`, see [Loader options](#loader-options)). `GramJsonLd`
   publishes only http(s) URLs as images.
 - **Not done:** `GramRecipe` inserts the HTML of `@gram-lang/renderer` with `set:html`; it is
-  escaped by Gram, not sanitized again by astro-gram. A relative `image` may point outside `base`
-  (`../photos/crepes.jpg`), on purpose: images are the site's assets. Symbolic links that stay
-  inside `base` are followed.
+  escaped by Gram, not sanitized again by astro-gram.
 
 ## Limitations
 
@@ -851,8 +891,9 @@ would leave the collection, but it does not sanitize what an author writes.
   imported from another file, an astro-gram upgrade); only the HTML rendering is skipped for
   unchanged recipes. In `astro dev`, editing a schema imported from another file triggers no
   content sync in Astro: restart the dev server.
-- A missing image behind a Vite alias or an absolute path is not checked by the loader: Astro
-  reports it at build time with its own `ImageNotFound` error, which does not name the recipe.
+- The `image` key takes no Vite alias or package specifier (`~/assets/…`, `@scope/…`): a recipe
+  is not trusted with resolution the site configures. Name such a file from the project root
+  (`/src/assets/…`) instead.
 - In dev, the image's own changes are Astro's (the entry stores its path, imported through Vite);
   the loader only watches whether the file exists.
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
