@@ -277,7 +277,8 @@ editing the target file in place does not reload the recipe. A path with one lea
 resolved as Vite does: a file of the public directory is a public asset, a file under the
 project root (`/src/assets/crepes.jpg`) must lie inside it, and an existing absolute filesystem
 path outside the project fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; a `/` path that names no
-such file (Vite's `/@fs/…` included) fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`. Where an alias
+such file fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`, and one whose first segment starts with `@`
+(Vite's `/@fs/…`, `/@id/…`) with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`. Where an alias
 points is site configuration and is not checked. See
 [ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md).
 

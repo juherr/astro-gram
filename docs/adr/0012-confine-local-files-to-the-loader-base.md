@@ -75,10 +75,10 @@ chain serves Astro's own `glob()` loader: this is Astro's behaviour, not one ast
    symbolic link could publish any readable image file.
 2. **Absolute paths**: a `/…` value could name any existing image file on the filesystem.
 3. **Vite reads the value differently from a path check**: Astro's `vite-plugin-content-assets.js`
-   hands Vite only the part before `?`, Vite turns `\` into `/`, decodes `%` and reads prefixes
-   such as `/@fs/`, and resolves an alias against its target. Two review rounds of real
-   `astro build` probes found an escape through each, after a lexical check on the whole value
-   had passed.
+   hands Vite only the part before `?`, Vite turns `\` into `/`, resolves `/@fs/<path>` as that
+   filesystem path even when the project holds a file of that literal name, and resolves an
+   alias against its target. Three review rounds of real `astro build` probes found an escape
+   through each, after a check on the whole value had passed.
 3. **Discovery walks symbolic links**: a link to `/` made every load walk the whole disk.
 
 ## Decision Drivers
@@ -178,8 +178,9 @@ Option 1.
   Unicode letters, marks and digits, spaces and `. _ ~ + - , ( ) & @ /`. Anything else (`?`,
   `#`, `%`, `\`, `:`, `;`, quotes…) fails with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, located at the
   `image` key. This is a refusal, not a truncation: Astro appends its own query to the import,
-  and these are exactly the characters Vite would read otherwise (query split, backslash as a
-  separator, percent-decoding).
+  and Vite reads `?` (query split) and `\` (a separator) otherwise. `%` is refused as defence in
+  depth: no build has shown Vite decoding it (`%3F`, `%2e%2e` emitted nothing), but nothing
+  guarantees it.
 - **`..` segments** are allowed only in a `.`-prefixed value, which is confinement-checked
   below. A bare value or an alias containing a `..` segment is refused with
   `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`: Vite resolves an alias against its target, which the
@@ -193,13 +194,17 @@ Option 1.
   `base/images/` folder included, and a symbolic link resolving inside `base` is accepted;
   `astro dev` watches the link, not its target, so editing the target in place does not reload
   the recipe.
-- **`/…` images** fail closed, in Vite's resolution order: a file of `config.publicDir` is
-  accepted as a public asset; otherwise a file under `config.root` must lie inside its real
-  path; otherwise an existing absolute filesystem path, or a value climbing out of the root
+- **`/…` images** fail closed. A value whose first segment starts with `@` is refused first,
+  unprobed, with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`: Vite reserves that namespace (`/@fs/`,
+  `/@id/`, `/@vite/`…) and resolves accepted `/…` values itself, so a decoy file committed at
+  `@fs/<path>` under the root or `public/` made the checks answer « inside » while Vite emitted
+  the real `<path>`. Then, in Vite's resolution order: a file of `config.publicDir` is accepted
+  as a public asset; otherwise a file under `config.root` must lie inside its real path;
+  otherwise an existing absolute filesystem path, or a value climbing out of the root
   (`/../x.png`, refused unprobed), fails with `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`; anything else
-  fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`. Nothing is deferred to Vite, so its prefixes
-  (`/@fs/`, `/@id/`, `/@vite/`…) never reach it; Astro already failed the build on a missing
-  `/…` image (`ImageNotFound`, probed with a real build), so no working site loses anything.
+  fails with `ASTRO_GRAM_IMAGE_NOT_FOUND` rather than being deferred. Astro already failed the
+  build on a missing `/…` image (`ImageNotFound`, probed with a real build), so no working site
+  loses anything.
 - **Out of scope**: alias targets themselves (`~/assets/…`, `@/…`, `@scope/…`). Their roots are
   site configuration (Vite or TypeScript paths), not recipe input: an alias without `..` is
   deferred to Astro as it is, wherever the site points it. So is an http(s) URL, which the
@@ -239,10 +244,11 @@ fixtures created at runtime: `../` and bare traversal, a symbolic link to a file
 directory, a sibling folder sharing the base prefix, missing escaping paths, an absolute path
 outside the project, a project symbolic link leading outside, values outside the grammar (a
 query whose `..` lead the checks back inside, a backslash path through a file named after it,
-`%2e%2e`, `#`), `..` in a bare value or an alias, `/@fs/` and `/@id/` paths, and a symbolic link
+`%2e%2e`, `#`), `..` in a bare value or an alias, `/@fs/` and `/@id/` paths (with a decoy of
+that name under the root or `public/`), and a symbolic link
 to a recipe folder outside `base` that is not walked. `test/integration/image-escape-build.test.ts`
 runs a real `astro build` for each escape a build had proven (the query, the backslash file,
-`/@fs/`, the alias `..`). These tests pin the escapes found; they do not prove there is no other.
+`/@fs/` with and without a decoy, the alias `..`). These tests pin the escapes found; they do not prove there is no other.
 The one known consumer is unaffected: its 225 `image` values keep to the grammar.
 
 ## Related Decisions

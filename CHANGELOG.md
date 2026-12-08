@@ -41,8 +41,8 @@ and the fix belongs upstream (#70).
   (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`): a `../` image leaving
   `base` fails the build, and so does a `/…` image naming no file
   (`ASTRO_GRAM_IMAGE_NOT_FOUND`). An image value other than an http(s) URL keeps to letters,
-  digits, spaces and `. _ ~ + - , ( ) & @ /`, with `..` only after a leading `.`
-  (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`). Recipe discovery no longer follows symbolic links, so
+  digits, spaces and `. _ ~ + - , ( ) & @ /`, with `..` only after a leading `.` and no `/@…`
+  first segment (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`). Recipe discovery no longer follows symbolic links, so
   recipes reached through one are not loaded (#111, ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,

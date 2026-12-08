@@ -204,7 +204,7 @@ describe('recipeImage confinement to the base directory', () => {
     expect(result.diagnostic?.message).toContain('`?`');
   });
 
-  // Vite turns `\\` into `/` and decodes `%`, so the checks would see one in-base file name.
+  // Vite turns `\\` into `/`, so the checks would see one in-base file name.
   it.each([
     [
       'a backslash path through a file named after it',
@@ -297,17 +297,39 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
     expect(await readIn(image)).toEqual({ src: image });
   });
 
-  // Astro fails the build on such a path anyway; Vite would read `/@fs/<path>` as that file.
-  it.each([
-    ['a path that exists nowhere', () => '/images/missing.png'],
-    ['a Vite `/@fs/` path', () => `/@fs${join(dir, 'outside/secret.png')}`],
-    ['a Vite `/@id/` path', () => `/@id${join(dir, 'outside/secret.png')}`],
-  ])('refuses %s, found neither in the public directory nor in the project', async (_, value) => {
-    const result = await readIn(value());
+  // Astro fails the build on such a path anyway.
+  it('refuses a path that exists nowhere, found neither in the public directory nor in the project', async () => {
+    const result = await readIn('/images/missing.png');
 
     expect(result.src).toBeUndefined();
     expect(result.file).toBeUndefined();
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_NOT_FOUND', file: 'galette.gram', line: 3 });
+  });
+
+  // Vite resolves `/@fs/<path>` as that filesystem path, whatever file the project holds at that name.
+  it.each([
+    ['a Vite `/@fs/` path', '@fs', undefined],
+    ['a Vite `/@id/` path', '@id', undefined],
+    ['a Vite `/@fs/` path with a decoy under the project root', '@fs', ''],
+    ['a Vite `/@fs/` path with a decoy in the public directory', '@fs', 'public'],
+  ])('refuses %s, a first segment in the `@` namespace', async (_, prefix, decoyDir) => {
+    const secret = join(dir, 'outside/secret.png');
+    if (decoyDir !== undefined) {
+      const decoy = join(site, decoyDir, prefix, secret);
+      await mkdir(dirname(decoy), { recursive: true });
+      await writeFile(decoy, png);
+    }
+
+    const result = await readIn(`/${prefix}${secret}`);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({
+      code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+      file: 'galette.gram',
+      line: 3,
+    });
+    expect(result.diagnostic?.message).toContain('`@`');
   });
 
   it('refuses an absolute filesystem path outside the project', async () => {

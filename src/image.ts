@@ -90,6 +90,17 @@ export async function recipeImage(
     };
   }
   if (src.startsWith('/')) {
+    // Vite reserves this namespace (`/@fs/`, `/@id/`, `/@vite/`…) and resolves `/@fs/<path>` as that
+    // filesystem path, whatever file the project holds at that name: refused before any probe.
+    if (src.split('/')[1]?.startsWith('@')) {
+      return {
+        diagnostic: errorDiagnostic(
+          'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+          `The image ${src} starts with a segment beginning with \`@\`, which Vite reserves (\`/@fs/\`, \`/@id/\`…): a path starting with \`/\` must name a public asset or a file of the project.`,
+          located,
+        ),
+      };
+    }
     const place = await projectImage(src, dirs);
     if (place === 'inside') return { src };
     if (place === 'missing') {
@@ -156,8 +167,8 @@ export async function recipeImage(
  * public asset or a file under the root, symbolic links resolved, is `inside`;
  * a value climbing out of the root, a link leading out of it or an existing
  * absolute path is `outside`; anything else is `missing`, refused rather than
- * left to Vite, which reads prefixes such as `/@fs/` as filesystem paths
- * (Astro fails the build on a missing image anyway).
+ * left to Astro, which fails the build on a missing image anyway. Values in
+ * Vite's `/@…` namespace never get here (`recipeImage`).
  */
 async function projectImage(
   src: string,
@@ -177,7 +188,8 @@ async function projectImage(
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 // The characters a local path, an alias or a public path may carry. Vite reads some others
-// differently from these checks: it drops what follows `?`, turns `\` into `/` and decodes `%`.
+// differently from these checks: it drops what follows `?` and turns `\` into `/`. `%` is refused as
+// defence in depth: no build has shown Vite decoding it, but nothing guarantees it never will.
 const LOCAL_IMAGE = /^[\p{L}\p{M}\p{N} ._~+\-,()&@/]+$/u;
 // A browser reads `//host`, `/\host` and `\\host` as protocol-relative URLs.
 const NETWORK_PATH = /^\\|^\/[\\/]/;

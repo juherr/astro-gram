@@ -33,6 +33,8 @@ interface Site {
   image: (root: string) => string;
   /** A file to create in the recipe folder, named literally. */
   literal?: string;
+  /** A copy of the PNG to create at this path relative to the site root, given the site root. */
+  decoy?: (root: string) => string;
   config?: string;
 }
 
@@ -41,7 +43,7 @@ interface Site {
  * `galette/`; `secret/secret.png` lies inside the project but outside the base,
  * `src/content/recipes/photo.png` inside it.
  */
-async function createSite({ image, literal, config }: Site): Promise<void> {
+async function createSite({ image, literal, decoy, config }: Site): Promise<void> {
   // Inside the repository, so that `astro` and `astro-gram` resolve from its node_modules.
   root = await mkdtemp(join(fixturesDir, '.image-escape-'));
   await write(join(root, 'astro.config.mjs'), config ?? 'export default {};\n');
@@ -58,6 +60,7 @@ export const collections = {
   await write(join(root, 'secret/secret.png'), PNG);
   await write(join(root, 'src/content/recipes/photo.png'), PNG);
   if (literal !== undefined) await write(join(root, 'src/content/recipes/galette', literal), PNG);
+  if (decoy !== undefined) await write(join(root, decoy(root)), PNG);
   await write(
     join(root, 'src/content/recipes/galette/recipe.gram'),
     `---\ntitle: Galette\nimage: '${image(root)}'\n---\nMix @flour{250 g}.\n`,
@@ -72,8 +75,11 @@ describe('build with an image value that would escape the base', () => {
     // that write lands makes it fail as an unhandled rejection.
     const store = join(root, 'node_modules/.astro/data-store.json');
     for (let waited = 0; waited < 5000 && !existsSync(store); waited += 100) await setTimeout(100);
-    await rm(root, { recursive: true, force: true });
+    const site = root;
     root = '';
+    // Left in place rather than removed under a pending write; .gitignore covers it.
+    if (!existsSync(store)) throw new Error(`Astro wrote no content store within 5 s; ${site} is left in place.`);
+    await rm(site, { recursive: true, force: true });
   });
 
   // Each value made a real build emit the secret file before astro-gram refused it.
@@ -94,7 +100,23 @@ describe('build with an image value that would escape the base', () => {
     [
       'a Vite `/@fs/` path',
       { image: (site) => `/@fs${join(site, 'secret/secret.png')}` },
-      'ASTRO_GRAM_IMAGE_NOT_FOUND',
+      'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+    ],
+    [
+      'a Vite `/@fs/` path with a decoy of that name under the project root',
+      {
+        image: (site) => `/@fs${join(site, 'secret/secret.png')}`,
+        decoy: (site) => `@fs${join(site, 'secret/secret.png')}`,
+      },
+      'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+    ],
+    [
+      'a Vite `/@fs/` path with a decoy of that name in the public directory',
+      {
+        image: (site) => `/@fs${join(site, 'secret/secret.png')}`,
+        decoy: (site) => `public/@fs${join(site, 'secret/secret.png')}`,
+      },
+      'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
     ],
     [
       'an alias climbing out of its target',
