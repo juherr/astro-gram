@@ -874,12 +874,44 @@ describe('gramLoader in dev', () => {
     const watcher = await restartDev(first);
     expect(first.entries.get('crepes')).toBe(crepes);
 
-    // The broken recipe no longer names its image: the next change to the recipe reloads it.
+    // The broken recipe no longer names its image, which stays watched for the kept entry.
     await linkCrepesImageOutside();
-    await appendFile(join(recipes, 'crepes.gram'), '\n');
-    watcher.emit('change', join(recipes, 'crepes.gram'));
+    watcher.emit('change', join(recipes, 'crepes.jpg'));
 
     await vi.waitFor(() => expect(first.entries.has('crepes')).toBe(false));
+  });
+
+  it('keeps watching the image of a kept entry whose broken recipe no longer names it', async () => {
+    const { emit, entries } = await startDev();
+
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    await emit('change', 'crepes.gram');
+    expect(entries.has('crepes')).toBe(true);
+
+    await linkCrepesImageOutside();
+    await emit('change', 'crepes.jpg');
+
+    expect(entries.has('crepes')).toBe(false);
+  });
+
+  it('does not watch a kept entry’s `/…` image outside the base', async () => {
+    await mkdir(join(root, 'public'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'public/galette.jpg'));
+    await writeFile(
+      join(recipes, 'galette.gram'),
+      "---\ntitle: 'Galette'\nimage: /galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
+    );
+    const { compiles, emit, logs, watcher } = await startDev();
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+    await emit('change', 'galette.gram');
+    const before = compiles();
+
+    watcher.emit('change', join(root, 'public/galette.jpg'));
+    // Reloads are queued: once this one is done, one for the public file would be too.
+    await emit('change', 'crepes.gram');
+
+    expect(compiles() - before).toBe(1);
+    expect(logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(2);
   });
 
   it('keeps a persisted entry whose image went missing while dev was stopped', async () => {

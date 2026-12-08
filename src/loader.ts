@@ -218,8 +218,14 @@ export function gramLoader(options: GramLoaderOptions): Loader {
             id = undefined;
             image = undefined;
           }
+          // A kept entry's image stays watched, even when the failed recipe no longer names it, so
+          // that swapping it reloads the recipe; never a path outside the base.
+          const keptImage =
+            result.id === undefined && id !== undefined && image !== undefined && isInside(baseDir, image.file)
+              ? toPosixRelative(baseDir, image.file)
+              : undefined;
           remember(file, {
-            watched: result.watched,
+            watched: keptImage === undefined ? result.watched : new Set([...result.watched, keptImage]),
             duplicate: result.duplicate,
             ...(id === undefined ? {} : { id }),
             ...(image === undefined ? {} : { image }),
