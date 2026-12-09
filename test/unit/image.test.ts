@@ -194,6 +194,37 @@ describe('recipeImage confinement to the base directory', () => {
   });
 
   it.each([
+    ['NFC', 'NFD'],
+    ['NFD', 'NFC'],
+  ] as const)(
+    'refuses, unprobed, a path climbing back in through the base name in %s spelled in %s',
+    async (baseForm, valueForm) => {
+      // On a filesystem that keeps both forms apart (Linux), the other spelling may be a twin folder
+      // outside the base: only the string check, before any probe, keeps it out.
+      const name = 'recettes-é';
+      const base = join(dir, name.normalize(baseForm));
+      await mkdir(join(base, 'galette'), { recursive: true });
+      await writeFile(join(base, 'galette/photo.png'), png);
+      const image = `../../${name.normalize(valueForm)}/galette/photo.png`;
+
+      const result = await recipeImage(
+        withImage(image),
+        join(base, 'galette/recipe.gram'),
+        'galette/recipe.gram',
+        `---\ntitle: 'Galette'\nimage: ${image}\n---\n`,
+        {
+          base,
+          root: dir,
+          publicDir: join(dir, 'public'),
+        },
+      );
+
+      expect(result.file).toBeUndefined();
+      expect(result.diagnostic).toMatchObject(outsideBase);
+    },
+  );
+
+  it.each([
     ['a file', 'images/leak.png', 'outside/secret.png', 'images/leak.png'],
     ['a directory', 'leak', 'outside', 'leak/secret.png'],
   ])('refuses a symbolic link to %s outside the base', async (_, link, target, image) => {
@@ -278,7 +309,10 @@ describe('recipeImage confinement to the base directory', () => {
     const name = 'images/Crêpe (1) & co, ~v1+2_x @2.png';
     await writeFile(join(recipesBase, 'galette', name), png);
 
-    expect(await readIn(name)).toEqual({ src: `./${name}`, file: join(recipesBase, 'galette', name) });
+    expect(await readIn(name)).toEqual({
+      src: `./${name}`,
+      file: join(recipesBase, 'galette', name),
+    });
   });
 
   // Vite would resolve the missing `evil/…` as a package from the recipe folder, following the link out of the base.
@@ -336,10 +370,12 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
   }
 
   it.each([
-    ['a public asset', '/images/pub.png'],
-    ['a file of the project', '/src/assets/photo.png'],
-  ])('leaves %s to Astro', async (_, image) => {
-    expect(await readIn(image)).toEqual({ src: image });
+    ['a public asset', '/images/pub.png', 'public'],
+    ['a file of the project', '/src/assets/photo.png', '.'],
+  ])('leaves %s to Astro, with the file it names', async (_, image, dir) => {
+    const dirPath = join(site, dir);
+
+    expect(await readIn(image)).toEqual({ src: image, file: join(dirPath, image.slice(1)) });
   });
 
   // Astro fails the build on such a path anyway.
@@ -421,7 +457,10 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
   it('accepts a public asset whose symbolic link stays in the public directory', async () => {
     await symlink(join(site, 'public/images/pub.png'), join(site, 'public/images/link.png'));
 
-    expect(await readIn('/images/link.png')).toEqual({ src: '/images/link.png' });
+    expect(await readIn('/images/link.png')).toEqual({
+      src: '/images/link.png',
+      file: join(site, 'public/images/link.png'),
+    });
   });
 
   // Astro hands Vite only the part before `?`; the `..` after it lead the checks back into public/.

@@ -5,7 +5,7 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { isAbsolute, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
@@ -22,9 +22,9 @@ import {
   GramLoadError,
   type GramDiagnostic,
 } from './diagnostics.ts';
-import { recipeImage } from './image.ts';
+import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
-import { astroFindsFilePath, toPosixRelative } from './paths.ts';
+import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 
@@ -171,14 +171,66 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const listRecipes = async (): Promise<Set<string>> =>
         new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false, followSymbolicLinks: false }));
 
+      /**
+       * The stored entry a recipe that failed keeps, like Astro's glob loader keeps the last valid
+       * version: the one stored under `storedId`, or on a first compilation the one a previous run
+       * stored for the file (Astro restores the store when `astro dev` starts). Its image is
+       * resolved again from the stored frontmatter, as Vite would import it now: an entry whose
+       * image is now refused (a link leading outside swapped in, a public file now shadowing a
+       * project file) is deleted, whatever made the recipe fail; a missing relative one is not, as
+       * there is nothing to serve. An entry is deleted too when the current rules would not have
+       * stored it (ADR 0012), as an earlier astro-gram may have: a recipe path Astro reads as
+       * another file, or a `data.image` other than the value accepted now.
+       */
+      const keptEntry = async (file: string, storedId?: string): Promise<{ id?: string; image?: string }> => {
+        const filePath = `${prefix}${file}`;
+        const id = storedId ?? context.store.keys().find((key) => context.store.get(key)?.filePath === filePath);
+        const data = id === undefined ? undefined : context.store.get(id)?.data;
+        if (id === undefined || data === undefined) return {};
+        const entry = resolve(baseDir, file);
+        if (!astroFindsFilePath(context.config.root, filePath, entry)) {
+          context.store.delete(id);
+          return {};
+        }
+        const dirs = imageDirectories(context, baseDir);
+        const image = await recipeImage(data as unknown as GramRecipeData, entry, file, undefined, dirs);
+        // Only a missing relative or bare image comes with its file, inside the base, which later
+        // reloads can check; a missing `/…` image names none, so its entry is not kept either.
+        const keptMissing = image.diagnostic?.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' && image.file !== undefined;
+        if ((image.diagnostic !== undefined && !keptMissing) || !storesImage(data.image, entry, image)) {
+          context.store.delete(id);
+          return {};
+        }
+        return { id, ...(image.file === undefined ? {} : { image: image.file }) };
+      };
+
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
-          const previousId = recipeStates.get(file)?.id;
+          const previous = recipeStates.get(file);
+          const previousId = previous?.id;
           const result = await syncFile(context, options, { baseDir, file, prefix, previousId, owners, config });
-          // A recipe that failed keeps its last stored entry, so the id it holds.
-          const id = result.id ?? previousId;
-          remember(file, { watched: result.watched, duplicate: result.duplicate, ...(id === undefined ? {} : { id }) });
+          // A recipe that failed keeps its last stored entry, if its image still passes.
+          const kept =
+            result.id !== undefined
+              ? undefined
+              : previous === undefined
+                ? await keptEntry(file)
+                : previousId === undefined
+                  ? {}
+                  : await keptEntry(file, previousId);
+          const id = result.id ?? kept?.id;
+          // A kept entry's image stays watched, even when the failed recipe no longer names it, so
+          // that swapping it reloads the recipe; never a path outside the base.
+          const keptImage =
+            kept?.id !== undefined && kept.image !== undefined && isInside(baseDir, kept.image)
+              ? toPosixRelative(baseDir, kept.image)
+              : undefined;
+          remember(file, {
+            watched: keptImage === undefined ? result.watched : new Set([...result.watched, keptImage]),
+            duplicate: result.duplicate,
+            ...(id === undefined ? {} : { id }),
+          });
           errors.push(...result.diagnostics.filter((d) => d.severity === 'error'));
         }
         return errors;
@@ -277,6 +329,10 @@ interface RecipeState {
   duplicate: boolean;
 }
 
+function imageDirectories(context: LoaderContext, base: string): ImageDirectories {
+  return { base, root: fileURLToPath(context.config.root), publicDir: fileURLToPath(context.config.publicDir) };
+}
+
 interface FileToSync {
   baseDir: string;
   file: string;
@@ -297,7 +353,8 @@ interface SyncedFile extends Omit<RecipeState, 'id'> {
 /**
  * Compiles one recipe and stores it. An invalid recipe logs its located errors
  * and leaves the store untouched: like Astro's glob loader, a failed reload keeps
- * the last valid version of the entry.
+ * the last valid version of the entry (unless its image is now refused,
+ * `keptEntry` in `gramLoader`).
  */
 async function syncFile(
   context: LoaderContext,
@@ -322,18 +379,15 @@ async function syncFile(
   const { recipe, source, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
-  // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = await recipeImage(recipe, entry, file, source, {
-    base: baseDir,
-    root: fileURLToPath(context.config.root),
-    publicDir: fileURLToPath(context.config.publicDir),
-  });
+  // Its appearance or removal decides whether the recipe is valid, so it is watched when it lies
+  // inside the base; a `/…` file of the public directory or elsewhere in the project is not.
+  const image = await recipeImage(recipe, entry, file, source, imageDirectories(context, baseDir));
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,
     ...dependencies.map((d) => d.path),
     ...missing,
-    ...(image.file ? [toPosixRelative(baseDir, image.file)] : []),
+    ...(image.file && isInside(baseDir, image.file) ? [toPosixRelative(baseDir, image.file)] : []),
     // Its `paths:` aliases decide what `@use` resolves to.
     GRAM_CONFIG_FILE,
   ]);
@@ -406,8 +460,6 @@ async function syncFile(
 
   logDiagnostics(context, diagnostics, prefix);
   if (hasError(diagnostics) || langRejected) return { diagnostics, watched, duplicate, id: undefined };
-  const result = { diagnostics, watched, duplicate, id };
-
   // Like the glob loader, an entry whose id changed leaves its previous id.
   if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
 
@@ -449,7 +501,24 @@ async function syncFile(
   // inputs and parsed data are unchanged is a no-op.
   const digest = context.generateDigest({ inputDigest, data });
   context.store.set({ id, data, filePath, digest, rendered });
-  return result;
+  return { diagnostics, watched, duplicate, id };
+}
+
+/**
+ * Whether a stored `data.image`, which Vite imports relative to the recipe, is the value the
+ * current rules accept for the recipe's `image`: the accepted value itself or, for a missing
+ * file, a relative path to it. A value an earlier astro-gram stored as written (a bare name Vite
+ * resolves as an alias or a package) is not. A schema that drops `data.image` imports nothing.
+ */
+function storesImage(stored: unknown, entry: string, image: RecipeImage): boolean {
+  if (stored === undefined) return true;
+  if (image.diagnostic === undefined) return stored === image.src;
+  return (
+    typeof stored === 'string' &&
+    stored.startsWith('.') &&
+    image.file !== undefined &&
+    resolve(dirname(entry), stored) === image.file
+  );
 }
 
 function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagnostic[], prefix: string): void {

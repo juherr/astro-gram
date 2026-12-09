@@ -744,6 +744,379 @@ describe('gramLoader in dev', () => {
     expect(compiles() - before).toBe(0);
   });
 
+  /** Replaces the accepted `crepes.jpg` by a symbolic link to a copy outside the base. */
+  async function linkCrepesImageOutside(): Promise<void> {
+    await mkdir(join(root, 'outside'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'outside/crepes.jpg'));
+    await rm(join(recipes, 'crepes.jpg'));
+    await symlink(join(root, 'outside/crepes.jpg'), join(recipes, 'crepes.jpg'));
+  }
+
+  it('removes the entry of a recipe whose image becomes a link leading outside the base', async () => {
+    const { emit, entries, logs } = await startDev();
+    expect(entries.has('crepes')).toBe(true);
+
+    await linkCrepesImageOutside();
+    await emit('change', 'crepes.jpg');
+
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:\d+:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE/),
+    });
+    // The kept entry would make Vite import `./crepes.jpg`, following the link.
+    expect(entries.has('crepes')).toBe(false);
+    expect(entries.has('brookie')).toBe(true);
+  });
+
+  it('removes the entry of a recipe whose image folder becomes a link leading outside the base', async () => {
+    await writeFile(
+      join(recipes, 'galette.gram'),
+      "---\ntitle: 'Galette'\nimage: ./photos/galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
+    );
+    await mkdir(join(recipes, 'photos'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(recipes, 'photos/galette.jpg'));
+    const { emit, entries, logs } = await startDev();
+    expect(entries.has('galette')).toBe(true);
+
+    await mkdir(join(root, 'outside/photos'), { recursive: true });
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'outside/photos/galette.jpg'));
+    await rm(join(recipes, 'photos'), { recursive: true });
+    await symlink(join(root, 'outside/photos'), join(recipes, 'photos'));
+    // A watcher that follows links reports the file under the old folder as unlinked, then the one
+    // under the link as added. Only the unlink reaches the loader: the refused image is no longer
+    // watched, so the add is ignored.
+    await emit('unlink', 'photos/galette.jpg');
+
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE/),
+    });
+    expect(entries.has('galette')).toBe(false);
+  });
+
+  it.each([
+    ['a Gram parse error', async (source: string) => `${source}\n[Mélanger] @farine{200g et @eau{.\n`],
+    // The recipe no longer names the image, so its reload reports nothing about it.
+    [
+      'a recipe replaced by one with a parse error and no image',
+      async () => readFile(join(fixturesDir, 'invalid/broken.gram'), 'utf-8'),
+    ],
+    ['a duplicate id', async (source: string) => source.replace('---\n', '---\nslug: brookie\n')],
+  ])(
+    'removes the entry of a recipe whose image leads outside the base, even when its reload also fails on %s',
+    async (_, breakRecipe) => {
+      const { emit, entries } = await startDev();
+      const recipe = join(recipes, 'crepes.gram');
+
+      await linkCrepesImageOutside();
+      await writeFile(recipe, await breakRecipe(await readFile(recipe, 'utf-8')));
+      await emit('change', 'crepes.gram');
+
+      expect(entries.has('crepes')).toBe(false);
+      expect(entries.has('brookie')).toBe(true);
+    },
+  );
+
+  it('removes the entry of a recipe whose removed image comes back as a link leading outside the base', async () => {
+    const { emit, entries } = await startDev();
+
+    // A swap seen as two reloads: the first fails on a missing image and keeps the entry…
+    await rm(join(recipes, 'crepes.jpg'));
+    await emit('unlink', 'crepes.jpg');
+    expect(entries.has('crepes')).toBe(true);
+    // …so the second must still know which image that kept entry names.
+    await mkdir(join(root, 'outside'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'outside/crepes.jpg'));
+    await symlink(join(root, 'outside/crepes.jpg'), join(recipes, 'crepes.jpg'));
+    await emit('add', 'crepes.jpg');
+
+    expect(entries.has('crepes')).toBe(false);
+  });
+
+  /** Runs a second loader, as `astro dev` restarts, over the entries the first one stored. */
+  async function restartDev(fake: ReturnType<typeof createContext>) {
+    const watcher = new FakeWatcher();
+    (fake.context as { watcher?: unknown }).watcher = watcher;
+    await gramLoader({ base: './recipes' }).load(fake.context);
+    return watcher;
+  }
+
+  it('removes a persisted entry whose image led outside the base while dev was stopped', async () => {
+    const first = await startDev();
+    expect(first.entries.has('crepes')).toBe(true);
+
+    await linkCrepesImageOutside();
+    await restartDev(first);
+
+    expect(first.logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:\d+:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE/),
+    });
+    expect(first.entries.has('crepes')).toBe(false);
+    expect(first.entries.has('brookie')).toBe(true);
+  });
+
+  it('removes a persisted entry whose image led outside the base, even when the recipe no longer names it', async () => {
+    const first = await startDev();
+
+    await linkCrepesImageOutside();
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    await restartDev(first);
+
+    expect(first.entries.has('crepes')).toBe(false);
+  });
+
+  it('keeps a persisted entry whose recipe broke while dev was stopped, and removes it once its image leads outside', async () => {
+    const first = await startDev();
+    const crepes = first.entries.get('crepes');
+
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    const watcher = await restartDev(first);
+    expect(first.entries.get('crepes')).toBe(crepes);
+
+    // The broken recipe no longer names its image, which stays watched for the kept entry.
+    await linkCrepesImageOutside();
+    watcher.emit('change', join(recipes, 'crepes.jpg'));
+
+    await vi.waitFor(() => expect(first.entries.has('crepes')).toBe(false));
+  });
+
+  it('keeps watching the image of a kept entry whose broken recipe no longer names it', async () => {
+    const { emit, entries } = await startDev();
+
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+    await emit('change', 'crepes.gram');
+    expect(entries.has('crepes')).toBe(true);
+
+    await linkCrepesImageOutside();
+    await emit('change', 'crepes.jpg');
+
+    expect(entries.has('crepes')).toBe(false);
+  });
+
+  it('does not watch a kept entry’s `/…` image outside the base', async () => {
+    await mkdir(join(root, 'public'));
+    await cp(join(fixturesDir, 'images/photo.jpg'), join(root, 'public/galette.jpg'));
+    await writeFile(
+      join(recipes, 'galette.gram'),
+      "---\ntitle: 'Galette'\nimage: /galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
+    );
+    const { compiles, emit, logs, watcher } = await startDev();
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+    await emit('change', 'galette.gram');
+    const before = compiles();
+
+    watcher.emit('change', join(root, 'public/galette.jpg'));
+    // Reloads are queued: once this one is done, one for the public file would be too.
+    await emit('change', 'crepes.gram');
+
+    expect(compiles() - before).toBe(1);
+    expect(logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(2);
+  });
+
+  it('keeps a persisted entry whose image went missing while dev was stopped', async () => {
+    const first = await startDev();
+    const crepes = first.entries.get('crepes');
+
+    await rm(join(recipes, 'crepes.jpg'));
+    await restartDev(first);
+
+    expect(first.entries.get('crepes')).toBe(crepes);
+  });
+
+  it('keeps the last valid version of a recipe whose image is removed, and logs the error', async () => {
+    const { emit, entries, logs } = await startDev();
+    const crepes = entries.get('crepes');
+
+    await rm(join(recipes, 'crepes.jpg'));
+    await emit('unlink', 'crepes.jpg');
+
+    expect(logs).toContainEqual({
+      level: 'error',
+      message: expect.stringMatching(/^recipes\/crepes\.gram:\d+:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
+    });
+    // A missing image leads nowhere: there is nothing for Vite to serve.
+    expect(entries.get('crepes')).toBe(crepes);
+  });
+
+  describe('with a `/…` image', () => {
+    /** A folder outside the Astro project, where the swapped-in links lead. */
+    let elsewhere: string;
+    const photo = join(fixturesDir, 'images/photo.jpg');
+
+    async function writeGalette(image: string): Promise<void> {
+      await writeFile(
+        join(recipes, 'galette.gram'),
+        `---\ntitle: 'Galette'\nimage: ${image}\n---\n[Mélanger] @farine{250g}.\n`,
+      );
+    }
+
+    beforeEach(async () => {
+      elsewhere = await mkdtemp(join(tmpdir(), 'astro-gram-elsewhere-'));
+      await mkdir(join(elsewhere, 'photos'));
+      await cp(photo, join(elsewhere, 'photos/galette.jpg'));
+      await mkdir(join(recipes, 'photos'));
+      await cp(photo, join(recipes, 'photos/galette.jpg'));
+      await writeGalette('/recipes/photos/galette.jpg');
+    });
+
+    afterEach(async () => {
+      await rm(elsewhere, { recursive: true, force: true });
+    });
+
+    async function linkGaletteImageOutside(): Promise<void> {
+      await rm(join(recipes, 'photos/galette.jpg'));
+      await symlink(join(elsewhere, 'photos/galette.jpg'), join(recipes, 'photos/galette.jpg'));
+    }
+
+    it('removes the entry when its file inside the base becomes a link leading outside the project', async () => {
+      const { entries, logs, watcher } = await startDev();
+      expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('/recipes/photos/galette.jpg');
+
+      await linkGaletteImageOutside();
+      watcher.emit('change', join(recipes, 'photos/galette.jpg'));
+
+      await vi.waitFor(() => expect(entries.has('galette')).toBe(false));
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT/),
+      });
+    });
+
+    it('removes the entry when its folder inside the base becomes a link leading outside the project', async () => {
+      const { entries, watcher } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+
+      await rm(join(recipes, 'photos'), { recursive: true });
+      await symlink(join(elsewhere, 'photos'), join(recipes, 'photos'));
+      // Only the unlink reaches the loader; the add that follows is ignored once the image is refused.
+      watcher.emit('unlink', join(recipes, 'photos/galette.jpg'));
+
+      await vi.waitFor(() => expect(entries.has('galette')).toBe(false));
+    });
+
+    it('removes the entry when its file becomes a link leading outside the project and the recipe breaks', async () => {
+      const { emit, entries } = await startDev();
+
+      await linkGaletteImageOutside();
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('removes the entry when its public file becomes a link leading outside the project and the recipe breaks', async () => {
+      await mkdir(join(root, 'public'));
+      await cp(photo, join(root, 'public/galette.jpg'));
+      await writeGalette('/galette.jpg');
+      const { emit, entries } = await startDev();
+      expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('/galette.jpg');
+
+      await rm(join(root, 'public/galette.jpg'));
+      await symlink(join(elsewhere, 'photos/galette.jpg'), join(root, 'public/galette.jpg'));
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('removes the entry when a public file leading outside the project now shadows its project file and the recipe breaks', async () => {
+      // Vite serves a public file first (image.ts, `projectImage`): the file accepted last time
+      // is no longer the one it would import.
+      const { emit, entries } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+
+      await mkdir(join(root, 'public/recipes/photos'), { recursive: true });
+      await symlink(join(elsewhere, 'photos/galette.jpg'), join(root, 'public/recipes/photos/galette.jpg'));
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('removes the entry when its image is removed, like a persisted one at startup', async () => {
+      // A missing `/…` value names no file whose later swap the loader could check (#138, R1).
+      const { emit, entries } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+
+      await rm(join(recipes, 'photos/galette.jpg'));
+      await emit('unlink', 'photos/galette.jpg');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('does not watch a public file, which lies outside the base', async () => {
+      await mkdir(join(root, 'public'));
+      await cp(photo, join(root, 'public/galette.jpg'));
+      await writeGalette('/galette.jpg');
+      const { compiles, emit, entries, logs, watcher } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+      const before = compiles();
+
+      watcher.emit('change', join(root, 'public/galette.jpg'));
+      // Reloads are queued: once this one is done, one for the public file would be too.
+      await emit('change', 'crepes.gram');
+
+      expect(compiles() - before).toBe(1);
+      expect(logs.filter((l) => / after a change to /.test(l.message))).toHaveLength(1);
+    });
+
+    it('removes a persisted entry whose image went missing while dev was stopped', async () => {
+      // Unlike a missing relative image, a missing `/…` value names no file whose later swap the
+      // loader could check: the entry is not kept.
+      const first = await startDev();
+      expect(first.entries.has('galette')).toBe(true);
+
+      await rm(join(recipes, 'photos/galette.jpg'));
+      await restartDev(first);
+
+      expect(first.logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
+      });
+      expect(first.entries.has('galette')).toBe(false);
+    });
+
+    it('keeps the last valid version when the recipe breaks and its image stays in the project', async () => {
+      const { emit, entries } = await startDev();
+      const galette = entries.get('galette');
+
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.get('galette')).toBe(galette);
+    });
+  });
+
+  it('neither publishes nor checks the `image` of an imported module', async () => {
+    const module = join(recipes, '_preparations/cookie.gram');
+    await writeFile(module, (await readFile(module, 'utf-8')).replace('---\n', '---\nimage: ../../../outside.png\n'));
+
+    const { entries, logs } = await startDev();
+
+    const brookie = entries.get('brookie')?.data as GramRecipeData & { image?: unknown };
+    expect(brookie.image).toBeUndefined();
+    expect(brookie.meta?.image).toBeUndefined();
+    // The value reaches the model unvalidated, which is why it must never be passed to `<Image>`.
+    expect(brookie.modules?.map((m) => m.meta?.image)).toContain('../../../outside.png');
+    expect(logs.filter((log) => /IMAGE/.test(log.message))).toEqual([]);
+  });
+
+  it('neither reads nor stores a recipe added under a symbolic link leading outside the base', async () => {
+    await mkdir(join(root, 'outside'));
+    await symlink(join(root, 'outside'), join(recipes, 'linked'));
+    const { compiles, emit, entries, logs } = await startDev();
+    const before = compiles();
+
+    // Invalid, so reading it would log its errors.
+    await cp(join(fixturesDir, 'invalid/broken.gram'), join(root, 'outside/new.gram'));
+    await emit('add', 'linked/new.gram');
+
+    expect(compiles() - before).toBe(0);
+    expect([...entries.keys()].filter((id) => id.startsWith('linked'))).toEqual([]);
+    expect(logs.filter((log) => log.level === 'error')).toEqual([]);
+  });
+
   it('ignores files outside the base directory or that are not Gram files', async () => {
     const { compiles, watcher, logs } = await startDev();
     const before = compiles();
@@ -1055,6 +1428,71 @@ describe('gramLoader recipe paths Astro cannot represent', () => {
     expect(logs).toContainEqual({
       level: 'error',
       message: expect.stringMatching(/^recipes\/%2e%2e\/recipe\.gram error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: /),
+    });
+  });
+
+  describe('over a store written before these paths were refused', () => {
+    /**
+     * Seeds the store with the entry an earlier astro-gram (623c3a8^, before #134) stored for a
+     * recipe, as Astro restores it when `astro dev` starts: neither an astro-gram upgrade nor a
+     * changed loader version clears it (astro/dist/content/content-layer.js, `clearAll`).
+     */
+    function seedEarlierEntry(entries: Map<string, StoredEntry>, file: string, image: string): void {
+      const id = file.replace(/\.gram$/, '');
+      const meta = { title: 'Escape', image };
+      entries.set(id, {
+        id,
+        data: { meta, image } as unknown as GramRecipeData,
+        filePath: `recipes/${file}`,
+        digest: 'stored-before-134',
+      });
+    }
+
+    async function startDevOver(seed: (entries: Map<string, StoredEntry>) => void) {
+      const fake = createContext(root);
+      seed(fake.entries);
+      (fake.context as { watcher?: unknown }).watcher = new FakeWatcher();
+      await gramLoader({ base: './recipes' }).load(fake.context);
+      return fake;
+    }
+
+    it('removes the entry of a recipe whose path Astro reads as another file', async () => {
+      await addRecipe('%2e%2e/recipe.gram', 'Escape');
+
+      const { entries, logs } = await startDevOver((stored) =>
+        seedEarlierEntry(stored, '%2e%2e/recipe.gram', './photo.png'),
+      );
+
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/%2e%2e\/recipe\.gram error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: /),
+      });
+      expect([...entries.keys()]).toEqual(['crepes']);
+    });
+
+    it('removes the entry whose stored image is a bare value left to Vite, now refused as missing', async () => {
+      // Before #134, a bare value naming no file beside the recipe was stored as written, and
+      // Vite resolved it as an alias or a package. It now names a missing file inside the base.
+      await writeFile(join(root, 'recipes/alias.gram'), recipe('Alias').replace("'./photo.png'", 'shared/photo.png'));
+
+      const { entries, logs } = await startDevOver((stored) =>
+        seedEarlierEntry(stored, 'alias.gram', 'shared/photo.png'),
+      );
+
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/alias\.gram:\d+:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
+      });
+      expect([...entries.keys()]).toEqual(['crepes']);
+    });
+
+    it('keeps the entry whose stored relative image went missing', async () => {
+      // The control: an entry the current rules would store is still kept (#138).
+      await writeFile(join(root, 'recipes/kept.gram'), recipe('Kept').replace('./photo.png', './gone.png'));
+
+      const { entries } = await startDevOver((stored) => seedEarlierEntry(stored, 'kept.gram', './gone.png'));
+
+      expect([...entries.keys()].sort()).toEqual(['crepes', 'kept']);
     });
   });
 
