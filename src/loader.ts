@@ -6,7 +6,7 @@
 // granted under Section 7 of the GPLv3.
 
 import { realpath } from 'node:fs/promises';
-import { isAbsolute, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
@@ -23,7 +23,7 @@ import {
   GramLoadError,
   type GramDiagnostic,
 } from './diagnostics.ts';
-import { recipeImage, type ImageDirectories } from './image.ts';
+import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
@@ -177,7 +177,9 @@ export function gramLoader(options: GramLoaderOptions): Loader {
        * starts), kept like the last valid version when the recipe fails on its first compilation.
        * Its image is read again from the stored frontmatter: an entry whose image is now refused, a
        * link leading outside swapped in while the server was stopped, is deleted; a missing one is
-       * not, as there is nothing to serve.
+       * not, as there is nothing to serve. An entry an earlier astro-gram stored is deleted too when
+       * the current rules would not have stored it (ADR 0012): a recipe path Astro reads as another
+       * file, or a `data.image` other than the value accepted now.
        */
       const persistedEntry = async (file: string): Promise<{ id?: string; image?: AcceptedImage }> => {
         const filePath = `${prefix}${file}`;
@@ -185,12 +187,16 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         const data = id === undefined ? undefined : context.store.get(id)?.data;
         if (id === undefined || data === undefined) return {};
         const entry = resolve(baseDir, file);
+        if (!astroFindsFilePath(context.config.root, filePath, entry)) {
+          context.store.delete(id);
+          return {};
+        }
         const dirs = imageDirectories(context, baseDir);
         const image = await recipeImage(data as unknown as GramRecipeData, entry, file, undefined, dirs);
         // Only a missing relative or bare image comes with its file, inside the base, which later
         // reloads can check; a missing `/…` image names none, so its entry is not kept either.
         const keptMissing = image.diagnostic?.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' && image.file !== undefined;
-        if (image.diagnostic !== undefined && !keptMissing) {
+        if ((image.diagnostic !== undefined && !keptMissing) || !storesImage(data.image, entry, image)) {
           context.store.delete(id);
           return {};
         }
@@ -528,6 +534,23 @@ async function escapes({ file, within }: AcceptedImage): Promise<boolean> {
   if (real === undefined) return false;
   const realWithin = await realpath(within).catch(() => within);
   return !isInside(realWithin, real);
+}
+
+/**
+ * Whether a stored `data.image`, which Vite imports relative to the recipe, is the value the
+ * current rules accept for the recipe's `image`: the accepted value itself or, for a missing
+ * file, a relative path to it. A value an earlier astro-gram stored as written (a bare name Vite
+ * resolves as an alias or a package) is not. A schema that drops `data.image` imports nothing.
+ */
+function storesImage(stored: unknown, entry: string, image: RecipeImage): boolean {
+  if (stored === undefined) return true;
+  if (image.diagnostic === undefined) return stored === image.src;
+  return (
+    typeof stored === 'string' &&
+    stored.startsWith('.') &&
+    image.file !== undefined &&
+    resolve(dirname(entry), stored) === image.file
+  );
 }
 
 function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagnostic[], prefix: string): void {

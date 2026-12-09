@@ -59,6 +59,10 @@ and the fix belongs upstream (#70).
   project for a `/…` image), instead of keeping its last valid version, which Vite served
   through the link; a `/…` image inside `base` is now watched like a relative one (#138,
   ADR-0012)
+- When `astro dev` starts on a recipe that fails, remove the entry an earlier astro-gram stored
+  for it when the current rules would not have stored it: a recipe path Astro reads as another
+  file, or a bare `image` value stored as written, which Vite resolved as an alias or a package
+  (#138, ADR-0012)
 - Add `GramRecipe`, the complete recipe as static HTML from `@gram-lang/renderer`, with no
   client-side JavaScript (`astro-gram/components`); the page imports `astro-gram/styles.css`,
   and a page importing only native components does not bundle `gram.css`

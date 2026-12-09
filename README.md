@@ -22,7 +22,10 @@ packages.
   a folder above it, now leads through a symbolic link out of `base` (out of the public
   directory or the project for a `/…` image). When `astro dev` starts on a recipe that fails,
   the entry a previous run stored for it is removed if the image it names is refused, missing
-  `/…` images included; only a missing relative image keeps it. A removed entry comes back when
+  `/…` images included; only a missing relative image keeps it. It is removed too when the
+  current rules would not have stored it: a recipe path Astro reads as another file, or a
+  `data.image` an earlier astro-gram stored as written (a bare name Vite resolved as an alias
+  or a package). A removed entry comes back when
   the recipe is edited after the image is fixed. A `/…` image outside `base` is not watched: it
   is checked again only when its recipe reloads.
 - In dev, a change recompiles only the changed recipe and the recipes that import the changed

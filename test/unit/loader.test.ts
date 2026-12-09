@@ -1406,6 +1406,71 @@ describe('gramLoader recipe paths Astro cannot represent', () => {
     });
   });
 
+  describe('over a store written before these paths were refused', () => {
+    /**
+     * Seeds the store with the entry an earlier astro-gram (623c3a8^, before #134) stored for a
+     * recipe, as Astro restores it when `astro dev` starts: neither an astro-gram upgrade nor a
+     * changed loader version clears it (astro/dist/content/content-layer.js, `clearAll`).
+     */
+    function seedEarlierEntry(entries: Map<string, StoredEntry>, file: string, image: string): void {
+      const id = file.replace(/\.gram$/, '');
+      const meta = { title: 'Escape', image };
+      entries.set(id, {
+        id,
+        data: { meta, image } as unknown as GramRecipeData,
+        filePath: `recipes/${file}`,
+        digest: 'stored-before-134',
+      });
+    }
+
+    async function startDevOver(seed: (entries: Map<string, StoredEntry>) => void) {
+      const fake = createContext(root);
+      seed(fake.entries);
+      (fake.context as { watcher?: unknown }).watcher = new FakeWatcher();
+      await gramLoader({ base: './recipes' }).load(fake.context);
+      return fake;
+    }
+
+    it('removes the entry of a recipe whose path Astro reads as another file', async () => {
+      await addRecipe('%2e%2e/recipe.gram', 'Escape');
+
+      const { entries, logs } = await startDevOver((stored) =>
+        seedEarlierEntry(stored, '%2e%2e/recipe.gram', './photo.png'),
+      );
+
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/%2e%2e\/recipe\.gram error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: /),
+      });
+      expect([...entries.keys()]).toEqual(['crepes']);
+    });
+
+    it('removes the entry whose stored image is a bare value left to Vite, now refused as missing', async () => {
+      // Before #134, a bare value naming no file beside the recipe was stored as written, and
+      // Vite resolved it as an alias or a package. It now names a missing file inside the base.
+      await writeFile(join(root, 'recipes/alias.gram'), recipe('Alias').replace("'./photo.png'", 'shared/photo.png'));
+
+      const { entries, logs } = await startDevOver((stored) =>
+        seedEarlierEntry(stored, 'alias.gram', 'shared/photo.png'),
+      );
+
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: expect.stringMatching(/^recipes\/alias\.gram:\d+:1 error ASTRO_GRAM_IMAGE_NOT_FOUND/),
+      });
+      expect([...entries.keys()]).toEqual(['crepes']);
+    });
+
+    it('keeps the entry whose stored relative image went missing', async () => {
+      // The control: an entry the current rules would store is still kept (#138).
+      await writeFile(join(root, 'recipes/kept.gram'), recipe('Kept').replace('./photo.png', './gone.png'));
+
+      const { entries } = await startDevOver((stored) => seedEarlierEntry(stored, 'kept.gram', './gone.png'));
+
+      expect([...entries.keys()].sort()).toEqual(['crepes', 'kept']);
+    });
+  });
+
   it('accepts nested folders and names with spaces, accents and apostrophes', async () => {
     await addRecipe('desserts/tartes/flan.gram', 'Flan');
     await addRecipe("plats d'été/crème brûlée.gram", 'Crème brûlée');
