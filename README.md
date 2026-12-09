@@ -18,16 +18,16 @@ packages.
   does for Markdown.
 - Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
   recipe logs the same located errors and is skipped (or keeps its last valid version) instead
-  of stopping the server. A failed reload removes the entry instead when the image it names, or
-  a folder above it, now leads through a symbolic link out of `base` (out of the public
-  directory or the project for a `/…` image). When `astro dev` starts on a recipe that fails,
-  the entry a previous run stored for it is removed if the image it names is refused, missing
-  `/…` images included; only a missing relative image keeps it. It is removed too when the
-  current rules would not have stored it: a recipe path Astro reads as another file, or a
-  `data.image` an earlier astro-gram stored as written (a bare name Vite resolved as an alias
-  or a package). A removed entry comes back when
-  the recipe is edited after the image is fixed. A `/…` image outside `base` is not watched: it
-  is checked again only when its recipe reloads.
+  of stopping the server. The image the kept entry names is resolved again, as Vite would
+  import it now, both after a failed reload and when `astro dev` starts on a recipe that fails
+  over the entry a previous run stored: the entry is removed if that image is refused (it, or a
+  folder above it, now leads through a symbolic link out of `base`, or out of the public
+  directory or the project for a `/…` image, a public file included that now shadows a project
+  file) or missing, unless it is a missing relative image. It is removed too when the current
+  rules would not have stored it: a recipe path Astro reads as another file, or a `data.image`
+  an earlier astro-gram stored as written (a bare name Vite resolved as an alias or a package).
+  A removed entry comes back when the recipe is edited after the image is fixed. A `/…` image
+  outside `base` is not watched: it is checked again only when its recipe reloads.
 - In dev, a change recompiles only the changed recipe and the recipes that import the changed
   file, directly or through other imports.
 - `<GramRecipe>`: the complete recipe as static HTML, no client-side JavaScript.

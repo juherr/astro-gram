@@ -1020,6 +1020,31 @@ describe('gramLoader in dev', () => {
       expect(entries.has('galette')).toBe(false);
     });
 
+    it('removes the entry when a public file leading outside the project now shadows its project file and the recipe breaks', async () => {
+      // Vite serves a public file first (image.ts, `projectImage`): the file accepted last time
+      // is no longer the one it would import.
+      const { emit, entries } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+
+      await mkdir(join(root, 'public/recipes/photos'), { recursive: true });
+      await symlink(join(elsewhere, 'photos/galette.jpg'), join(root, 'public/recipes/photos/galette.jpg'));
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'galette.gram'));
+      await emit('change', 'galette.gram');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
+    it('removes the entry when its image is removed, like a persisted one at startup', async () => {
+      // A missing `/…` value names no file whose later swap the loader could check (#138, R1).
+      const { emit, entries } = await startDev();
+      expect(entries.has('galette')).toBe(true);
+
+      await rm(join(recipes, 'photos/galette.jpg'));
+      await emit('unlink', 'photos/galette.jpg');
+
+      expect(entries.has('galette')).toBe(false);
+    });
+
     it('does not watch a public file, which lies outside the base', async () => {
       await mkdir(join(root, 'public'));
       await cp(photo, join(root, 'public/galette.jpg'));

@@ -18,11 +18,6 @@ export interface RecipeImage {
   src?: string;
   /** Absolute path of the local file it points at, whose appearance or removal must recompile the recipe. */
   file?: string;
-  /**
-   * For an accepted local or `/…` image: the directory (`base`, `publicDir` or `root`) whose
-   * real path `file`'s real path was found inside.
-   */
-  within?: string;
   diagnostic?: GramDiagnostic;
 }
 
@@ -107,7 +102,7 @@ export async function recipeImage(
       };
     }
     const project = await projectImage(src, dirs);
-    if (project.place === 'inside') return { src, file: project.file, within: project.within };
+    if (project.place === 'inside') return { src, file: project.file };
     if (project.place === 'missing') {
       return {
         diagnostic: errorDiagnostic(
@@ -164,7 +159,7 @@ export async function recipeImage(
   // Symbolic links are only resolved here, against the real base, as for recipes and modules (compile.ts).
   const realBase = await realpath(base).catch(() => base);
   if (!isInside(realBase, await realpath(path))) return outsideBase;
-  return { src: relativePath ? src : `./${src}`, file: path, within: base };
+  return { src: relativePath ? src : `./${src}`, file: path };
 }
 
 /**
@@ -176,19 +171,19 @@ export async function recipeImage(
  * a value climbing out of the root, a link leading out of it or an existing
  * absolute path is `outside`; anything else is `missing`, refused rather than
  * left to Astro, which fails the build on a missing image anyway. Values in
- * Vite's `/@…` namespace never get here (`recipeImage`). An `inside` file comes
- * with the directory it was found inside.
+ * Vite's `/@…` namespace never get here (`recipeImage`). An `inside` place comes
+ * with the file found.
  */
 async function projectImage(
   src: string,
   { root, publicDir }: ImageDirectories,
-): Promise<{ place: 'inside'; file: string; within: string } | { place: 'outside' | 'missing' }> {
+): Promise<{ place: 'inside'; file: string } | { place: 'outside' | 'missing' }> {
   const publicPath = resolve(publicDir, `.${src}`);
   // Vite serves the public file first, so a link there decides on its own: no fallback to the root.
   if (isInside(resolve(publicDir), publicPath) && (await exists(publicPath))) {
     const realPublic = await realpath(publicDir).catch(() => publicDir);
     return isInside(realPublic, await realpath(publicPath))
-      ? { place: 'inside', file: publicPath, within: publicDir }
+      ? { place: 'inside', file: publicPath }
       : { place: 'outside' };
   }
   const rootPath = resolve(root, `.${src}`);
@@ -196,9 +191,7 @@ async function projectImage(
   if (!isInside(resolve(root), rootPath)) return { place: 'outside' };
   if (await exists(rootPath)) {
     const realRoot = await realpath(root).catch(() => root);
-    return isInside(realRoot, await realpath(rootPath))
-      ? { place: 'inside', file: rootPath, within: root }
-      : { place: 'outside' };
+    return isInside(realRoot, await realpath(rootPath)) ? { place: 'inside', file: rootPath } : { place: 'outside' };
   }
   return { place: (await exists(src)) ? 'outside' : 'missing' };
 }

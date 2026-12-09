@@ -168,7 +168,7 @@ describe('recipeImage confinement to the base directory', () => {
       'images/shared.png',
     ],
   ])('accepts %s inside the base', async (_, image, src, file) => {
-    expect(await readIn(image)).toEqual({ src, file: join(recipesBase, file), within: recipesBase });
+    expect(await readIn(image)).toEqual({ src, file: join(recipesBase, file) });
   });
 
   it('accepts a symbolic link that resolves inside the base, watching the link', async () => {
@@ -177,7 +177,6 @@ describe('recipeImage confinement to the base directory', () => {
     expect(await readIn('./images/link.png')).toEqual({
       src: './images/link.png',
       file: join(recipesBase, 'galette/images/link.png'),
-      within: recipesBase,
     });
   });
 
@@ -313,7 +312,6 @@ describe('recipeImage confinement to the base directory', () => {
     expect(await readIn(name)).toEqual({
       src: `./${name}`,
       file: join(recipesBase, 'galette', name),
-      within: recipesBase,
     });
   });
 
@@ -374,10 +372,10 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
   it.each([
     ['a public asset', '/images/pub.png', 'public'],
     ['a file of the project', '/src/assets/photo.png', '.'],
-  ])('leaves %s to Astro, with the directory it lies in', async (_, image, dir) => {
-    const within = join(site, dir);
+  ])('leaves %s to Astro, with the file it names', async (_, image, dir) => {
+    const dirPath = join(site, dir);
 
-    expect(await readIn(image)).toEqual({ src: image, file: join(within, image.slice(1)), within });
+    expect(await readIn(image)).toEqual({ src: image, file: join(dirPath, image.slice(1)) });
   });
 
   // Astro fails the build on such a path anyway.
@@ -462,7 +460,6 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
     expect(await readIn('/images/link.png')).toEqual({
       src: '/images/link.png',
       file: join(site, 'public/images/link.png'),
-      within: join(site, 'public'),
     });
   });
 

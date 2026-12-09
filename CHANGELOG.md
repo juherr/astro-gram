@@ -54,11 +54,12 @@ and the fix belongs upstream (#70).
   folder or file name, with `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED`: Astro resolved its image from
   that other path, outside `base` for a folder named `%2e%2e` (#111, ADR-0012)
 - In `astro dev`, when a recipe fails to reload, or fails at startup over an entry persisted by
-  a previous run, remove its entry if its image, or a folder above it, has become a symbolic
-  link leading out of the directory it was accepted in (`base`, or the public directory or the
-  project for a `/…` image), instead of keeping its last valid version, which Vite served
-  through the link; a `/…` image inside `base` is now watched like a relative one (#138,
-  ADR-0012)
+  a previous run, resolve its image again as Vite would import it now, and remove its entry if
+  that image is refused (it, or a folder above it, has become a symbolic link leading out of
+  `base`, or out of the public directory or the project for a `/…` image, or a public file now
+  shadows the project file accepted before) or is a missing `/…` image, instead of keeping its
+  last valid version, which Vite served through the link; a `/…` image inside `base` is now
+  watched like a relative one (#138, ADR-0012)
 - When `astro dev` starts on a recipe that fails, remove the entry an earlier astro-gram stored
   for it when the current rules would not have stored it: a recipe path Astro reads as another
   file, or a bare `image` value stored as written, which Vite resolved as an alias or a package
