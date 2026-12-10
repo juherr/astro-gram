@@ -61,11 +61,17 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
 ## M3 — Progressive interactivity (0.2.0)
 
-Before implementing any interactivity, audit the client-side dependencies and their licenses: a
-script taken from `@gram-lang/*` would ship GPL code to browsers ([#1]).
+Use official Gram capabilities for recipe semantics and report confirmed gaps upstream through
+[#8]. Keep reusable Astro components, styles, and opt-in client controllers modular, with an
+accessible static default. Audit browser dependencies, bundle sizes, and license obligations
+before adding client code ([#1], [#143]).
 
 | Priority | Issue | Body |
 |---|---|---|
+| P1 | Establish the upstream-first architecture ([#143]) | Inventory official Gram capabilities and define the public boundaries for static views, optional styles, and client controllers. |
+| P1 | Add composable recipe view presets ([#144]) | Compose reusable classic, compact, inline-quantity, and per-preparation views from the compiled Gram model. |
+| P1 | Design shared recipe interaction state ([#145]) | Share portions, checked ingredients, active steps, and timers where views belong to the same recipe session. Keep independent instances isolated. |
+| P1 | Build a recipe presentation showcase ([#147]) | Start with the M3 presets and controls on representative fixtures. Extend the example as public cooking and planning components ship. |
 | P2 | Portion scaling ([#15]) | `applyScale()` client-side, or pre-rendered variants; measure bundle cost first. |
 | P2 | Restore the shopping-list copy button with an opt-in script ([#16]) | Currently hidden by `astro-gram/styles.css`. |
 | P2 | Ingredient checklists ([#16]) and timers ([#17]) | Progressive enhancement only. |
@@ -79,10 +85,28 @@ script taken from `@gram-lang/*` would ship GPL code to browsers ([#1]).
 | P2 | Publication metadata conventions ([#6], in M1) | `date`, `updated`, `draft`, `redirect_from` keys as documented application conventions, not Gram keys. |
 | P3 | Alternative sources ([#19]) | A source interface (e.g. a Git snapshot exported by `mealie-gram`), only if a second source needs it. |
 
-## M5 — Advanced cooking features (0.4.0+)
+## M5a — Cooking experience (0.4.0)
 
-Timeline (`layout`) and run sheet ([#20]), nutrition (`@gram-lang/analyzer` + an ingredient
-database, [#21]), and cooking mode and shopping lists ([#22]) are all P3. Each needs a separate design.
+| Priority | Issue | Body |
+|---|---|---|
+| P1 | Add mise en place components and views ([#146]) | Compose static preparation views and optional checklists from official Gram data. Reuse M3 checklist behavior and recipe session state. |
+| P1 | Design cooking modes and shopping list aggregation ([#22]) | Prioritize global and guided step-by-step views for a single recipe. Use Gram's contextual ingredients and reuse M3 controls and mise en place. Multi-recipe orchestration and shopping list aggregation remain exploratory. |
+
+## M5b — Cooking planning (0.5.0)
+
+| Priority | Issue | Body |
+|---|---|---|
+| P1 | Add recipe timeline and run sheet views ([#20]) | Reuse official Gram scheduling and layout capabilities for relative plans and target serving times. Distinguish authored durations from estimates and provide accessible static and print views. |
+
+## M6 — Advanced features (0.6.0+)
+
+| Priority | Issue | Body |
+|---|---|---|
+| P3 | Evaluate optional nutrition and yield analysis ([#21]) | Use the official Gram analyzer with a configured ingredient database. Document provenance, uncertainty, and coverage gaps. |
+
+After production cutover, Carnet de Saveurs demonstrates these features on its recipe corpus by
+composing public astro-gram components and reporting gaps at the appropriate layer. The showcase
+has its own post-migration milestone, so WordPress cutover can proceed independently. [Gram showcase epic]
 
 ## Performance
 
@@ -154,6 +178,12 @@ belongs to `wordpress-to-gram`.
 [#54]: https://github.com/juherr/astro-gram/issues/54
 [#57]: https://github.com/juherr/astro-gram/issues/57
 [#64]: https://github.com/juherr/astro-gram/issues/64
+[#143]: https://github.com/juherr/astro-gram/issues/143
+[#144]: https://github.com/juherr/astro-gram/issues/144
+[#145]: https://github.com/juherr/astro-gram/issues/145
+[#146]: https://github.com/juherr/astro-gram/issues/146
+[#147]: https://github.com/juherr/astro-gram/issues/147
+[Gram showcase epic]: https://github.com/juherr/carnet-de-saveurs/issues/90
 [gram#399]: https://git.gram-lang.org/gram-lang/gram/issues/399
 [gram#400]: https://git.gram-lang.org/gram-lang/gram/issues/400
 [gram#401]: https://git.gram-lang.org/gram-lang/gram/issues/401
