@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Pins how release.yml wires the gate-evidence check
+// (scripts/release-gate-evidence.ts): it runs in `build` before any
+// dependency code, with read-only permissions, and `publish` refuses to start
+// unless `build` reported a real pass.
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { repoRoot } from '../helpers.ts';
+
+interface Step {
+  id?: string;
+  name?: string;
+  uses?: string;
+  run?: string;
+  if?: string;
+  env?: Record<string, unknown>;
+}
+interface Job {
+  if?: string;
+  needs?: string | string[];
+  permissions?: Record<string, string>;
+  outputs?: Record<string, string>;
+  env?: Record<string, unknown>;
+  steps: Step[];
+}
+interface Workflow {
+  env?: Record<string, unknown>;
+  jobs: Record<string, Job>;
+}
+
+const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/release.yml'), 'utf8')) as Workflow;
+const { build, rehearse, publish } = workflow.jobs as Record<'build' | 'rehearse' | 'publish', Job>;
+const evidenceIndex = build.steps.findIndex((step) => step.id === 'gate-evidence');
+const evidence = build.steps[evidenceIndex];
+
+describe('the gate-evidence step of build', () => {
+  it('runs the evidence script on the checked-out commit, unconditionally', () => {
+    expect(evidence).toBeDefined();
+    expect(evidence?.run?.trim()).toBe('HEAD_SHA="$(git rev-parse HEAD)" node scripts/release-gate-evidence.ts');
+    expect(evidence?.if).toBeUndefined();
+    // DRY_RUN reaches it from the workflow env, computed from the event.
+    expect(workflow.env?.DRY_RUN).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}");
+  });
+
+  it('gets the read-only token on this step only', () => {
+    expect(evidence?.env).toEqual({ GITHUB_TOKEN: '${{ github.token }}' });
+    expect(build.env ?? {}).not.toHaveProperty('GITHUB_TOKEN');
+  });
+
+  it('runs before any dependency is installed and before the tarball is packed', () => {
+    const install = build.steps.findIndex((step) => step.run?.includes('bun install'));
+    const pack = build.steps.findIndex((step) => step.id === 'pack');
+    expect(evidenceIndex).toBeGreaterThan(-1);
+    expect(evidenceIndex).toBeLessThan(install);
+    expect(evidenceIndex).toBeLessThan(pack);
+  });
+
+  it('is exported as a job output', () => {
+    expect(build.outputs?.['gate-evidence']).toBe('${{ steps.gate-evidence.outputs.gate-evidence }}');
+  });
+
+  it('only adds actions: read to the permissions of build', () => {
+    expect(build.permissions).toEqual({ contents: 'read', actions: 'read' });
+    expect(rehearse.permissions).toEqual({ contents: 'read' });
+    expect(publish.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+  });
+});
+
+describe('publish', () => {
+  it('first refuses to start unless build reported a real pass', () => {
+    const [first] = publish.steps;
+    expect(first?.env).toEqual({ GATE_EVIDENCE: '${{ needs.build.outputs.gate-evidence }}' });
+    expect(first?.if).toBeUndefined();
+    expect(first?.run).toMatch(/if \[ "\$GATE_EVIDENCE" != pass \]; then[\s\S]*exit 1/);
+  });
+
+  it('keeps its condition: real runs only, the exact negation of rehearse', () => {
+    expect(publish.if).toBe("${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}");
+    expect(rehearse.if).toBe("github.event_name == 'workflow_dispatch' && inputs.dry-run");
+  });
+});
