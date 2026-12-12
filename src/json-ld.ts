@@ -215,8 +215,11 @@ function instructions(recipe: GramRecipeData): unknown[] | undefined {
 }
 
 function stepText(recipe: GramRecipeData, step: ProcessedStep, or: string): string {
+  // An intermediate preparation declared on the step (`->&fond{}`) names its result, not an instruction: `GramSteps`
+  // shows it apart from the text.
+  const content = (step.content ?? []).filter((token) => typeof token === 'string' || token.type !== 'declaration');
   const body = joinStepTokens(
-    step.content ?? [],
+    content,
     (token) => tokenText(recipe, token, or),
     (token) => typeof token !== 'string' && token.type !== 'comment',
   );

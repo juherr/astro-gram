@@ -701,3 +701,14 @@ describe('serializeJsonLd', () => {
     expect(JSON.parse(serialized)).toEqual(jsonLd);
   });
 });
+
+describe('recipeToJsonLd intermediate preparation declarations', () => {
+  it('leaves a declaration out of the step text, with no trailing or doubled space', async () => {
+    const jsonLd = recipeToJsonLd(await load(join(fixturesDir, 'declarations'), 'declarations.gram'));
+
+    expect((jsonLd.recipeInstructions as { text: string }[]).map((step) => step.text)).toEqual([
+      'Cuire à blanc 25 min à 180 °C.',
+      'Étaler pâte puis réserver.',
+    ]);
+  });
+});
