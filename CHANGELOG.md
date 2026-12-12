@@ -13,10 +13,8 @@ packages: a content loader, located diagnostics, components for the default and 
 Schema.org structured data, a typed reading of the frontmatter and optional stylesheets.
 
 It requires Node.js 22.23.4 or later, Astro 7.4 or later (a peer dependency) and
-`@gram-lang/*` 1.6.2 or later. Known limitation: Gram's compiled shopping list keeps no
-authored terms of a compound amount, so `recipeIngredient` publishes `1 cup + 2 tbsp` worked
-out into one unit (`18 tbsp`) while the page shows Gram's buying format; the amount is the same,
-and the fix belongs upstream (#70).
+`@gram-lang/*` 1.6.4 or later, the first Gram release whose packages ship their license files
+and the output exception that covers what they produce.
 
 ### Added
 
@@ -93,6 +91,9 @@ and the fix belongs upstream (#70).
 - Format `recipeIngredient` amounts in the language `GramIngredients` uses: a recipe without
   `language` on a site whose loader `locale` is `fr` publishes `1,5 dl cream (optionnel)`, as the
   page shows it; `inLanguage` stays the recipe's own `language` (#77)
+- Format `recipeIngredient` amounts for buying, as the recipe-wide `GramIngredients` does: a
+  compound amount keeps the units the page shows (`1 cup + 2 tbsp butter`), and a total stays
+  within the units of the recipe's language (#70)
 - Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
   that lists unreadable values in `issues` instead of guessing them
 - Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`

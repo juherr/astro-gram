@@ -9,7 +9,7 @@ tags:
   - reuse
 status: accepted
 created: 2026-12-06
-updated: 2026-12-07
+updated: 2026-12-12
 author: Julien Herr
 project: astro-gram
 technologies:
@@ -188,5 +188,21 @@ open; this ADR does not decide it.
 | #11 licensing checklist | - | - | open |
 
 **Summary:** The repository follows the recorded policy; the release licensing checklist is open.
+
+**Action Required:** Tick the #11 licensing checklist before the first public release.
+
+### 2026-12-12
+
+**Status:** Pending
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Upstream exception on npm (*Current Limitations* 1) | `package.json` | - | resolved: Gram 1.6.4 ships `LICENSE`, `LICENSE-EXCEPTIONS.md` (naming `@gram-lang/i18n` too) and the renderer's `LICENSE-MIT`; the `@gram-lang/*` floor is `^1.6.4` |
+| #11 licensing checklist | - | - | open |
+
+**Summary:** The limitation that the upstream exception was not yet published no longer holds:
+every `@gram-lang/*` version astro-gram accepts carries it. The release checklist is still open.
 
 **Action Required:** Tick the #11 licensing checklist before the first public release.

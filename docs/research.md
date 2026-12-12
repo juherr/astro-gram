@@ -202,6 +202,14 @@ No linking exception was added. The change is not released yet: npm's latest `@g
 astro-gram's floor is not raised for it. `@gram-lang/i18n` is not among the packages the
 exception names.
 
+**Addendum (2026-12-12).** Gram 1.6.4 (2026-12-08) is the first npm release with the change:
+each of the seven `@gram-lang/*` tarballs astro-gram installs ships `LICENSE` and
+`LICENSE-EXCEPTIONS.md`, and `@gram-lang/renderer` also `LICENSE-MIT`, `gram.css` starting with
+a `/*! … */` MIT notice. The published exception names `@gram-lang/i18n` among the packages it
+covers, and the localized strings it provides among what may be copied into the output.
+astro-gram raises its `@gram-lang/*` floor to `^1.6.4`, so every version it accepts carries the
+exception; 1.7.0 ships the same `LICENSE-EXCEPTIONS.md`.
+
 astro-gram adopts the same model: a `LICENSE-EXCEPTIONS.md` with a Section 7 exception for the
 output it produces from `.gram` recipes (component and loader HTML, JSON-LD, stored entry data),
 worded after Gram's, and the MIT License for `styles.css` and `components.css`, whose `/*! … */`
