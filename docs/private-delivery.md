@@ -59,13 +59,16 @@ Copy the tarball and its `.sha256` file into the site (for example `vendor/`), c
 checksum, then install it by path:
 
 ```bash
-cd vendor && shasum -a 256 -c astro-gram-0.1.0.tgz.sha256 && cd ..
-npm install ./vendor/astro-gram-0.1.0.tgz
-bun add ./vendor/astro-gram-0.1.0.tgz
-pnpm add ./vendor/astro-gram-0.1.0.tgz
+(cd vendor && shasum -a 256 -c astro-gram-0.1.0.tgz.sha256)
+
+# Then one of these, with the site's package manager:
+npm install ./vendor/astro-gram-0.1.0.tgz   # npm
+bun add ./vendor/astro-gram-0.1.0.tgz       # Bun
+pnpm add ./vendor/astro-gram-0.1.0.tgz      # pnpm
 ```
 
-Each writes a `file:` dependency on the tarball path in `package.json`, which can also be
+The three install commands are alternatives: run the one of the site's package manager. Each
+writes a `file:` dependency on the tarball path in `package.json`, which can also be
 written by hand (`"astro-gram": "file:./vendor/astro-gram-0.1.0.tgz"`). npm also records the
 tarball's `integrity` (SHA-512) in `package-lock.json`. `astro` stays a peer dependency (`^7.4`). Check what the site resolved with
 `npm ls astro astro-gram '@gram-lang/kitchen' '@gram-lang/renderer'` (or the Bun and pnpm

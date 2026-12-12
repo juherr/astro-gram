@@ -88,19 +88,22 @@ SHA-256, by path with npm, Bun or pnpm. [docs/private-delivery.md](docs/private-
 describes how the tarball is built and verified, and the other delivery options:
 
 ```bash
-shasum -a 256 -c astro-gram-0.1.0.tgz.sha256
-npm install ./vendor/astro-gram-0.1.0.tgz
-bun add ./vendor/astro-gram-0.1.0.tgz
-pnpm add ./vendor/astro-gram-0.1.0.tgz
+(cd vendor && shasum -a 256 -c astro-gram-0.1.0.tgz.sha256)
+
+# Then one of these, with the site's package manager:
+npm install ./vendor/astro-gram-0.1.0.tgz   # npm
+bun add ./vendor/astro-gram-0.1.0.tgz       # Bun
+pnpm add ./vendor/astro-gram-0.1.0.tgz      # pnpm
 ```
 
 **After the public release** ([#149](https://github.com/juherr/astro-gram/issues/149)), from
 npm:
 
 ```bash
-npm install astro-gram
-bun add astro-gram
-pnpm add astro-gram
+# One of these, with the site's package manager:
+npm install astro-gram   # npm
+bun add astro-gram       # Bun
+pnpm add astro-gram      # pnpm
 ```
 
 `astro` is a peer dependency (`^7.4`): an Astro site already has it, otherwise install it
