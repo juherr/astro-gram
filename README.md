@@ -973,13 +973,23 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 ### Releasing
 
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
-is pushed. A `build` job, with read access only, runs `bun install` and `bun run verify`, checks
+is pushed. A `build` job, with read access only, first checks the gate evidence (below), then
+runs `bun install` and `bun run verify`, checks
 the licensing metadata (REUSE) and the ADRs as CI does, checks that the tag matches the `version` of `package.json` and uploads the `npm pack` tarball as an
 artifact. A `publish` job, the only one allowed to request an OIDC token, checks nothing out,
 installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
 from `mise.toml`): it publishes that very tarball with
-`npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later). The
-maintainer decides each publication:
+`npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later).
+
+Only a commit that passed the required checks on `main` is published. Before anything else,
+`build` runs `scripts/release-gate-evidence.ts`, which fails unless the tag (lightweight or
+annotated) points at the commit checked out, `main` contains that commit, and the latest `push`
+run of `main` for it, in its latest attempt, passed `quality-gate` (`ci.yml`) and
+`security-gate` (`security.yml`). Pull request runs never count, and an unreadable answer of
+the API fails the check. Tag a commit those runs ran on, a tip `main` had after a push: with a
+rebase merge of several commits, the intermediate ones have no run of their own. `publish`
+starts only when `build` reported `gate-evidence=pass`, which only a real run that passed
+writes. The maintainer decides each publication:
 
 1. Bump `version` in `package.json` and replace the "Not released yet" line under its
    `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps
@@ -1007,7 +1017,8 @@ the workflow then authenticates through OIDC only.
 To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
 ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
 `rehearse` job that holds no credential (no `npm` environment, no OIDC token, no secret). It
-publishes nothing and works while the package is still private. `rehearse` stays outside the
+publishes nothing and works while the package is still private. A rehearsal still checks the
+gate evidence and reports what is missing as warnings, without failing. `rehearse` stays outside the
 `npm` environment on purpose: that environment only deploys from `v*` tags, and a rehearsal runs
 from any branch.
 

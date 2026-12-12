@@ -154,7 +154,7 @@ the two checks required are in [`docs/branch-protection.md`](docs/branch-protect
 | Pre-merge | `bun run verify` | ~40 s | CI's `verify` job, without the Codecov upload: typecheck, lint, format check, `check:package`, unit and component tests with the coverage floor, integration tests |
 | Pre-merge, full | `mise exec -- bun run verify:full` | minutes | `verify`, then `uvx reuse lint`, `scripts/validate-adrs.sh`, `security:self-test` and `test:e2e` |
 | Compatibility | the two floor commands below | 1-2 min each | CI's `engines-floor` and `dependencies-floor` |
-| Release | the release workflow's `build` job | | `verify`, REUSE and ADR validation, the publication lock and `npm pack` |
+| Release | the release workflow's `build` job | | the gate evidence (the tagged commit is on `main` and passed `quality-gate` and `security-gate` there), `verify`, REUSE and ADR validation, the publication lock and `npm pack` |
 
 No test runs twice in a tier: `verify` splits the tests of `bun run test` into the measured
 unit and component projects and the unmeasured integration project, and `verify:full` runs

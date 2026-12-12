@@ -46,6 +46,16 @@ would block every pull request the maintainer opens. Once a second maintainer ex
 on `require_code_owner_review` makes CODEOWNERS binding; that change goes through a pull request
 to `main.json`.
 
+### Releases
+
+The ruleset guards what lands on `main`; the release workflow guards what leaves it. Its `build`
+job runs `scripts/release-gate-evidence.ts` first and fails unless the tagged commit is in the
+history of `main` and the latest `push` run of `main` for that commit, in its latest attempt,
+passed `quality-gate` and `security-gate` (README *Releasing*). This holds while the ruleset is
+not active, and after it is: a pull request merged through the admin bypass past a stuck check
+cannot be released until both gates pass on the push run of `main`. The check needs
+`actions: read` on the job token, and no setting of the repository.
+
 ## Codecov, Dependabot and fork pull requests
 
 Whether `codecov/patch` and `codecov/project` can be required depends on every kind of pull
