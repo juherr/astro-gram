@@ -61,7 +61,10 @@ Each writes a `file:` dependency on the tarball path in `package.json`, which ca
 written by hand (`"astro-gram": "file:./vendor/astro-gram-0.1.0.tgz"`). npm also records the
 tarball's `integrity` (SHA-512) in `package-lock.json`. `astro` stays a peer dependency (`^7.4`). Check what the site resolved with
 `npm ls astro astro-gram '@gram-lang/kitchen' '@gram-lang/renderer'` (or the Bun and pnpm
-equivalents), then run `astro check` and `astro build`.
+equivalents), then run `astro check` and `astro build`. A site that declares its own
+`@gram-lang/i18n`, `kitchen` or `renderer` at another version than astro-gram's fails
+`astro build` with `ASTRO_GRAM_GRAM_VERSION_MISMATCH`: align those versions, or add the `vite`
+option shown in the README (*Installation*).
 
 ## SBOM
 

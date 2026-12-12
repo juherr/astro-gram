@@ -66,8 +66,8 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
 ## Public release & OSS activation
 
-Turns the private 0.1.0 into a public release. Gated by disclosure clearance (see the comment of
-2026-12-08 on [#11]) and by publication readiness: CI running again, the repository made
+Turns the private 0.1.0 into a public release. Gated by the maintainer's go/no-go and by
+publication readiness: CI running again, the repository made
 public, its rulesets and security features, the npm environment and trusted publisher. See
 [#149] for the checklist.
 
