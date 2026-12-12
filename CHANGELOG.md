@@ -7,6 +7,10 @@ All notable changes to astro-gram are documented in this file, in the
 
 Not released yet; the date is set at release.
 
+0.1.0 is a private release: the package stays `"private": true` and is delivered as an
+`npm pack` tarball with its SHA-256 (`docs/private-delivery.md`). Publication on npm is future
+work, tracked in #149.
+
 _Initial release._ astro-gram loads, compiles and renders [Gram](https://gram-lang.org) recipes
 (`.gram` files) in Astro 7 content collections at build time, with the official `@gram-lang/*`
 packages: a content loader, located diagnostics, components for the default and native views,

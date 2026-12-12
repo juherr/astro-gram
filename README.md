@@ -4,7 +4,10 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: pre-release.** Not published to npm. Licensed under GPL-3.0-or-later
+> **Status: private release candidate (0.1.0).** It becomes the 0.1.0 private release once a
+> commit on `main` dates its `CHANGELOG.md` heading and a tarball packed from that commit has
+> passed the checks of [docs/private-delivery.md](docs/private-delivery.md). Not published to
+> npm: sites install a tarball built from a known commit (see [Installation](#installation)). Licensed under GPL-3.0-or-later
 > (see [Licensing](#licensing)).
 
 ## Features
@@ -82,17 +85,60 @@ Update policy:
 
 ## Installation
 
-With npm, Bun or pnpm:
+**Today (0.1.0, private release candidate):** install the `npm pack` tarball you were given, after checking its
+SHA-256, by path with npm, Bun or pnpm. [docs/private-delivery.md](docs/private-delivery.md)
+describes how the tarball is built and verified, and the other delivery options:
 
 ```bash
-npm install astro-gram
-bun add astro-gram
-pnpm add astro-gram
+(cd vendor && shasum -a 256 -c astro-gram-0.1.0.tgz.sha256)
+
+# Then one of these, with the site's package manager:
+npm install ./vendor/astro-gram-0.1.0.tgz   # npm
+bun add ./vendor/astro-gram-0.1.0.tgz       # Bun
+pnpm add ./vendor/astro-gram-0.1.0.tgz      # pnpm
+```
+
+**After the public release** ([#149](https://github.com/juherr/astro-gram/issues/149)), from
+npm:
+
+```bash
+# One of these, with the site's package manager:
+npm install astro-gram   # npm
+bun add astro-gram       # Bun
+pnpm add astro-gram      # pnpm
 ```
 
 `astro` is a peer dependency (`^7.4`): an Astro site already has it, otherwise install it
 alongside. Node.js ≥ 22.23.4 (see [Requirements](#requirements)). pnpm needs no hoisting setting:
 the loader resolves the `@gram-lang/*` packages from astro-gram's own dependencies.
+
+**Audit the site's own lockfile before deploying.** astro-gram's security checks scan its own
+lockfile, not the site's, and its root `overrides` do not travel with the package: npm, Bun and
+pnpm apply overrides only from the project they install in, so a site that installs astro-gram
+(tarball or registry) resolves its own tree. One case is known: astro-gram overrides `css-what`
+to 8.1.0 in its own root ([#155](https://github.com/juherr/astro-gram/pull/155)), because
+Astro's `svgo` 4.1.0 pulls `css-select` 6, which asks for `css-what` `^7.0.0`, and css-what 7.0.0
+carries GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (fixed in 8.1.0). A site
+may still resolve css-what 7.0.0 through its own Astro tree. Audit the lockfile the site actually
+has, with its package manager or with [OSV-Scanner](https://github.com/google/osv-scanner)
+(installed separately):
+
+```bash
+# One of these, with the site's package manager:
+npm audit                                              # npm (package-lock.json)
+bun audit                                              # Bun (bun.lock)
+pnpm audit                                             # pnpm (pnpm-lock.yaml)
+# Or, for any of the three lockfiles:
+osv-scanner scan source --lockfile package-lock.json   # or bun.lock, pnpm-lock.yaml
+```
+
+Only if the audit reports it, and until upstream is fixed, add a root override in the site and
+install again: `"overrides": { "css-what": "^8.1.0" }` in the site's `package.json` for npm and
+Bun (Bun also reads `"resolutions"`), or, for pnpm, `overrides:` with `css-what: ^8.1.0` in
+`pnpm-workspace.yaml`: pnpm 12 ignores a `pnpm.overrides` field in `package.json` and only warns.
+These were checked with npm 11.20.0, Bun 1.4.5 and pnpm 12.26.0. Deploy once the site's security check comes back clean, or with
+an exception documented explicitly for that advisory (what it affects in the site, why it is
+accepted, until when).
 
 **A site that declares its own `@gram-lang/*` packages.** The components and the `json-ld` and
 `meta` helpers run in the pages Astro builds. There, Vite leaves a `@gram-lang/*` import to Node
@@ -1008,6 +1054,15 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 
 ### Releasing
 
+The private 0.1.0 release does not involve npm publication, Git tags, or a change in repository
+visibility. Its delivery procedure is documented in
+[Private delivery](docs/private-delivery.md).
+
+The first public npm release, whatever its version, is tracked in
+[#149](https://github.com/juherr/astro-gram/issues/149) and requires the maintainer's explicit
+go/no-go and successful release gate evidence on `main`. The rest of this section describes how
+that publication, and every later one, works.
+
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
 is pushed. A `build` job, with read access only, first checks the gate evidence (below), then
 runs `bun install` and `bun run verify`, checks
@@ -1037,13 +1092,14 @@ listed below: the tag ruleset decides who can push a `v*` tag, and the required 
 1. Bump `version` in `package.json` and replace the "Not released yet" line under its
    `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps
    the version equal to the latest `CHANGELOG.md` heading, so the tag the workflow checks
-   matches both (0.1.0 is already set).
-2. Only once the licensing boxes of issue #11 are ticked, remove `"private": true` from
-   `package.json` and update `test/unit/package-metadata.test.ts`, which asserts it. Until then
-   the workflow refuses any real publication.
+   matches both.
+2. Only once the licensing boxes of issue #11 are ticked and the maintainer has given the
+   go/no-go of #149, remove `"private": true` from `package.json` and update
+   `test/unit/package-metadata.test.ts`, which asserts it. Until then the workflow refuses any
+   real publication.
 3. Commit, tag `vX.Y.Z` on that commit and push the tag.
 
-Before the first publication, and in this order, the repository settings must have:
+Before the first public publication, and in this order, the repository settings must have:
 
 1. the repository public (npm does not generate provenance from a private repository);
 2. a tag ruleset that restricts the creation of `v*` tags to the maintainer;
@@ -1052,10 +1108,10 @@ Before the first publication, and in this order, the repository settings must ha
 
 The workflow does not check them: without them, anyone who can push a `v*` tag publishes.
 
-0.1.0 is published with a short-lived granular npm token stored as the `NPM_TOKEN` secret of the
-repository. After that release, configure the package's trusted publisher on npmjs.com (this
-repository, workflow `release.yml`, environment `npm`), delete the secret and revoke the token:
-the workflow then authenticates through OIDC only.
+If a bootstrap npm token is needed for the first public publication, use a short-lived granular
+token stored as the `NPM_TOKEN` secret of the repository. Configure trusted publishing
+afterwards (on npmjs.com: this repository, workflow `release.yml`, environment `npm`), delete the
+secret and revoke the token. Later publications authenticate through OIDC.
 
 To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
 ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
@@ -1163,4 +1219,4 @@ Your recipes and your site's own code are yours: astro-gram claims no rights ove
 
 This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. The package
 stays private and unpublished until its first public release
-([#11](https://github.com/juherr/astro-gram/issues/11)).
+([#149](https://github.com/juherr/astro-gram/issues/149)).
