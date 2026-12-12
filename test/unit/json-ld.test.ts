@@ -134,13 +134,14 @@ describe('recipeToJsonLd optional ingredients', () => {
 
   it('keeps an ingredient required when one of its mentions is, a module included', async () => {
     // `sugar` is optional in the recipe and required in the imported module;
-    // `zest` is optional in both. Quantities stay as Gram formats them (#70).
+    // `zest` is optional in both. A compound amount keeps the units the page
+    // shows (#70).
     expect(recipeToJsonLd(await load(dir, 'extras.gram')).recipeIngredient).toEqual([
       '2 tsp zest (optional)',
       '15 g sugar',
       '200 g flour',
       '50-75 g nuts (optional)',
-      '18 tbsp butter (optional)',
+      '1 cup + 2 tbsp butter (optional)',
     ]);
   });
 
@@ -388,8 +389,20 @@ describe('recipeToJsonLd quantity language', () => {
     expect(compared).toBeGreaterThan(20);
   });
 
+  it('keeps French spoon amounts in spoons, added up as the shopping list buys them', async () => {
+    // Totals are formatted for buying, like the recipe-wide GramIngredients:
+    // since Gram 1.6.4 they stay within the recipe language's units, so
+    // `4 c. à s.` is not converted to cups.
+    expect(recipeToJsonLd(await load(dir, 'cuilleres.gram')).recipeIngredient).toEqual([
+      '4 c. à s. huile',
+      '3 c. à s. sucre',
+      '1 c. à c. sel',
+    ]);
+  });
+
   it('reads like the recipe-wide GramIngredients, in the language the component resolves', async () => {
     for (const [file, lang] of [
+      ['cuilleres.gram', undefined],
       ['untagged.gram', 'fr'],
       ['untagged.gram', undefined],
       ['en.gram', 'fr'],

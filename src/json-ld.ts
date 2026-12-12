@@ -157,8 +157,10 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
  * One entry per shopping list item: its quantity, its name, then the optional
  * marker, all in the language `GramIngredients` resolves without a `lang` prop
  * (`resolveLang()`: the recipe's `language`, then the loader's default, then
- * `en`), so `1,5 dl` reads as the native list shows it. Amounts keep the
- * author's units (#70).
+ * `en`), so `1,5 dl` reads as the native list shows it. Amounts are
+ * formatted for buying, as the recipe-wide `GramIngredients` shows them: a
+ * compound amount keeps its units (`1 cup + 2 tbsp`, #70), within the
+ * recipe language's units.
  *
  * An alternative (`@butter{20 g}|@margarine{20 g}`) stays one entry, as
  * `GramIngredients` shows it: each option in order with its own quantity and
@@ -171,7 +173,7 @@ function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined
   const marker = `(${localeLowerCase(strings.optional, lang)})`;
   const usages = usagesById(recipe);
   // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
-  const quantityOf = (item: unknown) => formatUsageQuantity(item as Record<string, unknown>, { lang });
+  const quantityOf = (item: unknown) => formatUsageQuantity(item as Record<string, unknown>, { lang, buying: true });
   const withMarker = (entry: string, optional: boolean) => (optional ? `${entry} ${marker}` : entry);
   return list(
     recipe.shopping_list.map((item) => {

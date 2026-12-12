@@ -5,11 +5,11 @@
     "": {
       "name": "astro-gram",
       "dependencies": {
-        "@gram-lang/i18n": "^1.6.2",
-        "@gram-lang/kitchen": "^1.6.2",
-        "@gram-lang/modules": "^1.6.2",
-        "@gram-lang/parser": "^1.6.2",
-        "@gram-lang/renderer": "^1.6.2",
+        "@gram-lang/i18n": "^1.6.4",
+        "@gram-lang/kitchen": "^1.6.4",
+        "@gram-lang/modules": "^1.6.4",
+        "@gram-lang/parser": "^1.6.4",
+        "@gram-lang/renderer": "^1.6.4",
         "tinyglobby": "^0.2.17",
         "yaml": "^2.9.1",
       },
@@ -181,19 +181,19 @@
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
 
-    "@gram-lang/analyzer": ["@gram-lang/analyzer@1.6.2", "", { "dependencies": { "@gram-lang/i18n": "1.6.2", "@gram-lang/kitchen": "1.6.2", "@gram-lang/parser": "1.6.2", "zod": "^4.4.3" } }, "sha512-Asgk5qjB9rTK6g2t93uccN45rEaVkwljpHmf+DWiirrj8O8rKdZtwrPjTE0Ji0+yAbxW+puuKmbHuP3/ZWFUjQ=="],
+    "@gram-lang/analyzer": ["@gram-lang/analyzer@1.7.0", "", { "dependencies": { "@gram-lang/i18n": "1.7.0", "@gram-lang/kitchen": "1.7.0", "@gram-lang/parser": "1.7.0", "zod": "^4.4.3" } }, "sha512-fwJLbjtiilqlsrCePEGo34m5B5gNmF1SunTrU8aHjlCzKZvkhRZn9xpR93/+/VzIr4mVQV9YZTaO9Tp0OD3iHw=="],
 
-    "@gram-lang/i18n": ["@gram-lang/i18n@1.6.2", "", {}, "sha512-RJUoy8nCgBenGmJj9sN1oiiQUsZeqmjv5K8gfkAbZqXepXTXmCmtDnRqNdVJPXuGkbPkGpUaNPHMB8bBGZi9iw=="],
+    "@gram-lang/i18n": ["@gram-lang/i18n@1.7.0", "", {}, "sha512-qChFoEGI4A1FWuebnHCX1/VhRAz71f2Y2xqb8943ciSrtJgRNL2cMCIuihC5CDVPEcqRMUthQN9i5e+ONo9u4w=="],
 
-    "@gram-lang/kitchen": ["@gram-lang/kitchen@1.6.2", "", { "dependencies": { "@gram-lang/i18n": "1.6.2", "@gram-lang/parser": "1.6.2", "@gram-lang/scheduler": "1.6.2", "zod": "^4.4.3" } }, "sha512-U0nHGGZzgGR0XM1BgUX5KDDvofI/NilpDX3Ijp9xelOtdvxlS+ffYFWeNxekY6OOIO0mjFbFBREi86tEbRx8aw=="],
+    "@gram-lang/kitchen": ["@gram-lang/kitchen@1.7.0", "", { "dependencies": { "@gram-lang/i18n": "1.7.0", "@gram-lang/parser": "1.7.0", "@gram-lang/scheduler": "1.7.0" } }, "sha512-Ze8FpbivAy13j7H7rC73ihyl1SYCQBRYU8IyDOW00nMdrWtApiQCfAm5Gyh5Ml/1LQrVSqTRw6VVoDE/PbAXyQ=="],
 
-    "@gram-lang/modules": ["@gram-lang/modules@1.6.2", "", { "dependencies": { "@gram-lang/analyzer": "1.6.2", "@gram-lang/kitchen": "1.6.2", "@gram-lang/parser": "1.6.2" } }, "sha512-XPOsEyO5RxGV6TFBB91quTK+m5EomuKFMTBnF8c2KAsBgMQ44Q6HwDik8CPxlMvxVFNrKp6bgw7oAZ4AwYT08g=="],
+    "@gram-lang/modules": ["@gram-lang/modules@1.7.0", "", { "dependencies": { "@gram-lang/analyzer": "1.7.0", "@gram-lang/kitchen": "1.7.0", "@gram-lang/parser": "1.7.0" } }, "sha512-gT/7qmZ3Z2JTd7J6RtFLQWuKvySIgk5TDhEs818IKRrY0dihM9cYbIisJBQApFqBFN58MgiN2mZJxJQdFhtPcA=="],
 
-    "@gram-lang/parser": ["@gram-lang/parser@1.6.2", "", { "dependencies": { "ohm-js": "^17.5.0", "zod": "^4.4.3" } }, "sha512-ho7Uxi883o7BDbHIGISr3Y4XEHwuoEGpSZGHnV/mJegHKBlYz+eEVaKv/5O3zdhxUb0Xf0m15X035/lPq+x77Q=="],
+    "@gram-lang/parser": ["@gram-lang/parser@1.7.0", "", { "dependencies": { "ohm-js": "^17.5.0" } }, "sha512-YeF49FzZRYlE4O08I1DwqK48n5ACNwCpOMTW3B58Utf5OeAkTMMcih5Zc/zJa3oxSLmSWjvhYITBOONHSUvGRA=="],
 
-    "@gram-lang/renderer": ["@gram-lang/renderer@1.6.2", "", { "dependencies": { "@gram-lang/analyzer": "1.6.2", "@gram-lang/i18n": "1.6.2", "@gram-lang/kitchen": "1.6.2", "@gram-lang/parser": "1.6.2", "@gram-lang/scheduler": "1.6.2" } }, "sha512-kVTe93E06CaCfAe2yACka9cf6oySLkvmejchpB2dAGfJ3XbMmpdr4yK5ZU/EVGMtc7gpm+cFGX9dcX7VNoXYTg=="],
+    "@gram-lang/renderer": ["@gram-lang/renderer@1.7.0", "", { "dependencies": { "@gram-lang/analyzer": "1.7.0", "@gram-lang/i18n": "1.7.0", "@gram-lang/kitchen": "1.7.0", "@gram-lang/parser": "1.7.0", "@gram-lang/scheduler": "1.7.0" } }, "sha512-bAe0kamWGC8UM1caCyOV9kUQ5/ApLd8ccO8R+3duMZGs32G7m34aO4VjpHtKt1CL5G5lfxkr+rIcdC6oj0ZPQA=="],
 
-    "@gram-lang/scheduler": ["@gram-lang/scheduler@1.6.2", "", {}, "sha512-p5A7PdYEhFNCSTbHWTr8aD1C+DXVGgAwovwV6mQDEm3glCEuo6TF8Dc1C/4+VY3i+muMRfjeBgkH3ZTtbMUaXA=="],
+    "@gram-lang/scheduler": ["@gram-lang/scheduler@1.7.0", "", {}, "sha512-88YQp1LZwefy0mPrM/GacmUKgikkZJExPEbh5MRJF/h8Y0CYuYXkIoBNP+64sf8JG0WPCA3/2i8uIdrvMKSt6w=="],
 
     "@html-validate/stylish": ["@html-validate/stylish@6.1.0", "", {}, "sha512-ceNvF6/5hgvw/OrxXtdl2KurRVLN/Q/OkD/qminRRY/IIERmVaqJOpDF1nhRZMrOG/vyKKW0+Nxw6lSoHUP4Ow=="],
 
