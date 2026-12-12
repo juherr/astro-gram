@@ -67,6 +67,7 @@ bun run test:coverage       # unit + components with V8 coverage of src/ into co
                             # index.html); CI runs it, then test:integration, and uploads to Codecov
 ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
+mise exec node@22.23.4 -- bun run test   # every vitest project on the engines floor (CI `engines-floor`)
 bun run check:package       # npm pack into a temp dir, then test/package-check.ts on the tarball:
                             # exports targets, required/forbidden files, import closure; CI `verify`;
                             # `check:package <tarball>` checks a given tarball (release `build`)
@@ -184,6 +185,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   `files`/`exports` changes are covered there. The corpus check itself is `checkCorpus()`
   (`test/corpus-check.ts`); `corpus-check.test.ts` runs it in CI on the hand-written corpus of
   `test/fixtures/corpus/`.
+- `packaged-build.test.ts` logs the `@gram-lang/*` versions each package manager resolved: pnpm
+  can resolve 1.6.4 where npm and Bun resolve the latest 1.x; that is expected, not a failure.
 - Component tests (`test/components/`) render with the Astro container API and audit the HTML
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
@@ -234,3 +237,7 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   incompatible with GPL-3.0-or-later, and keep third-party notices.
 - **Follow accepted ADRs**; a change against one needs a new ADR that supersedes it, left
   `proposed` until the maintainer approves it.
+- **Know what a push runs**: a push to `main` runs CI, Security and Pages (Pages deploys only
+  on `workflow_dispatch`); a `v*` tag runs `release.yml`; other tags run nothing. Until the
+  public release (#149), push no `v*` tag; the private 0.1.0 is packed from `main` as
+  `docs/private-delivery.md` describes.
