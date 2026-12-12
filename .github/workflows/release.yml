@@ -7,13 +7,21 @@
 # `dry-run` input is unticked (and then only from a tag). Nothing publishes
 # while package.json says `"private": true`: see README "Releasing".
 #
-# Three jobs: `build` installs the dependencies, verifies and packs with read
-# access only; `rehearse` (dry runs only) runs `npm publish --dry-run` on that
-# tarball without any credential; `publish` (real runs only) holds
-# `id-token: write` (and the bootstrap token) but
+# Three jobs: `build` checks the gate evidence, installs the dependencies,
+# verifies and packs with read access only; `rehearse` (dry runs only) runs
+# `npm publish --dry-run` on that tarball without any credential; `publish`
+# (real runs only) holds `id-token: write` (and the bootstrap token) but
 # runs no dependency or repository code: it checks nothing out, takes Node
 # from actions/setup-node and publishes the tarball `build` uploaded, with
 # `--ignore-scripts`.
+#
+# Gate evidence (scripts/release-gate-evidence.ts): `build` first checks that
+# the tag (lightweight or annotated) points at the commit checked out, that
+# main contains it, and that the latest push run of main for it, in its
+# latest attempt, passed `quality-gate` (ci.yml) and `security-gate`
+# (security.yml). It fails closed. A dry run reports what is missing without
+# failing; `publish` starts only when `build` output `gate-evidence=pass`,
+# which only a real run that passed writes.
 #
 # Authentication: when the NPM_TOKEN secret is set (bootstrap of 0.1.0), it is
 # written to ~/.npmrc as a fallback; npm >= 11.5.1 first tries trusted
@@ -50,8 +58,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # the gate-evidence step reads the runs and jobs of main
     outputs:
       tarball: ${{ steps.pack.outputs.tarball }}
+      gate-evidence: ${{ steps.gate-evidence.outputs.gate-evidence }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +70,18 @@ jobs:
         with:
           # Never restore a cache into a release build.
           cache: false
+
+      # The commit released is the tagged one, is on main, and passed
+      # quality-gate and security-gate on a push run of main (ADR 0011).
+      # Before `bun install`: Node builtins and fetch only, no dependency
+      # code. A real run fails here without that evidence; a dry run reports
+      # it and goes on. Only a real pass outputs `gate-evidence=pass`, which
+      # `publish` checks first.
+      - name: Check the gate evidence on main
+        id: gate-evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: HEAD_SHA="$(git rev-parse HEAD)" node scripts/release-gate-evidence.ts
 
       - run: bun install --frozen-lockfile
       # The tests of CI's verify job, coverage floor and check:package included.
@@ -182,6 +204,17 @@ jobs:
       HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
       TARBALL: ${{ needs.build.outputs.tarball }}
     steps:
+      # `build` fails a real run without the evidence; this holds even if
+      # that step stopped failing, since only a real pass writes `pass`.
+      - name: Check that build found the gate evidence
+        env:
+          GATE_EVIDENCE: ${{ needs.build.outputs.gate-evidence }}
+        run: |
+          if [ "$GATE_EVIDENCE" != pass ]; then
+            echo "::error::build reported no gate evidence (gate-evidence='$GATE_EVIDENCE'): quality-gate and security-gate must pass on main for this commit"
+            exit 1
+          fi
+
       # No checkout: nothing from the repository (not even mise.toml, whose
       # hooks and templates could run code) reaches this job. Node 26 is the
       # major of mise.toml; every 26.x bundles npm >= 11.12.1.

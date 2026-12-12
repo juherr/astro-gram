@@ -46,6 +46,26 @@ would block every pull request the maintainer opens. Once a second maintainer ex
 on `require_code_owner_review` makes CODEOWNERS binding; that change goes through a pull request
 to `main.json`.
 
+### Releases
+
+The ruleset guards what lands on `main`; the release workflow guards what leaves it. Its `build`
+job runs `scripts/release-gate-evidence.ts` first and fails unless the tagged commit is in the
+history of `main` and the latest `push` run of `main` for that commit, in its latest attempt,
+passed `quality-gate` and `security-gate` (README *Releasing*). The check needs
+`actions: read` on the job token, and no setting of the repository. When the tagged commit
+carries the reviewed `release.yml` of `main`, this holds while the ruleset is not active, and
+after it is: a pull request merged through the admin bypass past a stuck check is refused by
+the release workflow until both gates pass on the push run of `main`.
+
+The check does not stop a release on its own. A tag push runs the `release.yml` of the tagged
+commit, so a `v*` tag on a commit outside `main`, whose workflow drops or edits the check,
+skips it. The boundary is the settings README *Releasing* requires before the first
+publication: a tag ruleset that restricts the creation of `v*` tags to the maintainer, and the
+maintainer as required reviewer of the `npm` environment, who approves each `publish` job.
+Neither exists yet: on 2026-12-12 the repository had no environment
+(`GET /repos/{owner}/{repo}/environments` answered `total_count: 0`) and the rulesets API
+answered 403, as in *Current state*.
+
 ## Codecov, Dependabot and fork pull requests
 
 Whether `codecov/patch` and `codecov/project` can be required depends on every kind of pull
