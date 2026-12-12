@@ -22,6 +22,7 @@ import {
   GramLoadError,
   type GramDiagnostic,
 } from './diagnostics.ts';
+import { gramVersionMismatches } from './gram-resolution.ts';
 import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
@@ -109,6 +110,9 @@ const LOADER_VERSION = '4';
  */
 const INPUT_DIGEST_KEY = 'astroGramInputDigest';
 
+/** Where astro-gram's own `@gram-lang/*` dependencies resolve from: its sources. */
+const OWN_DIR = dirname(fileURLToPath(import.meta.url));
+
 /**
  * An Astro content loader for Gram recipes. Each `.gram` file becomes an entry
  * whose `data` is the official compiled model and whose rendered content is
@@ -122,6 +126,13 @@ export function gramLoader(options: GramLoaderOptions): Loader {
     schema: z.custom<GramEntryData>((value) => typeof value === 'object' && value !== null),
     load: async (context) => {
       const root = fileURLToPath(context.config.root);
+      // `astro dev` resolves the components' `@gram-lang/*` imports from astro-gram; a build
+      // from the site root (#153), so it fails rather than publish pages formatted by other
+      // versions than the stored HTML.
+      if (!context.watcher) {
+        const mismatches = gramVersionMismatches(root, OWN_DIR, context.config.vite);
+        if (mismatches.length > 0) throw new GramLoadError(mismatches);
+      }
       const baseDir = resolve(root, options.base);
       const baseLabel = toPosixRelative(root, baseDir);
       const prefix = baseLabel === '' ? '' : `${baseLabel}/`;

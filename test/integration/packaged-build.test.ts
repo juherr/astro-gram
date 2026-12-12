@@ -380,6 +380,109 @@ const { recipe } = Astro.props;
   );
 }
 
+/**
+ * The renderer version a skewed site declares: older than astro-gram's floor,
+ * and old enough to ignore the `buying` option of `formatUsageQuantity` that
+ * the JSON-LD relies on (#70), so a quantity it formats differs from the page.
+ */
+const SKEWED_RENDERER = '1.6.2';
+
+/** The `vite` option that bundles the `@gram-lang/*` packages from astro-gram's own copies. */
+const GRAM_NO_EXTERNAL = `{
+    environments: {
+      prerender: { resolve: { noExternal: [/^@gram-lang\\//] } },
+      ssr: { resolve: { noExternal: [/^@gram-lang\\//] } },
+    },
+  }`;
+
+/**
+ * A site that declares its own `@gram-lang/renderer` at another version than
+ * astro-gram resolves (#153), with a French recipe whose tablespoons the
+ * renderer formats differently across versions. `noExternal` adds the `vite`
+ * option the README documents.
+ */
+async function createSkewedConsumer(projectDir: string, tarball: string, noExternal: boolean): Promise<void> {
+  await write(
+    join(projectDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: 'astro-gram-skewed-consumer',
+        private: true,
+        type: 'module',
+        dependencies: {
+          astro: repoPackage.devDependencies.astro,
+          'astro-gram': `file:${tarball}`,
+          '@gram-lang/renderer': SKEWED_RENDERER,
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  await write(
+    join(projectDir, 'astro.config.mjs'),
+    `import { defineConfig } from 'astro/config';\n\nexport default defineConfig({\n  site: 'https://example.com',${
+      noExternal ? `\n  vite: ${GRAM_NO_EXTERNAL},` : ''
+    }\n});\n`,
+  );
+  await write(
+    join(projectDir, 'src/content.config.ts'),
+    `import { defineCollection } from 'astro:content';
+import { gramLoader, gramSchema } from 'astro-gram/loader';
+
+export const collections = {
+  recipes: defineCollection({
+    loader: gramLoader({ base: './src/content/recipes', locale: 'fr' }),
+    schema: gramSchema,
+  }),
+};
+`,
+  );
+  await write(
+    join(projectDir, 'src/content/recipes/vinaigrette.gram'),
+    `---
+title: Vinaigrette
+language: fr
+---
+
+Fouettez @huile d'olive:huile{4 cuillères à soupe} avec @vinaigre{1 cuillère à soupe}.
+`,
+  );
+  await write(
+    join(projectDir, 'src/pages/[...id].astro'),
+    `---
+import { getCollection } from 'astro:content';
+import { GramIngredients, GramJsonLd } from 'astro-gram/components';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+---
+
+<html lang="fr">
+  <head><title>{recipe.data.meta.title}</title><GramJsonLd recipe={recipe.data} /></head>
+  <body><GramIngredients recipe={recipe.data} /></body>
+</html>
+`,
+  );
+}
+
+/** The `recipeIngredient` of a built page's JSON-LD, and the text of its ingredient list items. */
+function ingredientsOf(html: string): { jsonLd: string[]; page: string[] } {
+  const script = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)?.[1] ?? '{}';
+  const items = [...html.matchAll(/<li\b[^>]*>(.*?)<\/li>/gs)].map(([, item]) =>
+    item!
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
+  return { jsonLd: (JSON.parse(script) as { recipeIngredient?: string[] }).recipeIngredient ?? [], page: items };
+}
+
 const page = (projectDir: string, path: string) => readFile(join(projectDir, 'dist', path), 'utf-8');
 /** The styles of a built page: the stylesheets it links and those Astro inlined, concatenated. */
 const stylesOf = async (projectDir: string, path: string) => {
@@ -442,6 +545,59 @@ describe('packaged library', () => {
           !['README.md', 'CHANGELOG.md', 'package.json', 'LICENSE', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT'].includes(f),
       ),
     ).toEqual([]);
+  });
+
+  // #153. npm alone: the skew comes from Vite externalizing `@gram-lang/*`
+  // when the site root resolves them, whatever layout put them there (it was
+  // reproduced with npm and Bun alike), and each site costs an install and a build.
+  describe.skipIf(floorMode)(`a site that declares @gram-lang/renderer@${SKEWED_RENDERER}`, () => {
+    const sites = { plain: '', noExternal: '' };
+
+    beforeAll(async () => {
+      await Promise.all(
+        (Object.keys(sites) as (keyof typeof sites)[]).map(async (variant) => {
+          const projectDir = join(workDir, `site-skewed-${variant}`);
+          sites[variant] = projectDir;
+          await createSkewedConsumer(projectDir, join(workDir, packed.filename), variant === 'noExternal');
+          const [command, ...args] = installCommands.npm;
+          await run(command, args, { cwd: projectDir });
+        }),
+      );
+    }, 300_000);
+
+    it('installs the declared renderer at the site root, and its own one under astro-gram', async () => {
+      const site = await realpath(sites.plain);
+      const rootRenderer = JSON.parse(
+        await readFile(join(site, 'node_modules/@gram-lang/renderer/package.json'), 'utf-8'),
+      ) as { version: string };
+
+      expect(rootRenderer.version).toBe(SKEWED_RENDERER);
+      expect(await resolvedVersion(site, '@gram-lang/renderer')).not.toBe(SKEWED_RENDERER);
+    });
+
+    // Its pages would publish "1/4 cup huile d'olive" in the JSON-LD over
+    // "4 cuillères à soupe" on the page: the build fails instead.
+    it('fails the build with ASTRO_GRAM_GRAM_VERSION_MISMATCH rather than publish skewed pages', async () => {
+      const building = run(join(sites.plain, 'node_modules/.bin/astro'), ['build'], { cwd: sites.plain });
+      const { stdout, stderr } = (await building.then(
+        () => ({ stdout: 'the build passed', stderr: '' }),
+        (error: { stdout: string; stderr: string }) => error,
+      )) as { stdout: string; stderr: string };
+      const output = stripVTControlCharacters(stdout + stderr);
+
+      expect(output).toContain(
+        `package.json error ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/renderer@${SKEWED_RENDERER}`,
+      );
+      await expect(lstat(join(sites.plain, 'dist/vinaigrette/index.html'))).rejects.toThrow(/ENOENT/);
+    }, 120_000);
+
+    it('publishes the JSON-LD quantities the page shows with the documented noExternal option', async () => {
+      await run(join(sites.noExternal, 'node_modules/.bin/astro'), ['build'], { cwd: sites.noExternal });
+      const { jsonLd, page: shown } = ingredientsOf(await page(sites.noExternal, 'vinaigrette/index.html'));
+
+      expect(jsonLd).toHaveLength(2);
+      expect(shown).toEqual(expect.arrayContaining(jsonLd));
+    }, 120_000);
   });
 
   describe.each(packageManagers)('installed with %s', (packageManager) => {
