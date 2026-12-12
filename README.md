@@ -1099,6 +1099,14 @@ What a site built with astro-gram distributes:
 - `GramRecipe` (and `render(entry)`) output contains the renderer's markup templates and icons,
   and `astro-gram/styles.css` imports `gram.css`. Gram's output exception covers that HTML, and
   `gram.css` is MIT.
+- The icons of that output are inline `<svg>` elements the renderer writes into the HTML (eight
+  on the crêpes page of `examples/basic`, through `GramRecipe` as through `render(entry)`; none
+  on its native-component page). Gram's `LICENSE-EXCEPTIONS.md` states that their paths derive
+  from Phosphor Icons, Copyright (c) 2020 Phosphor Icons, under the MIT License; it attributes
+  them and grants no other license, and the renderer package ships no Phosphor license text.
+  astro-gram itself ships no icon or SVG asset, and no Phosphor notice reaches the built HTML or
+  CSS. A site that serves `GramRecipe` or `render(entry)` output is responsible for Phosphor's
+  MIT notice; no upstream alternative was found.
 - The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup,
   covered by astro-gram's output exception; their text (amounts, durations, labels) comes from
   Gram's helpers and the dictionaries of `@gram-lang/i18n` at build time, which Gram's exception
