@@ -82,11 +82,11 @@
     "astro": "^7.4.0"
   },
   "dependencies": {
-    "@gram-lang/i18n": "^1.6.2",
-    "@gram-lang/kitchen": "^1.6.2",
-    "@gram-lang/modules": "^1.6.2",
-    "@gram-lang/parser": "^1.6.2",
-    "@gram-lang/renderer": "^1.6.2",
+    "@gram-lang/i18n": "^1.6.4",
+    "@gram-lang/kitchen": "^1.6.4",
+    "@gram-lang/modules": "^1.6.4",
+    "@gram-lang/parser": "^1.6.4",
+    "@gram-lang/renderer": "^1.6.4",
     "tinyglobby": "^0.2.17",
     "yaml": "^2.9.1"
   },

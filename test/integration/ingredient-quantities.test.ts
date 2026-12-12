@@ -227,8 +227,8 @@ describe('ingredient quantities of a built site', () => {
     // Alternatives are never added up: each authored group is one shopping
     // entry, in the order of the shopping list, which the per-section lists
     // follow too (module sections first). The renderer shows no optional
-    // marker in its shopping list, so only names and amounts are compared
-    // there.
+    // marker on the options of an alternative, so only names and amounts are
+    // compared there.
     it.each(lists)(
       'publishes each alternative as one entry with its options, as shown on %s',
       async (_, path, kind, scope) => {
@@ -272,6 +272,16 @@ describe('ingredient quantities of a built site', () => {
       const recipe = await compiled(id);
 
       expect(visibleOptionalEntries(await page(`natif/${id}`), '.by-recipe')).toEqual(sourceOptionalEntries(recipe));
+    });
+
+    // Since Gram 1.6.4 (#75 fixed upstream), the renderer marks a shopping
+    // entry optional only when every mention it adds up is.
+    it('marks optional in the renderer shopping list exactly the shopping entries the model does', async () => {
+      const recipe = await compiled(id);
+
+      expect(visibleOptionalEntries(await page(`recettes/${id}`), '', 'renderer')).toEqual(
+        sourceOptionalEntries(recipe),
+      );
     });
 
     it('marks optional in the native per-section lists exactly the ingredients the model does', async () => {
@@ -412,15 +422,12 @@ describe('ingredient quantities of a built site', () => {
     expect(readAmounts(quantities)).not.toEqual(sourceAmounts(recipe));
   });
 
-  // A production mismatch, kept failing on purpose until #70: the structured data
-  // formats the shopping list without `buying: true`, so a compound amount is
-  // worked out into one unit (`18 tbsp butter`), while every list on the page
-  // keeps the form the author wrote (`1 cup + 2 tbsp`). The value is the same,
-  // which the parity test above accepts; the authored units are lost.
-  // Blocked upstream: a shopping entry keeps no authored terms, and
-  // `buying: true` only recomposes the total, which also turns a French
-  // `4 cuillères à soupe` into `1/4 cup`.
-  it.fails('publishes a compound amount in the units the page shows', async () => {
+  // #70: the structured data formats the shopping list for buying, as the
+  // recipe-wide list of the page does, so a compound amount keeps the units
+  // the page shows (`1 cup + 2 tbsp`) instead of being worked out into one
+  // (`18 tbsp butter`). Since Gram 1.6.4 that recomposition stays within the
+  // recipe language's units (a French `4 c. à s.` is not turned into cups).
+  it('publishes a compound amount in the units the page shows', async () => {
     const published = jsonLdOf(await page('recettes/measures')).recipeIngredient ?? [];
     const shown = visibleQuantities(await page('natif/measures'), 'native', '.by-recipe');
 

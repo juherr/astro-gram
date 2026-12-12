@@ -46,7 +46,7 @@ packages.
 |---|---|---|
 | Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on exactly Node 22.23.4 (`engines-floor` job) |
 | Astro | peer dependency `^7.4.0` | the lockfile's version and, in the packaged-build test, the latest 7.x; exactly 7.4.0 (`dependencies-floor` job) |
-| Gram (`@gram-lang/*`) | dependencies `^1.6.2` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.6.2 (`dependencies-floor` job) |
+| Gram (`@gram-lang/*`) | dependencies `^1.6.4` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.6.4 (`dependencies-floor` job) |
 | Package manager of the site | npm, Bun, pnpm | the packaged-build test installs the tarball with each (npm bundled with Node, Bun and pnpm at their `mise.toml` versions) and builds the site; pnpm in its default, strict layout, which the test asserts; the `dependencies-floor` job with npm only |
 
 The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` on Node 22.23.4 with
@@ -341,9 +341,12 @@ component language (`1 gousse vanille (optionnel)`, `50-75 g nuts (optional)`); 
 also required somewhere stays unmarked. Amounts are formatted in that language too, the one
 `GramIngredients` resolves without a `lang` prop (the recipe's `language`, then the loader's
 `locale`, then `en`): a recipe without `language` on a `locale: 'fr'` site publishes
-`1,5 dl cream`, while `inLanguage` stays absent. A compound amount is published worked out into one unit
-(`1 cup + 2 tbsp` as `18 tbsp`): the shopping list keeps no authored terms, and Gram's buying
-format would turn `4 cuillères à soupe` into `1/4 cup` (#70). An alternative
+`1,5 dl cream`, while `inLanguage` stays absent. Amounts use Gram's buying format, so they
+match the recipe-wide `GramIngredients` (`group="recipe"`), not necessarily the default
+per-section list: amounts of one ingredient are added up (`1/2 kg` and `100 g` of flour give
+`600 g farine`), a total stays within the units of the recipe's language (`4 c. à s. huile`,
+not cups), and a compound amount follows Gram's buying rules for that language: an English
+recipe publishes `1 cup + 2 tbsp butter`, a French one `18 tbsp beurre` (#70). An alternative
 (`@butter{20 g}|@margarine{20 g}`) stays one entry, as `GramIngredients` shows it: each option
 with its own amount and optional label, joined with Gram's localized `or`
 (`20 g butter or 20 g margarine`, `30 g noix (optionnel) ou 20 g graines`). In
@@ -881,10 +884,6 @@ would leave the collection, but it does not sanitize what an author writes.
 
 ## Limitations
 
-- A compound amount (`@butter{1 cup + 2 tbsp}`) reaches `recipeIngredient` worked out into one
-  unit (`18 tbsp butter`), while the page shows Gram's buying format: Gram's shopping list keeps
-  no authored terms, and its buying format would rewrite other amounts (see
-  [Ingredients](#ingredients), #70). The quantity is the same; the fix belongs upstream.
 - Only `<base>/.gram/config.yaml` is read, and only its `paths:` key: `gram` run inside `base`
   reads the same file, but a `.gram/` folder above `base` (which `gram` would find by walking up)
   and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
@@ -1068,46 +1067,60 @@ Like Gram, astro-gram adds a GPLv3 Section 7 exception, in
 recipes (the HTML of its components and loader, the JSON-LD, the stored entry data) is not
 covered by the GPL merely because astro-gram's templates, markup or labels are copied into it.
 Its two stylesheets, `astro-gram/styles.css` and `astro-gram/components.css`, are MIT (see
-[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice, which the build keeps in the
-bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
+[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice holding the whole MIT text
+(copyright line, permission notice and disclaimer), which the build keeps in the bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
 
 ### Third-party licenses and what a site redistributes
 
 The seven `@gram-lang/*` packages of astro-gram's production dependency tree are
-GPL-3.0-or-later. Their npm tarballs up to 1.6.3 carry no license file; the text is in Gram's
-repository. astro-gram runs them at build time, to compile recipes, render them and format the
-native components' text.
+GPL-3.0-or-later. astro-gram runs them at build time, to compile recipes, render them and format
+the native components' text.
 
 Gram answered the licensing question astro-gram raised in
 [gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413) with
 [Gram PR #416](https://git.gram-lang.org/gram-lang/gram/pulls/416) (merge commit `f057d1f`),
-which ships from the release after 1.6.3 (1.6.4 and later, once published):
+first published in 1.6.4, the lowest version astro-gram accepts. Each `@gram-lang/*` tarball
+from 1.6.4 ships `LICENSE` and `LICENSE-EXCEPTIONS.md`, and `@gram-lang/renderer` also
+`LICENSE-MIT`:
 
-- a GPLv3 Section 7 exception for the output of running Gram on your `.gram` recipes, HTML from
-  `toHTML` included;
-- the MIT License for the renderer's default stylesheets, `gram.css` included, each with a
-  `/*! … */` MIT notice;
+- a GPLv3 Section 7 exception for the output of running Gram (every `@gram-lang/*` package astro-gram
+  installs is named, `@gram-lang/i18n` included) on your `.gram` recipes, HTML from `toHTML` and localized strings from
+  `@gram-lang/i18n` included;
+- the MIT License for the renderer's default stylesheets, `gram.css` included, which starts with
+  a `/*! … */` MIT notice;
 - a notice that the renderer's embedded SVG icons derive from
   [Phosphor Icons](https://phosphoricons.com/) (MIT).
 
-Up to 1.6.3, none of this is in the published packages: their output and `gram.css` fall under
-the GPL alone.
+Up to 1.6.3, none of this was in the published packages, whose output and `gram.css` fell under
+the GPL alone; astro-gram no longer installs them.
 
 What a site built with astro-gram distributes:
 
 - `GramRecipe` (and `render(entry)`) output contains the renderer's markup templates and icons,
-  and `astro-gram/styles.css` imports `gram.css`. From the release after 1.6.3, Gram's output
-  exception covers that HTML and `gram.css` is MIT; up to 1.6.3, both are GPL-covered material
-  copied into the built site.
+  and `astro-gram/styles.css` imports `gram.css`. Gram's output exception covers that HTML, and
+  `gram.css` is MIT.
+- The icons of that output are inline `<svg>` elements the renderer writes into the HTML (eight
+  on the crêpes page of `examples/basic`, through `GramRecipe` as through `render(entry)`; none
+  on its native-component page). Gram's `LICENSE-EXCEPTIONS.md` states that their paths derive
+  from Phosphor Icons, Copyright (c) 2020 Phosphor Icons, under the MIT License; it attributes
+  them and grants no other license, and the renderer package ships no Phosphor license text.
+  astro-gram itself ships no icon or SVG asset, and no Phosphor notice reaches the built HTML or
+  CSS. A site that serves `GramRecipe` or `render(entry)` output is responsible for Phosphor's
+  MIT notice; no upstream alternative was found.
 - The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup,
   covered by astro-gram's output exception; their text (amounts, durations, labels) comes from
-  Gram's helpers and dictionaries at build time. `@gram-lang/i18n`, which holds those
-  dictionaries, is not among the packages Gram's exception names.
+  Gram's helpers and the dictionaries of `@gram-lang/i18n` at build time, which Gram's exception
+  covers.
 - `gram.css` reaches only the pages that import `astro-gram/styles.css`. In `examples/basic`, the
   native-component pages, which import only `components.css` and the native components, load
   none of it, while the `GramRecipe` and `render(entry)` pages of the same site do.
-- The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. Up to 1.6.3, `gram.css`
-  has no header, and the build drops plain comments.
+- The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. `gram.css` starts with
+  its own `/*! … */` MIT notice, which the build drops once it inlines the `@import` of
+  `astro-gram/styles.css` (seen in `examples/basic`), so `astro-gram/styles.css` carries a second
+  `/*! … */` notice for it: the whole text of the `LICENSE-MIT` of `@gram-lang/renderer`
+  (Copyright (c) 2025-present Gram contributors, the permission notice and the disclaimer). The
+  bundled CSS of a `GramRecipe` or `render(entry)` page keeps both, so the served CSS carries the
+  complete MIT notices without `node_modules`.
 
 Your recipes and your site's own code are yours: astro-gram claims no rights over them.
 

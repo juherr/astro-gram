@@ -13,10 +13,8 @@ packages: a content loader, located diagnostics, components for the default and 
 Schema.org structured data, a typed reading of the frontmatter and optional stylesheets.
 
 It requires Node.js 22.23.4 or later, Astro 7.4 or later (a peer dependency) and
-`@gram-lang/*` 1.6.2 or later. Known limitation: Gram's compiled shopping list keeps no
-authored terms of a compound amount, so `recipeIngredient` publishes `1 cup + 2 tbsp` worked
-out into one unit (`18 tbsp`) while the page shows Gram's buying format; the amount is the same,
-and the fix belongs upstream (#70).
+`@gram-lang/*` 1.6.4 or later, the first Gram release whose packages ship their license files
+and the output exception that covers what they produce.
 
 ### Added
 
@@ -93,10 +91,17 @@ and the fix belongs upstream (#70).
 - Format `recipeIngredient` amounts in the language `GramIngredients` uses: a recipe without
   `language` on a site whose loader `locale` is `fr` publishes `1,5 dl cream (optionnel)`, as the
   page shows it; `inLanguage` stays the recipe's own `language` (#77)
+- Format `recipeIngredient` amounts for buying, so they match the recipe-wide `GramIngredients`
+  rather than the default per-section list: amounts of one ingredient are added up, a compound
+  amount follows Gram's buying rules for the recipe's language (`1 cup + 2 tbsp butter` in
+  English, `18 tbsp beurre` in French), and a total stays within the units of that language (#70)
 - Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
   that lists unreadable values in `issues` instead of guessing them
 - Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`
-  for the native components, themed through `--astro-gram-*` custom properties, with print rules
+  for the native components, themed through `--astro-gram-*` custom properties, with print rules;
+  both carry their whole MIT text in a `/*! … */` notice the bundled CSS keeps, and
+  `astro-gram/styles.css` also carries the whole MIT text of the `gram.css` it imports, whose own
+  notice the bundled CSS would otherwise lose
 - Document a migration from WordPress exports and the accessibility choices of the components
 - License astro-gram under GPL-3.0-or-later with a GPLv3 Section 7 exception for the output it
   produces from your recipes (`LICENSE-EXCEPTIONS.md`); the two stylesheets are MIT

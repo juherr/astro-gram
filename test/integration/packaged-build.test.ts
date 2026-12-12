@@ -10,6 +10,7 @@ import { dirname, join, sep } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recipesDir, repoRoot } from '../helpers.ts';
+import { astroGramMitText, normalizeWhitespace, preservedComments } from '../license-notices.ts';
 
 const run = promisify(execFile);
 
@@ -61,6 +62,34 @@ function installedVersions(node: LsNode, name: string, found = new Set<string>()
     installedVersions(child, name, found);
   }
   return found;
+}
+
+/**
+ * The version of `name` that the installed astro-gram resolves, found as Node
+ * does without `exports` (not every @gram-lang/* package exports its
+ * package.json): the nearest `node_modules/<name>` above astro-gram's real
+ * directory, so pnpm's isolated layout reads the same as a hoisted one.
+ */
+async function resolvedVersion(projectDir: string, name: string): Promise<string> {
+  let dir = await realpath(join(projectDir, 'node_modules/astro-gram'));
+  for (;;) {
+    try {
+      const manifest = JSON.parse(await readFile(join(dir, 'node_modules', name, 'package.json'), 'utf-8'));
+      return (manifest as { version: string }).version;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (dirname(dir) === dir) throw new Error(`${name} is not resolvable from astro-gram in ${projectDir}`);
+    dir = dirname(dir);
+  }
+}
+
+/** Whether `version` is in the caret range whose floor is `floor` (same major, not lower). */
+function inCaretRange(version: string, floor: string): boolean {
+  const [a, b] = [version, floor].map((v) => v.split('.').map(Number));
+  if (a![0] !== b![0]) return false;
+  for (let i = 1; i < 3; i++) if (a![i] !== b![i]) return a![i]! > b![i]!;
+  return true;
 }
 
 async function write(path: string, content: string): Promise<void> {
@@ -435,6 +464,23 @@ describe('packaged library', () => {
       }
     });
 
+    // Which end of the declared ranges this run covers: the floor in floor
+    // mode, else whatever the registry resolves today (logged for the record).
+    it('resolves every @gram-lang/* dependency within its declared range', async () => {
+      const gram = Object.keys(floors).filter((name) => name !== 'astro');
+      const versions = Object.fromEntries(
+        await Promise.all(gram.map(async (name) => [name, await resolvedVersion(projectDir, name)] as const)),
+      );
+      // Not `console.log`: Vitest only shows a passing test's console output on failure.
+      process.stdout.write(`astro-gram: @gram-lang/* resolved with ${packageManager}: ${JSON.stringify(versions)}\n`);
+
+      expect(Object.keys(versions)).toHaveLength(5);
+      for (const [name, version] of Object.entries(versions)) {
+        expect(inCaretRange(version, floors[name]!), `${name}@${version} in ^${floors[name]}`).toBe(true);
+        if (floorMode) expect(version, name).toBe(floors[name]);
+      }
+    });
+
     // Without this, a hoisting setting (`shamefully-hoist`, `node-linker=hoisted`)
     // would turn the pnpm variant into a second npm one, unnoticed.
     it.runIf(packageManager === 'pnpm')(
@@ -550,13 +596,32 @@ describe('packaged library', () => {
       ['styles.css', 'recettes/crepes/index.html'],
       ['styles.css', 'rendu/crepes/index.html'],
       ['components.css', 'natif/crepes/index.html'],
-    ])('keeps the MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+    ])('keeps the full MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
       const styles = await stylesOf(projectDir, path);
+      const header = `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n`;
+      const notice = styles.slice(styles.indexOf(header)).match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
 
-      expect(styles).toContain(
-        `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
-      );
+      expect(styles).toContain(header);
+      expect(preservedComments(notice)).toEqual([expect.stringContaining(await astroGramMitText())]);
     });
+
+    // gram.css's own `/*!` notice does not survive the bundler: the packaged
+    // styles.css must carry Gram's whole MIT text (copyright line, permission
+    // notice, disclaimer) to the served CSS, as the renderer the site
+    // installed ships it (its version follows the floor mode).
+    it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
+      'keeps the full MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+      async (path) => {
+        const astroGram = await realpath(join(projectDir, 'node_modules/astro-gram'));
+        const manifest = createRequire(join(astroGram, 'package.json')).resolve('@gram-lang/renderer/package.json');
+        const license = await readFile(join(dirname(manifest), 'LICENSE-MIT'), 'utf-8');
+
+        expect(license).toContain('Permission is hereby granted');
+        expect(preservedComments(await stylesOf(projectDir, path))).toContainEqual(
+          expect.stringContaining(normalizeWhitespace(license)),
+        );
+      },
+    );
 
     // Runs last in this site: it mutates the installed copy, then restores it.
     // One package manager is enough, the check reads the same files in all three.
