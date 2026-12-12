@@ -4,8 +4,10 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: private release (0.1.0).** Not published to npm: sites install a tarball built from
-> a known commit (see [Installation](#installation)). Licensed under GPL-3.0-or-later
+> **Status: private release candidate (0.1.0).** It becomes the 0.1.0 private release once a
+> commit on `main` dates its `CHANGELOG.md` heading and a tarball packed from that commit has
+> passed the checks of [docs/private-delivery.md](docs/private-delivery.md). Not published to
+> npm: sites install a tarball built from a known commit (see [Installation](#installation)). Licensed under GPL-3.0-or-later
 > (see [Licensing](#licensing)).
 
 ## Features
@@ -83,7 +85,7 @@ Update policy:
 
 ## Installation
 
-**Today (0.1.0, private):** install the `npm pack` tarball you were given, after checking its
+**Today (0.1.0, private release candidate):** install the `npm pack` tarball you were given, after checking its
 SHA-256, by path with npm, Bun or pnpm. [docs/private-delivery.md](docs/private-delivery.md)
 describes how the tarball is built and verified, and the other delivery options:
 

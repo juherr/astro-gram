@@ -4,6 +4,10 @@
 registry, and a site installs the package from a tarball built from a known commit. Publication
 on npm is future work, tracked in the *Public release & OSS activation* milestone ([#149]).
 
+0.1.0 stays a release candidate until both exist: it is released once a commit on `main` dates its
+`CHANGELOG.md` heading and a tarball packed from that commit (or a later one on `main`) has
+passed the checks below, with its SHA-256, commit and lockfile recorded.
+
 ## Delivery options
 
 | Option | Status for 0.1.0 | Notes |
