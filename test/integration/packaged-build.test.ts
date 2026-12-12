@@ -10,6 +10,7 @@ import { dirname, join, sep } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recipesDir, repoRoot } from '../helpers.ts';
+import { astroGramMitText, normalizeWhitespace, preservedComments } from '../license-notices.ts';
 
 const run = promisify(execFile);
 
@@ -595,27 +596,30 @@ describe('packaged library', () => {
       ['styles.css', 'recettes/crepes/index.html'],
       ['styles.css', 'rendu/crepes/index.html'],
       ['components.css', 'natif/crepes/index.html'],
-    ])('keeps the MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+    ])('keeps the full MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
       const styles = await stylesOf(projectDir, path);
+      const header = `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n`;
+      const notice = styles.slice(styles.indexOf(header)).match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
 
-      expect(styles).toContain(
-        `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
-      );
+      expect(styles).toContain(header);
+      expect(preservedComments(notice)).toEqual([expect.stringContaining(await astroGramMitText())]);
     });
 
     // gram.css's own `/*!` notice does not survive the bundler: the packaged
-    // styles.css must carry Gram's MIT notice to the served CSS.
+    // styles.css must carry Gram's whole MIT text (copyright line, permission
+    // notice, disclaimer) to the served CSS, as the renderer the site
+    // installed ships it (its version follows the floor mode).
     it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
-      'keeps the MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+      'keeps the full MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
       async (path) => {
-        const notices = (await stylesOf(projectDir, path)).match(/\/\*![\s\S]*?\*\//g) ?? [];
+        const astroGram = await realpath(join(projectDir, 'node_modules/astro-gram'));
+        const manifest = createRequire(join(astroGram, 'package.json')).resolve('@gram-lang/renderer/package.json');
+        const license = await readFile(join(dirname(manifest), 'LICENSE-MIT'), 'utf-8');
 
-        expect(
-          notices.filter(
-            (notice) =>
-              notice.includes('@gram-lang/renderer') && notice.includes('MIT') && notice.includes('Gram contributors'),
-          ),
-        ).not.toHaveLength(0);
+        expect(license).toContain('Permission is hereby granted');
+        expect(preservedComments(await stylesOf(projectDir, path))).toContainEqual(
+          expect.stringContaining(normalizeWhitespace(license)),
+        );
       },
     );
 

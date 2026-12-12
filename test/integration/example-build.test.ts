@@ -20,6 +20,7 @@ import {
   visibleQuantities,
   withoutCounts,
 } from '../ingredient-quantities.ts';
+import { astroGramMitText, normalizeWhitespace, preservedComments } from '../license-notices.ts';
 import { localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 
 const dist = join(exampleRoot, 'dist');
@@ -164,27 +165,27 @@ describe('example site build', () => {
     ['styles.css', 'recettes/crepes/index.html'],
     ['styles.css', 'rendu/crepes/index.html'],
     ['components.css', 'natif/brookie/index.html'],
-  ])('keeps the MIT notice of astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+  ])('keeps the full MIT notice of astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
     const styles = await stylesOf(path);
+    const header = `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n`;
+    const notice = styles.slice(styles.indexOf(header)).match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
 
-    expect(styles).toContain(
-      `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
-    );
+    expect(styles).toContain(header);
+    expect(preservedComments(notice)).toEqual([expect.stringContaining(await astroGramMitText())]);
   });
 
   // gram.css is MIT too, and its own `/*!` notice does not survive the
-  // bundler, so astro-gram/styles.css must carry it.
+  // bundler, so astro-gram/styles.css must carry its whole license text:
+  // the copyright line, the permission notice and the disclaimer.
   it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
-    'keeps the MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+    'keeps the full MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
     async (path) => {
-      const notices = (await stylesOf(path)).match(/\/\*![\s\S]*?\*\//g) ?? [];
+      const license = await readFile(join(repoRoot, 'node_modules/@gram-lang/renderer/LICENSE-MIT'), 'utf-8');
 
-      expect(
-        notices.filter(
-          (notice) =>
-            notice.includes('@gram-lang/renderer') && notice.includes('MIT') && notice.includes('Gram contributors'),
-        ),
-      ).not.toHaveLength(0);
+      expect(license).toContain('Permission is hereby granted');
+      expect(preservedComments(await stylesOf(path))).toContainEqual(
+        expect.stringContaining(normalizeWhitespace(license)),
+      );
     },
   );
 

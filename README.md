@@ -1067,8 +1067,8 @@ Like Gram, astro-gram adds a GPLv3 Section 7 exception, in
 recipes (the HTML of its components and loader, the JSON-LD, the stored entry data) is not
 covered by the GPL merely because astro-gram's templates, markup or labels are copied into it.
 Its two stylesheets, `astro-gram/styles.css` and `astro-gram/components.css`, are MIT (see
-[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice, which the build keeps in the
-bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
+[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice holding the whole MIT text
+(copyright line, permission notice and disclaimer), which the build keeps in the bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
 
 ### Third-party licenses and what a site redistributes
 
@@ -1109,9 +1109,10 @@ What a site built with astro-gram distributes:
 - The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. `gram.css` starts with
   its own `/*! … */` MIT notice, which the build drops once it inlines the `@import` of
   `astro-gram/styles.css` (seen in `examples/basic`), so `astro-gram/styles.css` carries a second
-  `/*! … */` notice for it: MIT License, Copyright (c) 2025-present Gram contributors, with the
-  full text in the `LICENSE-MIT` of `@gram-lang/renderer`. The bundled CSS of a `GramRecipe` or
-  `render(entry)` page keeps both.
+  `/*! … */` notice for it: the whole text of the `LICENSE-MIT` of `@gram-lang/renderer`
+  (Copyright (c) 2025-present Gram contributors, the permission notice and the disclaimer). The
+  bundled CSS of a `GramRecipe` or `render(entry)` page keeps both, so the served CSS carries the
+  complete MIT notices without `node_modules`.
 
 Your recipes and your site's own code are yours: astro-gram claims no rights over them.
 

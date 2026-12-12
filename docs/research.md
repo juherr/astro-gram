@@ -213,7 +213,8 @@ exception; 1.7.0 ships the same `LICENSE-EXCEPTIONS.md`.
 astro-gram adopts the same model: a `LICENSE-EXCEPTIONS.md` with a Section 7 exception for the
 output it produces from `.gram` recipes (component and loader HTML, JSON-LD, stored entry data),
 worded after Gram's, and the MIT License for `styles.css` and `components.css`, whose `/*! … */`
-notices the build keeps (checked by `test/integration/example-build.test.ts`). The package keeps
+notices, each holding the whole MIT text, the build keeps (checked by
+`test/integration/example-build.test.ts`). The package keeps
 `"license": "GPL-3.0-or-later"` and ships `LICENSE-EXCEPTIONS.md` and `LICENSE-MIT`. It stays
 `"private": true` until its first public release
 ([#11](https://github.com/juherr/astro-gram/issues/11)), which no longer waits on upstream.
