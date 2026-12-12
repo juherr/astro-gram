@@ -90,6 +90,14 @@ entry and where it is set; remove the entry. A custom `resolve.alias` or `resolv
 Vite plugins or Astro integrations that change how `@gram-lang/*` resolves, are outside what the
 check guarantees.
 
+Before deploying, audit the lockfile the site actually has (`npm audit`, `bun audit`,
+`pnpm audit`, or `osv-scanner scan source --lockfile <lockfile>`). astro-gram's root `overrides`,
+such as its `css-what` override ([#155]), apply only when astro-gram is the root project, not in a
+site that installs the tarball, so the site may still resolve the vulnerable css-what 7.0.0
+through its own Astro tree. Add a root override in the site only if the audit reports it, until
+upstream is fixed, and deploy once the check is clean or with an explicitly documented exception.
+The README (*Installation*) gives the commands and where each package manager reads the override.
+
 ## SBOM
 
 No dependency is needed to produce one: in a site that installed the tarball with npm,
@@ -102,3 +110,4 @@ left to [#99].
 
 [#99]: https://github.com/juherr/astro-gram/issues/99
 [#149]: https://github.com/juherr/astro-gram/issues/149
+[#155]: https://github.com/juherr/astro-gram/pull/155

@@ -112,6 +112,34 @@ pnpm add astro-gram      # pnpm
 alongside. Node.js ≥ 22.23.4 (see [Requirements](#requirements)). pnpm needs no hoisting setting:
 the loader resolves the `@gram-lang/*` packages from astro-gram's own dependencies.
 
+**Audit the site's own lockfile before deploying.** astro-gram's security checks scan its own
+lockfile, not the site's, and its root `overrides` do not travel with the package: npm, Bun and
+pnpm apply overrides only from the project they install in, so a site that installs astro-gram
+(tarball or registry) resolves its own tree. One case is known: astro-gram overrides `css-what`
+to 8.1.0 in its own root ([#155](https://github.com/juherr/astro-gram/pull/155)), because
+Astro's `svgo` 4.1.0 pulls `css-select` 6, which asks for `css-what` `^7.0.0`, and css-what 7.0.0
+carries GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (fixed in 8.1.0). A site
+may still resolve css-what 7.0.0 through its own Astro tree. Audit the lockfile the site actually
+has, with its package manager or with [OSV-Scanner](https://github.com/google/osv-scanner)
+(installed separately):
+
+```bash
+# One of these, with the site's package manager:
+npm audit                                              # npm (package-lock.json)
+bun audit                                              # Bun (bun.lock)
+pnpm audit                                             # pnpm (pnpm-lock.yaml)
+# Or, for any of the three lockfiles:
+osv-scanner scan source --lockfile package-lock.json   # or bun.lock, pnpm-lock.yaml
+```
+
+Only if the audit reports it, and until upstream is fixed, add a root override in the site and
+install again: `"overrides": { "css-what": "^8.1.0" }` in the site's `package.json` for npm and
+Bun (Bun also reads `"resolutions"`), or, for pnpm, `overrides:` with `css-what: ^8.1.0` in
+`pnpm-workspace.yaml`: pnpm 12 ignores a `pnpm.overrides` field in `package.json` and only warns.
+These were checked with npm 11.20.0, Bun 1.4.5 and pnpm 12.26.0. Deploy once the site's security check comes back clean, or with
+an exception documented explicitly for that advisory (what it affects in the site, why it is
+accepted, until when).
+
 **A site that declares its own `@gram-lang/*` packages.** The components and the `json-ld` and
 `meta` helpers run in the pages Astro builds. There, Vite leaves a `@gram-lang/*` import to Node
 whenever the site root resolves the package, so a built page uses the site's copy, not
