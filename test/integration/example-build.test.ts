@@ -172,6 +172,22 @@ describe('example site build', () => {
     );
   });
 
+  // gram.css is MIT too, and its own `/*!` notice does not survive the
+  // bundler, so astro-gram/styles.css must carry it.
+  it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
+    'keeps the MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+    async (path) => {
+      const notices = (await stylesOf(path)).match(/\/\*![\s\S]*?\*\//g) ?? [];
+
+      expect(
+        notices.filter(
+          (notice) =>
+            notice.includes('@gram-lang/renderer') && notice.includes('MIT') && notice.includes('Gram contributors'),
+        ),
+      ).not.toHaveLength(0);
+    },
+  );
+
   it('composes the native components on a page of their own, with ids from the entry', async () => {
     const html = await page('natif/brookie/index.html');
 

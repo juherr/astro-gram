@@ -603,6 +603,22 @@ describe('packaged library', () => {
       );
     });
 
+    // gram.css's own `/*!` notice does not survive the bundler: the packaged
+    // styles.css must carry Gram's MIT notice to the served CSS.
+    it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
+      'keeps the MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+      async (path) => {
+        const notices = (await stylesOf(projectDir, path)).match(/\/\*![\s\S]*?\*\//g) ?? [];
+
+        expect(
+          notices.filter(
+            (notice) =>
+              notice.includes('@gram-lang/renderer') && notice.includes('MIT') && notice.includes('Gram contributors'),
+          ),
+        ).not.toHaveLength(0);
+      },
+    );
+
     // Runs last in this site: it mutates the installed copy, then restores it.
     // One package manager is enough, the check reads the same files in all three.
     it.runIf(packageManager === 'npm')(

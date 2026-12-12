@@ -1106,7 +1106,10 @@ What a site built with astro-gram distributes:
   none of it, while the `GramRecipe` and `render(entry)` pages of the same site do.
 - The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. `gram.css` starts with
   its own `/*! … */` MIT notice, which the build drops once it inlines the `@import` of
-  `astro-gram/styles.css` (seen in `examples/basic`).
+  `astro-gram/styles.css` (seen in `examples/basic`), so `astro-gram/styles.css` carries a second
+  `/*! … */` notice for it: MIT License, Copyright (c) 2025-present Gram contributors, with the
+  full text in the `LICENSE-MIT` of `@gram-lang/renderer`. The bundled CSS of a `GramRecipe` or
+  `render(entry)` page keeps both.
 
 Your recipes and your site's own code are yours: astro-gram claims no rights over them.
 

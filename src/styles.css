@@ -4,6 +4,13 @@
  * astro-gram/styles.css
  */
 
+/*! REUSE-IgnoreStart
+ * Includes @gram-lang/renderer/gram.css, imported below, whose own notice
+ * a bundler drops when it inlines the import:
+ * MIT License, Copyright (c) 2025-present Gram contributors.
+ * Full license text: LICENSE-MIT of the @gram-lang/renderer package.
+ * REUSE-IgnoreEnd */
+
 /*
  * The official Gram stylesheet, plus the overrides astro-gram needs for
  * static pages. Import it on every page that shows <GramRecipe> or

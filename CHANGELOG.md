@@ -97,7 +97,9 @@ and the output exception that covers what they produce.
 - Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
   that lists unreadable values in `issues` instead of guessing them
 - Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`
-  for the native components, themed through `--astro-gram-*` custom properties, with print rules
+  for the native components, themed through `--astro-gram-*` custom properties, with print rules;
+  `astro-gram/styles.css` carries Gram's MIT notice for the `gram.css` it imports, which the
+  bundled CSS would otherwise lose
 - Document a migration from WordPress exports and the accessibility choices of the components
 - License astro-gram under GPL-3.0-or-later with a GPLv3 Section 7 exception for the output it
   produces from your recipes (`LICENSE-EXCEPTIONS.md`); the two stylesheets are MIT
