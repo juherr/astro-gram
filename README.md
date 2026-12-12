@@ -4,7 +4,8 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: pre-release.** Not published to npm. Licensed under GPL-3.0-or-later
+> **Status: private release (0.1.0).** Not published to npm: sites install a tarball built from
+> a known commit (see [Installation](#installation)). Licensed under GPL-3.0-or-later
 > (see [Licensing](#licensing)).
 
 ## Features
@@ -82,7 +83,19 @@ Update policy:
 
 ## Installation
 
-With npm, Bun or pnpm:
+**Today (0.1.0, private):** install the `npm pack` tarball you were given, after checking its
+SHA-256, by path with npm, Bun or pnpm. [docs/private-delivery.md](docs/private-delivery.md)
+describes how the tarball is built and verified, and the other delivery options:
+
+```bash
+shasum -a 256 -c astro-gram-0.1.0.tgz.sha256
+npm install ./vendor/astro-gram-0.1.0.tgz
+bun add ./vendor/astro-gram-0.1.0.tgz
+pnpm add ./vendor/astro-gram-0.1.0.tgz
+```
+
+**After the public release** ([#149](https://github.com/juherr/astro-gram/issues/149)), from
+npm:
 
 ```bash
 npm install astro-gram

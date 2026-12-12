@@ -11,15 +11,20 @@ After M0, licensing was planned first, because it decided whether M2 would build
 renderer and `gram.css` or on astro-gram's own markup. M2 shipped both (`GramRecipe` and the
 native components), and the license is now decided: GPL-3.0-or-later ([#1]).
 
+M1 (0.1.0) is a private, production-ready integration: the package stays `"private": true` and
+is delivered as a checksummed tarball (`docs/private-delivery.md`). M2 and the later milestones
+are functional development, independent of publication. Making the project public is its own
+milestone, *Public release & OSS activation* ([#149]), which none of them waits on.
+
 ## M0 — Research and functional POC
 
 Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
-## M1 — Production-ready content integration (0.1.0)
+## M1 — Production-ready integration (0.1.0, private)
 
 | Priority | Issue | Body |
 |---|---|---|
-| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. **Upstream answered:** Gram closed [gram#413] with [Gram PR #416] (output exception, MIT for `gram.css` and the renderer's stylesheets, Phosphor icons MIT), published in 1.6.4, astro-gram's `@gram-lang/*` floor. astro-gram adopts the same model: `LICENSE-EXCEPTIONS.md` (output exception) and MIT for `styles.css` and `components.css`. The package stays private until the first public release ([#11]). |
+| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. **Upstream answered:** Gram closed [gram#413] with [Gram PR #416] (output exception, MIT for `gram.css` and the renderer's stylesheets, Phosphor icons MIT), published in 1.6.4, astro-gram's `@gram-lang/*` floor. astro-gram adopts the same model: `LICENSE-EXCEPTIONS.md` (output exception) and MIT for `styles.css` and `components.css`. The package stays private until the public release ([#149]). |
 | P1 | Recompile only dependents on change in dev | **Done.** A change recompiles the changed recipe and its dependents (`buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules`) instead of re-syncing the whole base directory. |
 | P1 | Keep the dev server alive on an invalid recipe at startup | **Done.** In dev, invalid recipes are logged and skipped; `astro build` and `astro sync` still fail on them. |
 | P1 | Test the published package shape | **Done.** `test/integration/packaged-build.test.ts` packs the library, installs the tarball in a fresh Astro project and builds it; the CI `engines-floor` job runs the tests on the lowest supported Node. |
@@ -36,7 +41,7 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 | P1 | Align publication metadata with wordpress-to-gram ([#6]) | Frontmatter conventions shared with the migration (slug, image, dates, author, tags, source, draft, redirects, durations); see also M4. |
 | P1 | Validate real migrated recipes from Carnet de Saveurs ([#7]) | See the issue. |
 | P2 | Reconcile documentation and type-check Astro components ([#10]) | See the issue. |
-| P0 | Prepare first public release and documentation demo ([#11]) | Publication depends on the licensing checklist in the issue, including the Gram release carrying the output exception and MIT stylesheet terms. |
+| P0 | Prepare first private production-ready release (0.1.0) ([#11]) | A tarball built with `npm pack` from a verified commit, with its SHA-256, the commit and the lockfile recorded, installed by path with npm, Bun or pnpm (`docs/private-delivery.md`). The licensing conditions are met by the Gram 1.6.4 floor. Publication moved to [#149]. A local SBOM of a consumer install (`npm sbom`) is release evidence only; the release SBOM is [#99]. |
 | P0 | Prevent native component imports from pulling in `gram.css` ([#57]) | Keep the renderer stylesheet and its global rules out of the native component entry point. |
 | P1 | Allow plain step text in `GramSteps` ([#54]) | Let consumers hide inline ingredient quantities and timer kinds. |
 | P1 | Warn about ignored frontmatter after a byte order mark ([#51]) | Surface metadata loss in BOM-prefixed recipes. |
@@ -58,6 +63,20 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 | P2 | Handle lone carriage returns in diagnostic locations ([#53]) | Point to the correct line in CR-only recipes. |
 | P2 | Stop persisting checkout credentials in CI and Pages ([#64]) | Disable credential persistence in jobs that do not push. |
 | P2 | Browser tests (Playwright) for accessibility, responsive layout and print ([#26]) | Originally tracked in M3. A base suite runs on the built example (`test/e2e/`, CI `e2e` job); see the issue for the remaining checks. |
+
+## Public release & OSS activation
+
+Turns the private 0.1.0 into a public release. Gated by disclosure clearance (see the comment of
+2026-12-08 on [#11]) and by publication readiness: CI running again, the repository made
+public, its rulesets and security features, the npm environment and trusted publisher. See
+[#149] for the checklist.
+
+| Priority | Issue | Body |
+|---|---|---|
+| P1 | Public release and OSS activation ([#149]) | Repository activation, npm publication with provenance, the Pages demo, and the README switched from the private tarball to `npm install astro-gram`. |
+| P2 | Enable GitHub code scanning, secret scanning and push protection once public ([#110]) | Moved from M1: these features need a public repository. |
+| P2 | Create the GitHub release from the tag ([#85]) | Moved from M1: release notes and the exact tarball npm received. |
+| P2 | Generate release SBOM and verify provenance ([#99]) | Split: the SBOM tied to the published tarball and the provenance check belong here; M1 only records a local SBOM of a consumer install as evidence (`docs/private-delivery.md` *SBOM*). |
 
 ## M3 — Progressive interactivity (0.2.0)
 
@@ -178,11 +197,15 @@ belongs to `wordpress-to-gram`.
 [#54]: https://github.com/juherr/astro-gram/issues/54
 [#57]: https://github.com/juherr/astro-gram/issues/57
 [#64]: https://github.com/juherr/astro-gram/issues/64
+[#85]: https://github.com/juherr/astro-gram/issues/85
+[#99]: https://github.com/juherr/astro-gram/issues/99
+[#110]: https://github.com/juherr/astro-gram/issues/110
 [#143]: https://github.com/juherr/astro-gram/issues/143
 [#144]: https://github.com/juherr/astro-gram/issues/144
 [#145]: https://github.com/juherr/astro-gram/issues/145
 [#146]: https://github.com/juherr/astro-gram/issues/146
 [#147]: https://github.com/juherr/astro-gram/issues/147
+[#149]: https://github.com/juherr/astro-gram/issues/149
 [Gram showcase epic]: https://github.com/juherr/carnet-de-saveurs/issues/90
 [gram#399]: https://git.gram-lang.org/gram-lang/gram/issues/399
 [gram#400]: https://git.gram-lang.org/gram-lang/gram/issues/400
