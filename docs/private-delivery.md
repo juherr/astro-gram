@@ -82,7 +82,13 @@ equivalents), then run `astro check` and `astro build`. When the site root resol
 (`GramVersionMismatchError`), naming each package and both versions. A site that only shows
 `render(entry)` is refused as well when it declares another `@gram-lang/renderer`. Align those
 versions, or add the `noExternal` option shown in the README (*Installation*), in both
-`vite.environments.prerender` and `vite.environments.ssr`.
+`vite.environments.prerender` and `vite.environments.ssr`. That way out does not hold for a
+package that an `external` entry names (the package or one of its subpaths, in
+`vite.resolve.external`, `vite.ssr.external` or either environment's `resolve.external`): Vite
+keeps it external despite `noExternal`, so the loader still refuses it, and the error names that
+entry and where it is set; remove the entry. A custom `resolve.alias` or `resolve.dedupe`, and
+Vite plugins or Astro integrations that change how `@gram-lang/*` resolves, are outside what the
+check guarantees.
 
 ## SBOM
 
