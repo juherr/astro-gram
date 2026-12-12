@@ -19,10 +19,12 @@ interface Step {
   uses?: string;
   run?: string;
   if?: string;
+  'continue-on-error'?: unknown;
   env?: Record<string, unknown>;
 }
 interface Job {
   if?: string;
+  'continue-on-error'?: unknown;
   needs?: string | string[];
   permissions?: Record<string, string>;
   outputs?: Record<string, string>;
@@ -46,6 +48,12 @@ describe('the gate-evidence step of build', () => {
     expect(evidence?.if).toBeUndefined();
     // DRY_RUN reaches it from the workflow env, computed from the event.
     expect(workflow.env?.DRY_RUN).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}");
+  });
+
+  it('fails build when it fails: no continue-on-error on the step or the job', () => {
+    expect(evidence).toBeDefined();
+    expect(evidence).not.toHaveProperty('continue-on-error');
+    expect(build).not.toHaveProperty('continue-on-error');
   });
 
   it('gets the read-only token on this step only', () => {
@@ -73,6 +81,11 @@ describe('the gate-evidence step of build', () => {
 });
 
 describe('publish', () => {
+  it('needs build, and only build, so it waits for the evidence and reads its output', () => {
+    expect([publish.needs].flat()).toEqual(['build']);
+    expect(publish).not.toHaveProperty('continue-on-error');
+  });
+
   it('first refuses to start unless build reported a real pass', () => {
     const [first] = publish.steps;
     expect(first?.env).toEqual({ GATE_EVIDENCE: '${{ needs.build.outputs.gate-evidence }}' });

@@ -981,15 +981,22 @@ installs no dependency and runs no repository code (Node 26 comes from `actions/
 from `mise.toml`): it publishes that very tarball with
 `npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later).
 
-Only a commit that passed the required checks on `main` is published. Before anything else,
-`build` runs `scripts/release-gate-evidence.ts`, which fails unless the tag (lightweight or
-annotated) points at the commit checked out, `main` contains that commit, and the latest `push`
-run of `main` for it, in its latest attempt, passed `quality-gate` (`ci.yml`) and
-`security-gate` (`security.yml`). Pull request runs never count, and an unreadable answer of
-the API fails the check. Tag a commit those runs ran on, a tip `main` had after a push: with a
-rebase merge of several commits, the intermediate ones have no run of their own. `publish`
-starts only when `build` reported `gate-evidence=pass`, which only a real run that passed
-writes. The maintainer decides each publication:
+Before anything else, `build` runs `scripts/release-gate-evidence.ts`, which fails unless the
+tag (lightweight or annotated) points at the commit checked out, `main` contains that commit,
+and the latest `push` run of `main` for it, in its latest attempt, passed `quality-gate`
+(`ci.yml`) and `security-gate` (`security.yml`). Pull request runs never count, and an
+unreadable answer of the API fails the check. Tag a commit those runs ran on, a tip `main` had
+after a push: with a rebase merge of several commits, the intermediate ones have no run of their
+own. `publish` starts only when `build` reported `gate-evidence=pass`, which only a real run
+that passed writes.
+
+That check guards against tagging the wrong commit; it is not the release boundary. A tag push
+runs the `release.yml` of the tagged commit itself, so the check holds only when that file is
+the reviewed one from `main`. A `v*` tag pushed on a commit outside `main`, whose `release.yml`
+drops or edits the check, publishes without it. What stops such a publication is the settings
+listed below: the tag ruleset decides who can push a `v*` tag, and the required reviewer of the
+`npm` environment approves each `publish` job, after checking that its run is for a tag on
+`main`. The maintainer decides each publication:
 
 1. Bump `version` in `package.json` and replace the "Not released yet" line under its
    `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps

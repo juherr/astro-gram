@@ -104,8 +104,10 @@ and the fix belongs upstream (#70).
 - Document the security policy (`SECURITY.md`), the code of conduct (Contributor Covenant 2.1)
   and the contribution policies: public API, semantic versioning before 1.0, deprecation,
   supported versions and inbound = outbound licensing (`CONTRIBUTING.md`)
-- Publish to npm only a tagged commit of `main` that passed `quality-gate` and `security-gate`
-  there: the release workflow checks that evidence on GitHub Actions before it installs anything,
-  and refuses to publish without it (#126)
+- Check, before publishing to npm, that the tagged commit is on `main` and passed
+  `quality-gate` and `security-gate` there: the release workflow verifies that evidence on
+  GitHub Actions before it installs anything, and refuses to publish without it. The check runs
+  from the tagged commit's own workflow, so the release boundary remains the tag ruleset and the
+  required reviewer of the `npm` environment (#126)
 
 [0.1.0]: https://github.com/juherr/astro-gram/releases/tag/v0.1.0

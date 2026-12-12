@@ -174,6 +174,18 @@ describe('checkGateEvidence', () => {
     expect(errors(result.lines).join('\n')).toContain(`${sha} is not in the history of main (compare: ${status})`);
   });
 
+  it('fails when compare says ahead but main is still behind the commit', async () => {
+    const responses = world();
+    responses[`/repos/${repo}/compare/${sha}...${mainSha}?per_page=1`] = ok({
+      status: 'ahead',
+      ahead_by: 3,
+      behind_by: 1,
+    });
+    const result = await check(responses);
+    expect(result).toMatchObject({ ok: false, granted: false, exitCode: 1 });
+    expect(errors(result.lines).join('\n')).toContain(`${sha} is not in the history of main (compare: ahead)`);
+  });
+
   it('accepts the head of main itself (compare: identical)', async () => {
     const responses = world();
     responses[`/repos/${repo}/compare/${sha}...${mainSha}?per_page=1`] = ok({ status: 'identical', behind_by: 0 });
@@ -273,6 +285,19 @@ describe('checkGateEvidence', () => {
     const result = await check(responses);
     expect(result).toMatchObject({ ok: false, granted: false });
     expect(errors(result.lines).join('\n')).toContain(`quality-gate: job quality-gate does not belong to run ${ciId}`);
+  });
+
+  it.each([
+    ['another attempt', { run_attempt: 2 }],
+    ['another run', { run_id: 999 }],
+  ])('fails on a successful gate job of %s than the one it was listed for', async (_label, overrides) => {
+    const responses = world();
+    responses[jobsPath(ciId, 1)] = ok({ total_count: 1, jobs: [job(ciId, 'quality-gate', 1, overrides)] });
+    const result = await check(responses);
+    expect(result).toMatchObject({ ok: false, granted: false, exitCode: 1 });
+    expect(errors(result.lines).join('\n')).toContain(
+      `quality-gate: job quality-gate does not belong to run ${ciId}, attempt 1 for ${sha}`,
+    );
   });
 
   it('fails on a stale success superseded by a newer failed run', async () => {
