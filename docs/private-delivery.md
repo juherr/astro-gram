@@ -67,7 +67,8 @@ equivalents), then run `astro check` and `astro build`.
 
 No dependency is needed to produce one: in a site that installed the tarball with npm,
 `npm sbom --sbom-format cyclonedx --sbom-type application` writes a CycloneDX SBOM of the whole
-site, Astro included. It is not an SBOM of astro-gram alone: `npm sbom --omit peer` also drops
+site, Astro included, with the tarball's SHA-512 as astro-gram's hash. The site's
+`package.json` needs a `version`: without one, npm fails with `EINVALIDPURLTYPE`. It is not an SBOM of astro-gram alone: `npm sbom --omit peer` also drops
 astro-gram's own dependencies that Astro shares (`yaml`, `tinyglobby` and theirs), and Bun has
 no SBOM command. An SBOM tied to the released tarball, covering only what it distributes, is
 left to [#99].
