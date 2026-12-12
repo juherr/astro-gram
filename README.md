@@ -341,10 +341,12 @@ component language (`1 gousse vanille (optionnel)`, `50-75 g nuts (optional)`); 
 also required somewhere stays unmarked. Amounts are formatted in that language too, the one
 `GramIngredients` resolves without a `lang` prop (the recipe's `language`, then the loader's
 `locale`, then `en`): a recipe without `language` on a `locale: 'fr'` site publishes
-`1,5 dl cream`, while `inLanguage` stays absent. Amounts use Gram's buying format, as the
-recipe-wide `GramIngredients` does: a compound amount keeps the units the page shows
-(`1 cup + 2 tbsp butter`), and a total stays within the units of the recipe's language
-(`4 c. à s. huile`, not cups) (#70). An alternative
+`1,5 dl cream`, while `inLanguage` stays absent. Amounts use Gram's buying format, so they
+match the recipe-wide `GramIngredients` (`group="recipe"`), not necessarily the default
+per-section list: amounts of one ingredient are added up (`1/2 kg` and `100 g` of flour give
+`600 g farine`), a total stays within the units of the recipe's language (`4 c. à s. huile`,
+not cups), and a compound amount follows Gram's buying rules for that language: an English
+recipe publishes `1 cup + 2 tbsp butter`, a French one `18 tbsp beurre` (#70). An alternative
 (`@butter{20 g}|@margarine{20 g}`) stays one entry, as `GramIngredients` shows it: each option
 with its own amount and optional label, joined with Gram's localized `or`
 (`20 g butter or 20 g margarine`, `30 g noix (optionnel) ou 20 g graines`). In

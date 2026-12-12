@@ -400,8 +400,17 @@ describe('recipeToJsonLd quantity language', () => {
     ]);
   });
 
+  it('adds up mixed units for buying, as the recipe-wide shopping list does', async () => {
+    // Written amounts would read `1/2 kg + 100 g` and `1 cup + 2 tbsp`: the
+    // buying format adds them up, so this fails if `buying: true` is dropped,
+    // unlike the English `extras.gram` with Gram 1.7.0 (#70). A French recipe
+    // totals the compound amount in tablespoons, as its recipe-wide list does.
+    expect(recipeToJsonLd(await load(dir, 'beurre.gram')).recipeIngredient).toEqual(['600 g farine', '18 tbsp beurre']);
+  });
+
   it('reads like the recipe-wide GramIngredients, in the language the component resolves', async () => {
     for (const [file, lang] of [
+      ['beurre.gram', undefined],
       ['cuilleres.gram', undefined],
       ['untagged.gram', 'fr'],
       ['untagged.gram', undefined],

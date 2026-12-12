@@ -158,9 +158,9 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
  * marker, all in the language `GramIngredients` resolves without a `lang` prop
  * (`resolveLang()`: the recipe's `language`, then the loader's default, then
  * `en`), so `1,5 dl` reads as the native list shows it. Amounts are
- * formatted for buying, as the recipe-wide `GramIngredients` shows them: a
- * compound amount keeps its units (`1 cup + 2 tbsp`, #70), within the
- * recipe language's units.
+ * formatted for buying, as the recipe-wide `GramIngredients` shows them (#70):
+ * mentions are added up, and a compound amount follows Gram's buying rules
+ * for the language (`1 cup + 2 tbsp` in English, `18 tbsp` in French).
  *
  * An alternative (`@butter{20 g}|@margarine{20 g}`) stays one entry, as
  * `GramIngredients` shows it: each option in order with its own quantity and

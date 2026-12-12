@@ -91,9 +91,10 @@ and the output exception that covers what they produce.
 - Format `recipeIngredient` amounts in the language `GramIngredients` uses: a recipe without
   `language` on a site whose loader `locale` is `fr` publishes `1,5 dl cream (optionnel)`, as the
   page shows it; `inLanguage` stays the recipe's own `language` (#77)
-- Format `recipeIngredient` amounts for buying, as the recipe-wide `GramIngredients` does: a
-  compound amount keeps the units the page shows (`1 cup + 2 tbsp butter`), and a total stays
-  within the units of the recipe's language (#70)
+- Format `recipeIngredient` amounts for buying, so they match the recipe-wide `GramIngredients`
+  rather than the default per-section list: amounts of one ingredient are added up, a compound
+  amount follows Gram's buying rules for the recipe's language (`1 cup + 2 tbsp butter` in
+  English, `18 tbsp beurre` in French), and a total stays within the units of that language (#70)
 - Add `recipeMetadata()` (`astro-gram/meta`), a typed, non-mutating reading of the frontmatter
   that lists unreadable values in `issues` instead of guessing them
 - Add `astro-gram/styles.css` for the default view and the optional `astro-gram/components.css`
