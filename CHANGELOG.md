@@ -3,9 +3,7 @@
 All notable changes to astro-gram are documented in this file, in the
 [Common Changelog](https://common-changelog.org) format.
 
-## [0.1.0]
-
-Not released yet; the date is set at release.
+## [0.1.0] - 2026-12-12
 
 0.1.0 is a private release: the package stays `"private": true` and is delivered as an
 `npm pack` tarball with its SHA-256 (`docs/private-delivery.md`). Publication on npm is future
