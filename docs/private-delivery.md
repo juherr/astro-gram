@@ -8,12 +8,20 @@ on npm is future work, tracked in the *Public release & OSS activation* mileston
 
 | Option | Status for 0.1.0 | Notes |
 |---|---|---|
-| Tarball built locally with `npm pack` | **Recommended** | Installs exactly the published file set (`files` of `package.json`), with npm, Bun and pnpm alike; `npm pack` is deterministic, so the same commit and lockfile give the same SHA-256. |
+| Tarball built locally with `npm pack` | **Recommended** | Installs exactly the published file set (`files` of `package.json`), with npm, Bun and pnpm alike. `bun.lock` is not in the tarball. Packing the same tree twice with npm 11.20.0 gave the same SHA-256; other npm versions were not compared. |
 | Private GitHub Actions artifact | Not usable now | The `npm-package` artifact of `release.yml` needs a workflow run, and Actions jobs do not start on this repository at the moment. Downloading it also needs repository access. |
 | Private registry (GitHub Packages, Verdaccio…) | None exists | Not provisioned for 0.1.0. |
 | Git dependency pinned to a commit (`git+ssh://…#<sha>`) | Works, not recommended | Needs read access to the repository on every machine that installs. Probed with a `git+file://` URL: npm and pnpm pack the clone and install only the `files` set; Bun installs the whole repository tree (tests, fixtures, workflows). `"private": true` blocks none of them (it only refuses `npm publish`). Authentication over `git+ssh` was not probed. |
 
 ## Building the tarball
+
+The release commit is a commit on `main`, taken once the release pull requests have merged,
+never a temporary integration or merge branch: its SHA is recorded with the tarball (below), so
+anyone can check out what was packed.
+
+Before packing, date the 0.1.0 heading of `CHANGELOG.md` in a commit on `main`: replace the
+"Not released yet; the date is set at release." line with the date, as `## [0.1.0] - YYYY-MM-DD`
+(Common Changelog). That commit, or a later one on `main`, is the release commit.
 
 From a clean checkout of the release commit, with `mise` installed:
 
@@ -39,7 +47,7 @@ forbidden files and the import closure (ADR-0009).
 
 Record next to the tarball:
 
-- the commit: `git rev-parse HEAD`;
+- the commit on `main`: `git rev-parse HEAD`;
 - the lockfile: `shasum -a 256 bun.lock`;
 - the Gram versions the lockfile resolves: `bun pm ls | grep @gram-lang`. A site resolves the
   `^1.6.4` ranges itself, so also record what the consumer installed (below);
@@ -61,10 +69,13 @@ Each writes a `file:` dependency on the tarball path in `package.json`, which ca
 written by hand (`"astro-gram": "file:./vendor/astro-gram-0.1.0.tgz"`). npm also records the
 tarball's `integrity` (SHA-512) in `package-lock.json`. `astro` stays a peer dependency (`^7.4`). Check what the site resolved with
 `npm ls astro astro-gram '@gram-lang/kitchen' '@gram-lang/renderer'` (or the Bun and pnpm
-equivalents), then run `astro check` and `astro build`. A site that declares its own
-`@gram-lang/i18n`, `kitchen` or `renderer` at another version than astro-gram's fails
-`astro build` with `ASTRO_GRAM_GRAM_VERSION_MISMATCH`: align those versions, or add the `vite`
-option shown in the README (*Installation*).
+equivalents), then run `astro check` and `astro build`. When the site root resolves any
+`@gram-lang/*` package of astro-gram's dependency tree at another version than astro-gram's,
+`astro build`, `astro sync` and `astro check` fail with `ASTRO_GRAM_GRAM_VERSION_MISMATCH`
+(`GramVersionMismatchError`), naming each package and both versions. A site that only shows
+`render(entry)` is refused as well when it declares another `@gram-lang/renderer`. Align those
+versions, or add the `noExternal` option shown in the README (*Installation*), in both
+`vite.environments.prerender` and `vite.environments.ssr`.
 
 ## SBOM
 
