@@ -3,6 +3,13 @@
 All notable changes to astro-gram are documented in this file, in the
 [Common Changelog](https://common-changelog.org) format.
 
+## Unreleased
+
+### Fixed
+
+- Leave intermediate preparations declared on a step (`->&fond{}`) out of the `HowToStep` text of the
+  JSON-LD, as the native `GramSteps` view does, instead of appending their names to it
+
 ## [0.1.0] - 2026-12-12
 
 0.1.0 is a private release: the package stays `"private": true` and is delivered as an
