@@ -32,11 +32,12 @@ and the output exception that covers what they produce.
 - Recompile in `astro dev` only the changed recipe and the recipes that import the changed file
 - Re-render unchanged recipes after a Gram compiler or renderer upgrade, through an input digest
   that covers their versions
-- Fail `astro build` with `ASTRO_GRAM_GRAM_VERSION_MISMATCH` when the site resolves
-  `@gram-lang/i18n`, `kitchen` or `renderer` at another version than astro-gram: built pages
-  import them from the site, so a site pinning an older renderer published JSON-LD quantities
-  that differ from the page (`1/4 cup` for `4 cuillères à soupe`). The README shows the
-  `vite` option that bundles astro-gram's copies instead (#153)
+- Fail `astro build`, `astro sync` and `astro check` with `ASTRO_GRAM_GRAM_VERSION_MISMATCH`
+  (`GramVersionMismatchError`) when the site resolves a `@gram-lang/*` package of astro-gram's
+  dependency tree at another version than astro-gram: built pages import them from the site,
+  so a site pinning an older renderer published JSON-LD quantities that differ from the page
+  (`1/4 cup` for `4 cuillères à soupe`). The README shows the `vite` option that bundles
+  astro-gram's copies instead (#153)
 - Warn with `ASTRO_GRAM_FRONTMATTER_IGNORED` about a frontmatter block that Gram silently drops
 - Resolve the `image` frontmatter key (a relative path or an http(s) URL) through Astro's image
   pipeline with `gramSchema`, and read its text alternative from `image_alt`

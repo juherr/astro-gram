@@ -6,7 +6,13 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { bundlesPackage, findPackage, gramVersionMismatches, PAGE_GRAM_PACKAGES } from '../../src/gram-resolution.ts';
+import {
+  astroGramGramPackages,
+  bundlesPackage,
+  findPackage,
+  GramVersionMismatchError,
+  gramVersionMismatches,
+} from '../../src/gram-resolution.ts';
 import { repoRoot } from '../helpers.ts';
 
 let dir = '';
@@ -19,23 +25,36 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function installAt(parent: string, name: string, version: string): Promise<string> {
+async function installAt(
+  parent: string,
+  name: string,
+  version: string,
+  dependencies: Record<string, string> = {},
+): Promise<string> {
   const pkgDir = join(parent, 'node_modules', name);
   await mkdir(pkgDir, { recursive: true });
-  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({ name, version }));
+  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({ name, version, dependencies }));
   return pkgDir;
 }
+
+/** astro-gram installed under `root`, declaring `dependencies`; returns its sources directory. */
+async function astroGramAt(root: string, dependencies: Record<string, string>): Promise<string> {
+  const astroGram = await installAt(root, 'astro-gram', '0.0.0', dependencies);
+  const ownDir = join(astroGram, 'src');
+  await mkdir(ownDir, { recursive: true });
+  return ownDir;
+}
+
+const DIRECT = ['@gram-lang/i18n', '@gram-lang/kitchen', '@gram-lang/renderer'];
 
 /** A site whose root resolves `siteVersion` and whose astro-gram resolves `ownVersion` of each package. */
 async function skewedSite(siteVersion: string, ownVersion: string): Promise<{ root: string; ownDir: string }> {
   const root = join(dir, 'site');
-  const astroGram = join(root, 'node_modules/astro-gram');
-  for (const name of PAGE_GRAM_PACKAGES) {
+  const ownDir = await astroGramAt(root, Object.fromEntries(DIRECT.map((name) => [name, ownVersion])));
+  for (const name of DIRECT) {
     await installAt(root, name, siteVersion);
-    await installAt(astroGram, name, ownVersion);
+    await installAt(join(root, 'node_modules/astro-gram'), name, ownVersion);
   }
-  const ownDir = join(astroGram, 'src');
-  await mkdir(ownDir, { recursive: true });
   return { root, ownDir };
 }
 
@@ -93,19 +112,76 @@ describe('bundlesPackage', () => {
   });
 });
 
+describe('astroGramGramPackages', () => {
+  it('walks astro-gram dependencies transitively, resolving each from its dependent as Node does', async () => {
+    const root = join(dir, 'site');
+    const ownDir = await astroGramAt(root, { '@gram-lang/kitchen': '1.6.4', yaml: '2.0.0' });
+    const astroGram = join(root, 'node_modules/astro-gram');
+    const kitchen = await installAt(astroGram, '@gram-lang/kitchen', '1.6.4', { '@gram-lang/parser': '1.6.4' });
+    const nested = await installAt(kitchen, '@gram-lang/parser', '1.6.4', { 'ohm-js': '17.0.0' });
+    await installAt(root, '@gram-lang/parser', '1.6.2');
+
+    expect(astroGramGramPackages(ownDir)).toEqual(
+      new Map([
+        ['@gram-lang/kitchen', [{ dir: kitchen, version: '1.6.4' }]],
+        ['@gram-lang/parser', [{ dir: nested, version: '1.6.4' }]],
+      ]),
+    );
+  });
+
+  it('fails closed on a dependency it cannot resolve', async () => {
+    const ownDir = await astroGramAt(join(dir, 'site'), { '@gram-lang/parser': '1.6.4' });
+
+    expect(() => astroGramGramPackages(ownDir)).toThrow(/cannot resolve @gram-lang\/parser from /);
+  });
+
+  it('fails closed on an unreadable manifest', async () => {
+    const root = join(dir, 'site');
+    const ownDir = await astroGramAt(root, { '@gram-lang/parser': '1.6.4' });
+    const parser = await installAt(join(root, 'node_modules/astro-gram'), '@gram-lang/parser', '1.6.4');
+    await writeFile(join(parser, 'package.json'), '{ not json');
+
+    expect(() => astroGramGramPackages(ownDir)).toThrow(SyntaxError);
+  });
+
+  it('fails closed on a manifest without a version', async () => {
+    const root = join(dir, 'site');
+    const ownDir = await astroGramAt(root, { '@gram-lang/parser': '1.6.4' });
+    const parser = await installAt(join(root, 'node_modules/astro-gram'), '@gram-lang/parser', '1.6.4');
+    await writeFile(join(parser, 'package.json'), JSON.stringify({ name: '@gram-lang/parser' }));
+
+    expect(() => astroGramGramPackages(ownDir)).toThrow(/has no version/);
+  });
+
+  it('finds the transitive Gram packages of the repository itself', () => {
+    expect([...astroGramGramPackages(join(repoRoot, 'src')).keys()]).toEqual(
+      expect.arrayContaining(['@gram-lang/analyzer', '@gram-lang/parser', '@gram-lang/scheduler']),
+    );
+  });
+});
+
 describe('gramVersionMismatches', () => {
-  it('reports each page-time package the site root resolves at another version', async () => {
+  it('reports each package the site root resolves at another version', async () => {
     const { root, ownDir } = await skewedSite('1.6.2', '1.7.0');
 
-    const diagnostics = gramVersionMismatches(root, ownDir, undefined);
+    expect(gramVersionMismatches(root, ownDir, undefined)).toEqual(
+      DIRECT.map((name) => ({ name, site: '1.6.2', astroGram: ['1.7.0'] })),
+    );
+  });
 
-    expect(diagnostics.map((d) => [d.code, d.severity, d.file])).toEqual(
-      PAGE_GRAM_PACKAGES.map(() => ['ASTRO_GRAM_GRAM_VERSION_MISMATCH', 'error', 'package.json']),
-    );
-    expect(diagnostics.at(-1)?.message).toContain(
-      'the site resolves @gram-lang/renderer@1.6.2, astro-gram @gram-lang/renderer@1.7.0',
-    );
-    expect(diagnostics.at(-1)?.message).toContain('vite.environments.prerender and vite.environments.ssr');
+  // pnpm or Bun isolated: the site root resolves parser, not kitchen, so Vite bundles
+  // astro-gram's kitchen and leaves its parser import to Node, which loads the site's.
+  it('reports a transitive package the site root resolves at another version', async () => {
+    const root = join(dir, 'site');
+    const ownDir = await astroGramAt(root, { '@gram-lang/kitchen': '1.6.4' });
+    const astroGram = join(root, 'node_modules/astro-gram');
+    await installAt(astroGram, '@gram-lang/kitchen', '1.6.4', { '@gram-lang/parser': '1.6.4' });
+    await installAt(astroGram, '@gram-lang/parser', '1.6.4');
+    await installAt(root, '@gram-lang/parser', '1.6.2');
+
+    expect(gramVersionMismatches(root, ownDir, undefined)).toEqual([
+      { name: '@gram-lang/parser', site: '1.6.2', astroGram: ['1.6.4'] },
+    ]);
   });
 
   it('accepts another copy at the same version', async () => {
@@ -120,22 +196,50 @@ describe('gramVersionMismatches', () => {
     expect(gramVersionMismatches(root, ownDir, bundled([/^@gram-lang\//]))).toEqual([]);
   });
 
-  it('accepts a site root that does not resolve the packages (Vite then bundles them)', async () => {
-    const astroGram = join(dir, 'site/node_modules/astro-gram');
-    for (const name of PAGE_GRAM_PACKAGES) await installAt(astroGram, name, '1.7.0');
+  it('accepts a site that bundles only the mismatched package', async () => {
+    const { root, ownDir } = await skewedSite('1.6.2', '1.7.0');
 
-    expect(gramVersionMismatches(join(dir, 'site'), join(astroGram, 'src'), undefined)).toEqual([]);
+    expect(gramVersionMismatches(root, ownDir, bundled(DIRECT))).toEqual([]);
+  });
+
+  it('accepts a site root that does not resolve the packages (Vite then bundles them)', async () => {
+    const root = join(dir, 'site');
+    const ownDir = await astroGramAt(root, Object.fromEntries(DIRECT.map((name) => [name, '1.7.0'])));
+    for (const name of DIRECT) await installAt(join(root, 'node_modules/astro-gram'), name, '1.7.0');
+
+    expect(gramVersionMismatches(root, ownDir, undefined)).toEqual([]);
   });
 
   it('accepts the repository itself, where the site and astro-gram share one copy', () => {
     expect(gramVersionMismatches(repoRoot, join(repoRoot, 'src'), undefined)).toEqual([]);
   });
+});
 
-  // A page-time import missing from the list would reopen #153 for that package, unnoticed.
-  it('lists every @gram-lang/* package a page-time source imports a value from', async () => {
-    const contentOnly = new Set(['compile.ts', 'config.ts', 'loader.ts', 'gram-resolution.ts']);
-    const files = (await readdir(join(repoRoot, 'src'), { recursive: true })).filter(
-      (file) => /\.(ts|astro)$/.test(file) && !contentOnly.has(file),
+describe('GramVersionMismatchError', () => {
+  it('states the mismatch, one line per package, and the two ways out', () => {
+    const error = new GramVersionMismatchError([
+      { name: '@gram-lang/parser', site: '1.6.2', astroGram: ['1.6.4'] },
+      { name: '@gram-lang/renderer', site: '1.6.2', astroGram: ['1.6.4', '1.7.0'] },
+    ]);
+
+    expect(error.code).toBe('ASTRO_GRAM_GRAM_VERSION_MISMATCH');
+    expect(error.message).toBe(
+      'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions ' +
+        'than astro-gram, and built pages would load the site copies:\n' +
+        '  @gram-lang/parser: the site 1.6.2, astro-gram 1.6.4\n' +
+        '  @gram-lang/renderer: the site 1.6.2, astro-gram 1.6.4, 1.7.0\n' +
+        "Declare these packages at astro-gram's versions, or bundle @gram-lang/* in " +
+        'vite.environments.prerender and vite.environments.ssr (resolve.noExternal), as the README shows.',
+    );
+  });
+});
+
+// The walk starts from astro-gram's manifest: a source importing a package it does
+// not declare would load whatever copy happens to resolve, outside the check (#153).
+describe('astro-gram sources', () => {
+  it('import only @gram-lang/* packages that package.json declares', async () => {
+    const files = (await readdir(join(repoRoot, 'src'), { recursive: true })).filter((file) =>
+      /\.(ts|astro)$/.test(file),
     );
     const imported = new Set<string>();
     for (const file of files) {
@@ -144,7 +248,11 @@ describe('gramVersionMismatches', () => {
         imported.add(name!);
       }
     }
+    const { dependencies } = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf-8')) as {
+      dependencies: Record<string, string>;
+    };
 
-    expect([...imported].sort()).toEqual([...PAGE_GRAM_PACKAGES]);
+    expect(imported.size).toBeGreaterThan(0);
+    expect([...imported].filter((name) => !(name in dependencies))).toEqual([]);
   });
 });

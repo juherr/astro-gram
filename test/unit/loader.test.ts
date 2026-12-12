@@ -1730,12 +1730,16 @@ describe('gramLoader with a site that resolves another @gram-lang/renderer', () 
 
     const loading = gramLoader({ base: './recipes' }).load(context);
 
-    await expect(loading).rejects.toBeInstanceOf(GramLoadError);
-    const error = (await loading.catch((e: unknown) => e)) as GramLoadError;
-    expect(error.diagnostics.map((d) => [d.code, d.file])).toEqual([
-      ['ASTRO_GRAM_GRAM_VERSION_MISMATCH', 'package.json'],
+    const error = (await loading.catch((e: unknown) => e)) as Error & { code?: string };
+    const { version } = JSON.parse(
+      await readFile(join(repoRoot, 'node_modules/@gram-lang/renderer/package.json'), 'utf-8'),
+    ) as { version: string };
+    expect(error.code).toBe('ASTRO_GRAM_GRAM_VERSION_MISMATCH');
+    expect(error.message.split('\n').slice(0, 2)).toEqual([
+      'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions ' +
+        'than astro-gram, and built pages would load the site copies:',
+      `  @gram-lang/renderer: the site 0.0.1, astro-gram ${version}`,
     ]);
-    expect(error.message).toContain('@gram-lang/renderer@0.0.1');
     expect(entries.size).toBe(0);
   });
 

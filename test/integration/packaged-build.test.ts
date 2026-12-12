@@ -121,6 +121,7 @@ import {
   DEFAULT_PATTERN,
   GramLoadError,
   gramLoader,
+  GramVersionMismatchError,
   gramSchema,
   type GramEntryData,
   type GramLoaderOptions,
@@ -137,10 +138,15 @@ export const loader = gramLoader(options);
 export const schema = gramSchema;
 export const entry: GramEntryData = recipe;
 export const loadError: GramLoadError = new GramLoadError([]);
+export const mismatchError: GramVersionMismatchError = new GramVersionMismatchError([
+  { name: '@gram-lang/parser', site: '1.6.2', astroGram: ['1.6.4'] },
+]);
 // @ts-expect-error base is a path
 gramLoader({ base: 42 });
 // @ts-expect-error diagnostics are objects
 new GramLoadError(['not a diagnostic']);
+// @ts-expect-error mismatches are objects
+new GramVersionMismatchError(['@gram-lang/parser']);
 // @ts-expect-error the stored data is the compiled model
 export const notEntry: GramEntryData = 42;
 
@@ -396,12 +402,17 @@ const GRAM_NO_EXTERNAL = `{
   }`;
 
 /**
- * A site that declares its own `@gram-lang/renderer` at another version than
- * astro-gram resolves (#153), with a French recipe whose tablespoons the
+ * A site that declares its own `@gram-lang/<declared>` at another version
+ * than astro-gram resolves (#153), with a French recipe whose tablespoons the
  * renderer formats differently across versions. `noExternal` adds the `vite`
  * option the README documents.
  */
-async function createSkewedConsumer(projectDir: string, tarball: string, noExternal: boolean): Promise<void> {
+async function createSkewedConsumer(
+  projectDir: string,
+  tarball: string,
+  noExternal: boolean,
+  declared = 'renderer',
+): Promise<void> {
   await write(
     join(projectDir, 'package.json'),
     JSON.stringify(
@@ -412,7 +423,7 @@ async function createSkewedConsumer(projectDir: string, tarball: string, noExter
         dependencies: {
           astro: repoPackage.devDependencies.astro,
           'astro-gram': `file:${tarball}`,
-          '@gram-lang/renderer': SKEWED_RENDERER,
+          [`@gram-lang/${declared}`]: SKEWED_RENDERER,
         },
       },
       null,
@@ -547,23 +558,42 @@ describe('packaged library', () => {
     ).toEqual([]);
   });
 
-  // #153. npm alone: the skew comes from Vite externalizing `@gram-lang/*`
-  // when the site root resolves them, whatever layout put them there (it was
-  // reproduced with npm and Bun alike), and each site costs an install and a build.
-  describe.skipIf(floorMode)(`a site that declares @gram-lang/renderer@${SKEWED_RENDERER}`, () => {
-    const sites = { plain: '', noExternal: '' };
+  // #153. The skew comes from Vite externalizing `@gram-lang/*` when the site
+  // root resolves them, whatever layout put them there (it was reproduced with
+  // npm and Bun alike), and each site costs an install and a build: npm for the
+  // renderer, pnpm for a package only astro-gram's Gram packages import.
+  describe.skipIf(floorMode)(`a site that declares a @gram-lang/* package at ${SKEWED_RENDERER}`, () => {
+    const sites = { plain: '', noExternal: '', parser: '' };
 
     beforeAll(async () => {
       await Promise.all(
         (Object.keys(sites) as (keyof typeof sites)[]).map(async (variant) => {
           const projectDir = join(workDir, `site-skewed-${variant}`);
           sites[variant] = projectDir;
-          await createSkewedConsumer(projectDir, join(workDir, packed.filename), variant === 'noExternal');
-          const [command, ...args] = installCommands.npm;
+          const tarball = join(workDir, packed.filename);
+          await createSkewedConsumer(
+            projectDir,
+            tarball,
+            variant === 'noExternal',
+            variant === 'parser' ? 'parser' : undefined,
+          );
+          const [command, ...args] = installCommands[variant === 'parser' ? 'pnpm' : 'npm'];
           await run(command, args, { cwd: projectDir });
         }),
       );
     }, 300_000);
+
+    /** The output of an `astro` command expected to fail in `projectDir`. */
+    const failure = async (projectDir: string, command: string): Promise<string> => {
+      const { stdout, stderr } = (await run(join(projectDir, 'node_modules/.bin/astro'), [command], {
+        cwd: projectDir,
+      }).then(
+        () => ({ stdout: `astro ${command} passed`, stderr: '' }),
+        (error: { stdout: string; stderr: string }) => error,
+      )) as { stdout: string; stderr: string };
+      return stripVTControlCharacters(stdout + stderr);
+    };
+    const MISMATCH = 'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions';
 
     it('installs the declared renderer at the site root, and its own one under astro-gram', async () => {
       const site = await realpath(sites.plain);
@@ -578,17 +608,25 @@ describe('packaged library', () => {
     // Its pages would publish "1/4 cup huile d'olive" in the JSON-LD over
     // "4 cuillères à soupe" on the page: the build fails instead.
     it('fails the build with ASTRO_GRAM_GRAM_VERSION_MISMATCH rather than publish skewed pages', async () => {
-      const building = run(join(sites.plain, 'node_modules/.bin/astro'), ['build'], { cwd: sites.plain });
-      const { stdout, stderr } = (await building.then(
-        () => ({ stdout: 'the build passed', stderr: '' }),
-        (error: { stdout: string; stderr: string }) => error,
-      )) as { stdout: string; stderr: string };
-      const output = stripVTControlCharacters(stdout + stderr);
+      const output = await failure(sites.plain, 'build');
 
-      expect(output).toContain(
-        `package.json error ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/renderer@${SKEWED_RENDERER}`,
-      );
+      expect(output).toContain(MISMATCH);
+      expect(output).toContain(`  @gram-lang/renderer: the site ${SKEWED_RENDERER}, astro-gram `);
       await expect(lstat(join(sites.plain, 'dist/vinaigrette/index.html'))).rejects.toThrow(/ENOENT/);
+    }, 120_000);
+
+    // The loader cannot tell a build from a sync: it runs without a watcher in both.
+    it('fails astro sync as well', async () => {
+      expect(await failure(sites.plain, 'sync')).toContain(MISMATCH);
+    }, 120_000);
+
+    // pnpm: the site root resolves parser, not kitchen, so Vite bundles astro-gram's
+    // kitchen and leaves its parser import to Node, which loads the site's copy.
+    it(`fails the build of a pnpm site declaring @gram-lang/parser@${SKEWED_RENDERER}`, async () => {
+      const output = await failure(sites.parser, 'build');
+
+      expect(output).toContain(MISMATCH);
+      expect(output).toContain(`  @gram-lang/parser: the site ${SKEWED_RENDERER}, astro-gram `);
     }, 120_000);
 
     it('publishes the JSON-LD quantities the page shows with the documented noExternal option', async () => {

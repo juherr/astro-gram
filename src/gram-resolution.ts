@@ -7,16 +7,9 @@
 
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
 
-/**
- * The `@gram-lang/*` packages whose functions the components and the
- * `json-ld` and `meta` helpers call when a page renders. In a build, Vite
- * bundles astro-gram's sources into the site's server chunks but leaves these
- * imports external whenever the site root resolves them, so Node then loads
- * the site's copy, not astro-gram's (#153).
- */
-export const PAGE_GRAM_PACKAGES: readonly string[] = ['@gram-lang/i18n', '@gram-lang/kitchen', '@gram-lang/renderer'];
+/** The scope of the official Gram packages. */
+const GRAM_SCOPE = '@gram-lang/';
 
 /** The Vite environments that render pages in a build: static pages, then on-demand ones. */
 const PAGE_ENVIRONMENTS = ['prerender', 'ssr'] as const;
@@ -27,22 +20,74 @@ export interface FoundPackage {
   version: string;
 }
 
+interface Manifest {
+  version?: unknown;
+  dependencies?: Record<string, string>;
+}
+
+/** The manifest of the package in `pkgDir`; a missing file is `undefined`, any other failure throws. */
+function readManifest(pkgDir: string): Manifest | undefined {
+  try {
+    return JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf-8')) as Manifest;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
 /**
  * The package `name` as Node's lookup finds it from the directory `from`: the
  * nearest `node_modules/<name>` up the tree, through symbolic links. It reads
- * the manifest directly, as not every `@gram-lang/*` package exports it.
+ * the manifest directly, as not every `@gram-lang/*` package exports it, and
+ * throws when the manifest cannot be read or carries no version.
  */
 export function findPackage(from: string, name: string): FoundPackage | undefined {
   for (let dir = from; ; dir = dirname(dir)) {
+    let pkgDir: string | undefined;
     try {
-      const pkgDir = realpathSync(join(dir, 'node_modules', name));
-      const { version } = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf-8')) as { version: string };
-      return { dir: pkgDir, version };
+      pkgDir = realpathSync(join(dir, 'node_modules', name));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
+    const manifest = pkgDir === undefined ? undefined : readManifest(pkgDir);
+    if (pkgDir !== undefined && manifest !== undefined) {
+      if (typeof manifest.version !== 'string') throw new Error(`${join(pkgDir, 'package.json')} has no version`);
+      return { dir: pkgDir, version: manifest.version };
+    }
     if (dirname(dir) === dir) return undefined;
   }
+}
+
+/**
+ * Every `@gram-lang/*` package in astro-gram's dependency tree, with each copy
+ * it uses: the walk starts from the manifest of the package holding `ownDir`
+ * and resolves each dependency from its dependent's directory, as Node does.
+ * It follows `@gram-lang/*` dependencies only, since no other package depends
+ * on them, and throws on a dependency it cannot resolve or read.
+ */
+export function astroGramGramPackages(ownDir: string): Map<string, FoundPackage[]> {
+  let root = ownDir;
+  let manifest = readManifest(root);
+  while (manifest === undefined) {
+    if (dirname(root) === root) throw new Error(`no package.json holds ${ownDir}`);
+    root = dirname(root);
+    manifest = readManifest(root);
+  }
+  const found = new Map<string, FoundPackage[]>();
+  const pending: [string, Manifest][] = [[root, manifest]];
+  const visited = new Set<string>();
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const [dependent, { dependencies = {} }] = next;
+    for (const name of Object.keys(dependencies).filter((dependency) => dependency.startsWith(GRAM_SCOPE))) {
+      const pkg = findPackage(dependent, name);
+      if (!pkg) throw new Error(`astro-gram cannot resolve ${name} from ${dependent}`);
+      if (visited.has(pkg.dir)) continue;
+      visited.add(pkg.dir);
+      found.set(name, [...(found.get(name) ?? []), pkg]);
+      pending.push([pkg.dir, readManifest(pkg.dir)!]);
+    }
+  }
+  return found;
 }
 
 /** Whether one Vite `noExternal` entry (a package name, a `*` glob or a RegExp) names `name`. */
@@ -70,26 +115,53 @@ export function bundlesPackage(vite: unknown, name: string): boolean {
   });
 }
 
+/** One `@gram-lang/*` package the site root resolves at another version than astro-gram's copies. */
+export interface GramVersionMismatch {
+  name: string;
+  /** The version the site root resolves. */
+  site: string;
+  /** The versions of astro-gram's copies that differ from it. */
+  astroGram: readonly string[];
+}
+
 /**
- * One `ASTRO_GRAM_GRAM_VERSION_MISMATCH` diagnostic per page-time
- * `@gram-lang/*` package that the site root (`root`) resolves at another
- * version than astro-gram's sources (`ownDir`), unless the site's `vite`
- * config bundles it. Rendered pages would otherwise format quantities and
- * strings with the site's copy while the loader used astro-gram's.
+ * The `@gram-lang/*` packages of astro-gram's dependency tree (from `ownDir`)
+ * that the site root (`root`) resolves at another version, unless the site's
+ * `vite` config bundles them. In a build, Vite bundles astro-gram's sources
+ * into the site's server chunks and leaves a bare import external whenever
+ * the site root resolves it, so Node then loads the site's copy, whether
+ * astro-gram's sources import it or a Gram package bundled with them (#153).
  */
-export function gramVersionMismatches(root: string, ownDir: string, vite: unknown): GramDiagnostic[] {
-  return PAGE_GRAM_PACKAGES.flatMap((name) => {
-    const own = findPackage(ownDir, name);
-    const site = findPackage(root, name);
-    if (!own || !site || site.dir === own.dir || site.version === own.version || bundlesPackage(vite, name)) return [];
-    return [
-      errorDiagnostic(
-        'ASTRO_GRAM_GRAM_VERSION_MISMATCH',
-        `the site resolves ${name}@${site.version}, astro-gram ${name}@${own.version}: built pages would ` +
-          `use the site's copy. Declare ${name} at ${own.version}, or bundle @gram-lang/* in ` +
-          `vite.environments.prerender and vite.environments.ssr (resolve.noExternal), as the README shows.`,
-        { file: 'package.json' },
-      ),
-    ];
-  });
+export function gramVersionMismatches(root: string, ownDir: string, vite: unknown): GramVersionMismatch[] {
+  return [...astroGramGramPackages(ownDir)]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([name, copies]) => {
+      const site = findPackage(root, name);
+      if (!site || bundlesPackage(vite, name)) return [];
+      const differing = copies.filter((own) => own.dir !== site.dir && own.version !== site.version);
+      const astroGram = [...new Set(differing.map((own) => own.version))].sort();
+      return astroGram.length > 0 ? [{ name, site: site.version, astroGram }] : [];
+    });
+}
+
+/**
+ * Thrown by the loader outside `astro dev` when the site resolves Gram packages
+ * at other versions than astro-gram: built pages would format quantities and
+ * strings with the site's copies while the loader used astro-gram's.
+ */
+export class GramVersionMismatchError extends Error {
+  readonly code = 'ASTRO_GRAM_GRAM_VERSION_MISMATCH';
+  readonly mismatches: readonly GramVersionMismatch[];
+
+  constructor(mismatches: readonly GramVersionMismatch[]) {
+    super(
+      'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions ' +
+        'than astro-gram, and built pages would load the site copies:\n' +
+        mismatches.map((m) => `  ${m.name}: the site ${m.site}, astro-gram ${m.astroGram.join(', ')}\n`).join('') +
+        "Declare these packages at astro-gram's versions, or bundle @gram-lang/* in " +
+        'vite.environments.prerender and vite.environments.ssr (resolve.noExternal), as the README shows.',
+    );
+    this.name = 'GramVersionMismatchError';
+    this.mismatches = mismatches;
+  }
 }
