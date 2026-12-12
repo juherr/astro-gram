@@ -63,6 +63,34 @@ function installedVersions(node: LsNode, name: string, found = new Set<string>()
   return found;
 }
 
+/**
+ * The version of `name` that the installed astro-gram resolves, found as Node
+ * does without `exports` (not every @gram-lang/* package exports its
+ * package.json): the nearest `node_modules/<name>` above astro-gram's real
+ * directory, so pnpm's isolated layout reads the same as a hoisted one.
+ */
+async function resolvedVersion(projectDir: string, name: string): Promise<string> {
+  let dir = await realpath(join(projectDir, 'node_modules/astro-gram'));
+  for (;;) {
+    try {
+      const manifest = JSON.parse(await readFile(join(dir, 'node_modules', name, 'package.json'), 'utf-8'));
+      return (manifest as { version: string }).version;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (dirname(dir) === dir) throw new Error(`${name} is not resolvable from astro-gram in ${projectDir}`);
+    dir = dirname(dir);
+  }
+}
+
+/** Whether `version` is in the caret range whose floor is `floor` (same major, not lower). */
+function inCaretRange(version: string, floor: string): boolean {
+  const [a, b] = [version, floor].map((v) => v.split('.').map(Number));
+  if (a![0] !== b![0]) return false;
+  for (let i = 1; i < 3; i++) if (a![i] !== b![i]) return a![i]! > b![i]!;
+  return true;
+}
+
 async function write(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content);
@@ -432,6 +460,23 @@ describe('packaged library', () => {
 
       for (const [name, floor] of Object.entries(floors)) {
         expect([...installedVersions(tree, name)], name).toEqual([floor]);
+      }
+    });
+
+    // Which end of the declared ranges this run covers: the floor in floor
+    // mode, else whatever the registry resolves today (logged for the record).
+    it('resolves every @gram-lang/* dependency within its declared range', async () => {
+      const gram = Object.keys(floors).filter((name) => name !== 'astro');
+      const versions = Object.fromEntries(
+        await Promise.all(gram.map(async (name) => [name, await resolvedVersion(projectDir, name)] as const)),
+      );
+      // Not `console.log`: Vitest only shows a passing test's console output on failure.
+      process.stdout.write(`astro-gram: @gram-lang/* resolved with ${packageManager}: ${JSON.stringify(versions)}\n`);
+
+      expect(Object.keys(versions)).toHaveLength(5);
+      for (const [name, version] of Object.entries(versions)) {
+        expect(inCaretRange(version, floors[name]!), `${name}@${version} in ^${floors[name]}`).toBe(true);
+        if (floorMode) expect(version, name).toBe(floors[name]);
       }
     });
 
