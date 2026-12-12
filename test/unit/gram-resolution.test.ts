@@ -110,6 +110,31 @@ describe('bundlesPackage', () => {
   ])('refuses %s', (_label, vite) => {
     expect(bundlesPackage(vite, '@gram-lang/renderer')).toBe(false);
   });
+
+  // Vite 8 (`createIsConfiguredAsExternal`) keeps a package an `external`
+  // string list names external before it reads `noExternal`, even `true`.
+  const withEnvironmentExternal = (noExternal: unknown, external: unknown) => ({
+    environments: {
+      prerender: { resolve: { noExternal, external } },
+      ssr: { resolve: { noExternal, external } },
+    },
+  });
+  it.each([
+    ['an environment external list', withEnvironmentExternal([/^@gram-lang\//], ['@gram-lang/renderer'])],
+    ['a subpath external entry', withEnvironmentExternal([/^@gram-lang\//], ['@gram-lang/renderer/sub'])],
+    ['noExternal true with an external list', withEnvironmentExternal(true, ['@gram-lang/renderer'])],
+    ['a top-level resolve.external', { ...bundled([/^@gram-lang\//]), resolve: { external: ['@gram-lang/renderer'] } }],
+    ['a top-level ssr.external', { ...bundled([/^@gram-lang\//]), ssr: { external: ['@gram-lang/renderer'] } }],
+  ])('refuses the exemption under %s', (_label, vite) => {
+    expect(bundlesPackage(vite, '@gram-lang/renderer')).toBe(false);
+  });
+
+  it.each([
+    ['external true', withEnvironmentExternal([/^@gram-lang\//], true)],
+    ['an external list naming another package', withEnvironmentExternal([/^@gram-lang\//], ['@gram-lang/rendererx'])],
+  ])('keeps the exemption under %s', (_label, vite) => {
+    expect(bundlesPackage(vite, '@gram-lang/renderer')).toBe(true);
+  });
 });
 
 describe('astroGramGramPackages', () => {
@@ -196,6 +221,29 @@ describe('gramVersionMismatches', () => {
     expect(gramVersionMismatches(root, ownDir, bundled([/^@gram-lang\//]))).toEqual([]);
   });
 
+  it('reports where an external entry keeps a package out of the bundle', async () => {
+    const { root, ownDir } = await skewedSite('1.6.2', '1.7.0');
+    const vite = {
+      ssr: { external: ['@gram-lang/renderer/sub'] },
+      environments: {
+        prerender: { resolve: { noExternal: [/^@gram-lang\//], external: ['@gram-lang/renderer'] } },
+        ssr: { resolve: { noExternal: [/^@gram-lang\//] } },
+      },
+    };
+
+    expect(gramVersionMismatches(root, ownDir, vite)).toEqual([
+      {
+        name: '@gram-lang/renderer',
+        site: '1.6.2',
+        astroGram: ['1.7.0'],
+        external: [
+          "vite.ssr.external '@gram-lang/renderer/sub'",
+          "vite.environments.prerender.resolve.external '@gram-lang/renderer'",
+        ],
+      },
+    ]);
+  });
+
   it('accepts a site that bundles only the mismatched package', async () => {
     const { root, ownDir } = await skewedSite('1.6.2', '1.7.0');
 
@@ -229,6 +277,28 @@ describe('GramVersionMismatchError', () => {
         '  @gram-lang/parser: the site 1.6.2, astro-gram 1.6.4\n' +
         '  @gram-lang/renderer: the site 1.6.2, astro-gram 1.6.4, 1.7.0\n' +
         "Declare these packages at astro-gram's versions, or bundle @gram-lang/* in " +
+        'vite.environments.prerender and vite.environments.ssr (resolve.noExternal), as the README shows.',
+    );
+  });
+
+  // Advising noExternal alone would loop: the external entry wins over it.
+  it('names the external entries that void noExternal, and asks to remove them', () => {
+    const error = new GramVersionMismatchError([
+      {
+        name: '@gram-lang/renderer',
+        site: '1.6.2',
+        astroGram: ['1.7.0'],
+        external: ["vite.environments.ssr.resolve.external '@gram-lang/renderer'"],
+      },
+    ]);
+
+    expect(error.message).toBe(
+      'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions ' +
+        'than astro-gram, and built pages would load the site copies:\n' +
+        '  @gram-lang/renderer: the site 1.6.2, astro-gram 1.7.0\n' +
+        "    kept external by vite.environments.ssr.resolve.external '@gram-lang/renderer'\n" +
+        "Declare these packages at astro-gram's versions, or remove the external entries above " +
+        '(an external entry overrides noExternal) and bundle @gram-lang/* in ' +
         'vite.environments.prerender and vite.environments.ssr (resolve.noExternal), as the README shows.',
     );
   });

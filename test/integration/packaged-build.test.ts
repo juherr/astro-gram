@@ -402,15 +402,25 @@ const GRAM_NO_EXTERNAL = `{
   }`;
 
 /**
+ * The same option with the renderer also listed `external`, which Vite lets
+ * win over `noExternal`, so the site's renderer stays external (PR #156).
+ */
+const GRAM_NO_EXTERNAL_RENDERER_EXTERNAL = `{
+    environments: {
+      prerender: { resolve: { noExternal: [/^@gram-lang\\//], external: ['@gram-lang/renderer'] } },
+      ssr: { resolve: { noExternal: [/^@gram-lang\\//], external: ['@gram-lang/renderer'] } },
+    },
+  }`;
+
+/**
  * A site that declares its own `@gram-lang/<declared>` at another version
  * than astro-gram resolves (#153), with a French recipe whose tablespoons the
- * renderer formats differently across versions. `noExternal` adds the `vite`
- * option the README documents.
+ * renderer formats differently across versions, and an optional `vite` option.
  */
 async function createSkewedConsumer(
   projectDir: string,
   tarball: string,
-  noExternal: boolean,
+  vite: string | undefined,
   declared = 'renderer',
 ): Promise<void> {
   await write(
@@ -433,7 +443,7 @@ async function createSkewedConsumer(
   await write(
     join(projectDir, 'astro.config.mjs'),
     `import { defineConfig } from 'astro/config';\n\nexport default defineConfig({\n  site: 'https://example.com',${
-      noExternal ? `\n  vite: ${GRAM_NO_EXTERNAL},` : ''
+      vite ? `\n  vite: ${vite},` : ''
     }\n});\n`,
   );
   await write(
@@ -563,7 +573,11 @@ describe('packaged library', () => {
   // npm and Bun alike), and each site costs an install and a build: npm for the
   // renderer, pnpm for a package only astro-gram's Gram packages import.
   describe.skipIf(floorMode)(`a site that declares a @gram-lang/* package at ${SKEWED_RENDERER}`, () => {
-    const sites = { plain: '', noExternal: '', parser: '' };
+    const sites = { plain: '', noExternal: '', external: '', parser: '' };
+    const viteOptions: Partial<Record<keyof typeof sites, string>> = {
+      noExternal: GRAM_NO_EXTERNAL,
+      external: GRAM_NO_EXTERNAL_RENDERER_EXTERNAL,
+    };
 
     beforeAll(async () => {
       await Promise.all(
@@ -574,7 +588,7 @@ describe('packaged library', () => {
           await createSkewedConsumer(
             projectDir,
             tarball,
-            variant === 'noExternal',
+            viteOptions[variant],
             variant === 'parser' ? 'parser' : undefined,
           );
           const [command, ...args] = installCommands[variant === 'parser' ? 'pnpm' : 'npm'];
@@ -635,6 +649,16 @@ describe('packaged library', () => {
 
       expect(jsonLd).toHaveLength(2);
       expect(shown).toEqual(expect.arrayContaining(jsonLd));
+    }, 120_000);
+
+    // Vite keeps a package an `external` string list names external, even when
+    // `noExternal` names it too, so the site's renderer would format the page.
+    it('fails the build when an external entry voids the noExternal option', async () => {
+      const output = await failure(sites.external, 'build');
+
+      expect(output).toContain(MISMATCH);
+      expect(output).toContain("kept external by vite.environments.prerender.resolve.external '@gram-lang/renderer'");
+      await expect(lstat(join(sites.external, 'dist/vinaigrette/index.html'))).rejects.toThrow(/ENOENT/);
     }, 120_000);
   });
 

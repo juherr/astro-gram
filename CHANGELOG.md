@@ -37,7 +37,10 @@ and the output exception that covers what they produce.
   dependency tree at another version than astro-gram: built pages import them from the site,
   so a site pinning an older renderer published JSON-LD quantities that differ from the page
   (`1/4 cup` for `4 cuillères à soupe`). The README shows the `vite` option that bundles
-  astro-gram's copies instead (#153)
+  astro-gram's copies instead; a Vite `external` entry naming the package voids it, since Vite
+  keeps it external, and the build still fails, naming that entry. Custom `resolve.alias`,
+  `resolve.dedupe` and plugins or integrations that change resolution are outside the check
+  (#153)
 - Warn with `ASTRO_GRAM_FRONTMATTER_IGNORED` about a frontmatter block that Gram silently drops
 - Resolve the `image` frontmatter key (a relative path or an http(s) URL) through Astro's image
   pipeline with `gramSchema`, and read its text alternative from `image_alt`

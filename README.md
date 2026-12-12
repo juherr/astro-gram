@@ -122,9 +122,14 @@ export default defineConfig({
 
 The site's own imports of `@gram-lang/*` are then bundled too, from the site's version. The
 top-level `vite.ssr.noExternal` option does not reach the `prerender` environment Astro builds
-static pages in. The check does not look at what the pages import: a site that only shows
-`render(entry)`, the HTML stored at sync, is refused as well when it declares another
-`@gram-lang/renderer`, and the option above is its way out too.
+static pages in. An `external` entry naming a `@gram-lang/*` package or one of its subpaths, in
+`vite.resolve.external`, `vite.ssr.external` or either environment's `resolve.external`, wins over
+`noExternal` in Vite: the package stays external, so the loader does not count the option for it,
+and the error names that entry. The check reads only the `vite` options above: a custom
+`resolve.alias` or `resolve.dedupe`, and Vite plugins or Astro integrations that change how
+`@gram-lang/*` resolves, are outside what it guarantees. It does not look at what the pages
+import: a site that only shows `render(entry)`, the HTML stored at sync, is refused as well when
+it declares another `@gram-lang/renderer`, and the option above is its way out too.
 
 The two stylesheets are opt-in imports:
 

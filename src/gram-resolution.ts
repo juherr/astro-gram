@@ -100,14 +100,52 @@ function matchesEntry(entry: unknown, name: string): boolean {
   return new RegExp(`^${glob}$`).test(name);
 }
 
+interface ExternalOptions {
+  external?: unknown;
+  noExternal?: unknown;
+}
+
+interface ViteOptions {
+  resolve?: ExternalOptions;
+  ssr?: ExternalOptions;
+  environments?: Record<string, { resolve?: ExternalOptions }>;
+}
+
+/**
+ * The `external` entries of the site's `vite` config that name `name` or one
+ * of its subpaths, each prefixed with the option that holds it. Vite 8.4
+ * spreads `resolve` into every environment and merges `ssr.external` into the
+ * `ssr` one; counting it for `prerender` too fails closed. Its
+ * `createIsConfiguredAsExternal` returns external for an id or package an
+ * `external` list names before it reads `noExternal`, even `true`; `external:
+ * true` names nothing and leaves a matching `noExternal` bundled.
+ */
+function externalEntries(vite: ViteOptions | undefined, name: string): string[] {
+  const options: [string, unknown][] = [
+    ['vite.resolve.external', vite?.resolve?.external],
+    ['vite.ssr.external', vite?.ssr?.external],
+    ...PAGE_ENVIRONMENTS.map((environment): [string, unknown] => [
+      `vite.environments.${environment}.resolve.external`,
+      vite?.environments?.[environment]?.resolve?.external,
+    ]),
+  ];
+  return options.flatMap(([option, external]) =>
+    (Array.isArray(external) ? external : [external])
+      .filter((entry): entry is string => typeof entry === 'string')
+      .filter((entry) => entry === name || entry.startsWith(`${name}/`))
+      .map((entry) => `${option} '${entry}'`),
+  );
+}
+
 /**
  * Whether the site's `vite` config bundles `name` in every environment that
  * renders pages (`environments.prerender` and `environments.ssr`,
- * `resolve.noExternal`): Vite then resolves it from astro-gram's sources.
+ * `resolve.noExternal`), and no `external` entry names it: Vite then resolves
+ * it from astro-gram's sources.
  */
 export function bundlesPackage(vite: unknown, name: string): boolean {
-  const environments = (vite as { environments?: Record<string, { resolve?: { noExternal?: unknown } }> } | undefined)
-    ?.environments;
+  if (externalEntries(vite as ViteOptions | undefined, name).length > 0) return false;
+  const environments = (vite as ViteOptions | undefined)?.environments;
   return PAGE_ENVIRONMENTS.every((environment) => {
     const noExternal = environments?.[environment]?.resolve?.noExternal;
     if (noExternal === true) return true;
@@ -122,6 +160,8 @@ export interface GramVersionMismatch {
   site: string;
   /** The versions of astro-gram's copies that differ from it. */
   astroGram: readonly string[];
+  /** The `vite` external entries that keep it external over a `noExternal` option, with where they are. */
+  external?: readonly string[];
 }
 
 /**
@@ -140,7 +180,9 @@ export function gramVersionMismatches(root: string, ownDir: string, vite: unknow
       if (!site || bundlesPackage(vite, name)) return [];
       const differing = copies.filter((own) => own.dir !== site.dir && own.version !== site.version);
       const astroGram = [...new Set(differing.map((own) => own.version))].sort();
-      return astroGram.length > 0 ? [{ name, site: site.version, astroGram }] : [];
+      if (astroGram.length === 0) return [];
+      const external = externalEntries(vite as ViteOptions | undefined, name);
+      return [{ name, site: site.version, astroGram, ...(external.length > 0 && { external }) }];
     });
 }
 
@@ -157,8 +199,18 @@ export class GramVersionMismatchError extends Error {
     super(
       'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions ' +
         'than astro-gram, and built pages would load the site copies:\n' +
-        mismatches.map((m) => `  ${m.name}: the site ${m.site}, astro-gram ${m.astroGram.join(', ')}\n`).join('') +
-        "Declare these packages at astro-gram's versions, or bundle @gram-lang/* in " +
+        mismatches
+          .map(
+            (m) =>
+              `  ${m.name}: the site ${m.site}, astro-gram ${m.astroGram.join(', ')}\n` +
+              (m.external ?? []).map((entry) => `    kept external by ${entry}\n`).join(''),
+          )
+          .join('') +
+        "Declare these packages at astro-gram's versions, or " +
+        (mismatches.some((m) => m.external)
+          ? 'remove the external entries above (an external entry overrides noExternal) and '
+          : '') +
+        'bundle @gram-lang/* in ' +
         'vite.environments.prerender and vite.environments.ssr (resolve.noExternal), as the README shows.',
     );
     this.name = 'GramVersionMismatchError';
