@@ -1054,6 +1054,15 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 
 ### Releasing
 
+The private 0.1.0 release does not involve npm publication, Git tags, or a change in repository
+visibility. Its delivery procedure is documented in
+[Private delivery](docs/private-delivery.md).
+
+The first public npm release, whatever its version, is tracked in
+[#149](https://github.com/juherr/astro-gram/issues/149) and requires the maintainer's explicit
+go/no-go and successful release gate evidence on `main`. The rest of this section describes how
+that publication, and every later one, works.
+
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
 is pushed. A `build` job, with read access only, first checks the gate evidence (below), then
 runs `bun install` and `bun run verify`, checks
@@ -1083,13 +1092,14 @@ listed below: the tag ruleset decides who can push a `v*` tag, and the required 
 1. Bump `version` in `package.json` and replace the "Not released yet" line under its
    `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps
    the version equal to the latest `CHANGELOG.md` heading, so the tag the workflow checks
-   matches both (0.1.0 is already set).
-2. Only once the licensing boxes of issue #11 are ticked, remove `"private": true` from
-   `package.json` and update `test/unit/package-metadata.test.ts`, which asserts it. Until then
-   the workflow refuses any real publication.
+   matches both.
+2. Only once the licensing boxes of issue #11 are ticked and the maintainer has given the
+   go/no-go of #149, remove `"private": true` from `package.json` and update
+   `test/unit/package-metadata.test.ts`, which asserts it. Until then the workflow refuses any
+   real publication.
 3. Commit, tag `vX.Y.Z` on that commit and push the tag.
 
-Before the first publication, and in this order, the repository settings must have:
+Before the first public publication, and in this order, the repository settings must have:
 
 1. the repository public (npm does not generate provenance from a private repository);
 2. a tag ruleset that restricts the creation of `v*` tags to the maintainer;
@@ -1098,10 +1108,10 @@ Before the first publication, and in this order, the repository settings must ha
 
 The workflow does not check them: without them, anyone who can push a `v*` tag publishes.
 
-0.1.0 is published with a short-lived granular npm token stored as the `NPM_TOKEN` secret of the
-repository. After that release, configure the package's trusted publisher on npmjs.com (this
-repository, workflow `release.yml`, environment `npm`), delete the secret and revoke the token:
-the workflow then authenticates through OIDC only.
+If a bootstrap npm token is needed for the first public publication, use a short-lived granular
+token stored as the `NPM_TOKEN` secret of the repository. Configure trusted publishing
+afterwards (on npmjs.com: this repository, workflow `release.yml`, environment `npm`), delete the
+secret and revoke the token. Later publications authenticate through OIDC.
 
 To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
 ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
@@ -1209,4 +1219,4 @@ Your recipes and your site's own code are yours: astro-gram claims no rights ove
 
 This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. The package
 stays private and unpublished until its first public release
-([#11](https://github.com/juherr/astro-gram/issues/11)).
+([#149](https://github.com/juherr/astro-gram/issues/149)).
