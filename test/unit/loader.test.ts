@@ -1708,3 +1708,58 @@ describe('gramLoader generateId', () => {
     });
   });
 });
+
+// #153: built pages import `@gram-lang/*` from the site root, the loader from astro-gram.
+describe('gramLoader with a site that resolves another @gram-lang/renderer', () => {
+  let root = '';
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'astro-gram-skew-'));
+    await cp(recipesDir, join(root, 'recipes'), { recursive: true });
+    const renderer = join(root, 'node_modules/@gram-lang/renderer');
+    await mkdir(renderer, { recursive: true });
+    await writeFile(join(renderer, 'package.json'), JSON.stringify({ name: '@gram-lang/renderer', version: '0.0.1' }));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('fails a build with ASTRO_GRAM_GRAM_VERSION_MISMATCH, before storing anything', async () => {
+    const { context, entries } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes' }).load(context);
+
+    const error = (await loading.catch((e: unknown) => e)) as Error & { code?: string };
+    const { version } = JSON.parse(
+      await readFile(join(repoRoot, 'node_modules/@gram-lang/renderer/package.json'), 'utf-8'),
+    ) as { version: string };
+    expect(error.code).toBe('ASTRO_GRAM_GRAM_VERSION_MISMATCH');
+    expect(error.message.split('\n').slice(0, 2)).toEqual([
+      'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions ' +
+        'than astro-gram, and built pages would load the site copies:',
+      `  @gram-lang/renderer: the site 0.0.1, astro-gram ${version}`,
+    ]);
+    expect(entries.size).toBe(0);
+  });
+
+  it('builds when the site bundles @gram-lang/* in both page environments', async () => {
+    const { context, entries } = createContext(root);
+    const noExternal = { resolve: { noExternal: [/^@gram-lang\//] } };
+    (context.config as { vite?: unknown }).vite = { environments: { prerender: noExternal, ssr: noExternal } };
+
+    await gramLoader({ base: './recipes' }).load(context);
+
+    expect(entries.size).toBeGreaterThan(0);
+  });
+
+  // `astro dev` resolves an external import from the module importing it, so dev pages use astro-gram's copy.
+  it('does not check in dev', async () => {
+    const { context, entries } = createContext(root);
+    (context as { watcher?: unknown }).watcher = new FakeWatcher();
+
+    await gramLoader({ base: './recipes' }).load(context);
+
+    expect(entries.size).toBeGreaterThan(0);
+  });
+});

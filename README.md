@@ -92,7 +92,44 @@ pnpm add astro-gram
 
 `astro` is a peer dependency (`^7.4`): an Astro site already has it, otherwise install it
 alongside. Node.js ≥ 22.23.4 (see [Requirements](#requirements)). pnpm needs no hoisting setting:
-the `@gram-lang/*` packages resolve from astro-gram's own dependencies.
+the loader resolves the `@gram-lang/*` packages from astro-gram's own dependencies.
+
+**A site that declares its own `@gram-lang/*` packages.** The components and the `json-ld` and
+`meta` helpers run in the pages Astro builds. There, Vite leaves a `@gram-lang/*` import to Node
+whenever the site root resolves the package, so a built page uses the site's copy, not
+astro-gram's (`astro dev` uses astro-gram's). That holds for the imports of astro-gram's sources
+and for those of the Gram packages Vite bundles with them: a pnpm or Bun site that declares only
+`@gram-lang/parser` gets astro-gram's `kitchen` running on the site's `parser`. At another
+version, pages would format quantities differently from the HTML the loader stored and from what
+astro-gram was tested with. Outside `astro dev`, the loader therefore fails with an
+`ASTRO_GRAM_GRAM_VERSION_MISMATCH` error naming each package and both versions when the site root
+resolves any `@gram-lang/*` package of astro-gram's dependency tree at another version. It runs
+when content syncs, so `astro sync` and `astro check` fail too, not only `astro build`. Declare
+the versions astro-gram resolves, or have Vite bundle astro-gram's copies in both environments
+that render pages:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+  vite: {
+    environments: {
+      prerender: { resolve: { noExternal: [/^@gram-lang\//] } },
+      ssr: { resolve: { noExternal: [/^@gram-lang\//] } },
+    },
+  },
+});
+```
+
+The site's own imports of `@gram-lang/*` are then bundled too, from the site's version. The
+top-level `vite.ssr.noExternal` option does not reach the `prerender` environment Astro builds
+static pages in. An `external` entry naming a `@gram-lang/*` package or one of its subpaths, in
+`vite.resolve.external`, `vite.ssr.external` or either environment's `resolve.external`, wins over
+`noExternal` in Vite: the package stays external, so the loader does not count the option for it,
+and the error names that entry. The check reads only the `vite` options above: a custom
+`resolve.alias` or `resolve.dedupe`, and Vite plugins or Astro integrations that change how
+`@gram-lang/*` resolves, are outside what it guarantees. It does not look at what the pages
+import: a site that only shows `render(entry)`, the HTML stored at sync, is refused as well when
+it declares another `@gram-lang/renderer`, and the option above is its way out too.
 
 The two stylesheets are opt-in imports:
 
