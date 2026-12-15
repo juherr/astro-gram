@@ -1,7 +1,7 @@
 # Spike: a reusable filesystem confinement library? (#169)
 
 Time-boxed research for [#169](https://github.com/juherr/astro-gram/issues/169), recorded as
-[ADR-0013](../../docs/adr/0013-internal-confinement-adapter-and-path-guard.md) (proposed). This
+[ADR-0013](../../docs/adr/0013-internal-confinement-adapter-and-path-guard.md) (accepted). This
 folder is evidence, not part of the package: it is outside `files`, the vitest projects, the
 `tsconfig.json` program, Semgrep's targets and `bun.lock`, and changes no gate or confinement
 rule.

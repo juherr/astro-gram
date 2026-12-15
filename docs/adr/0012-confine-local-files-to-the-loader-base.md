@@ -8,9 +8,10 @@ tags:
   - loader
   - images
   - filesystem
-status: accepted
+status: superseded
+x-superseded-by: 0013-internal-confinement-adapter-and-path-guard.md
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-15
 author: Julien Herr
 project: astro-gram
 technologies:
@@ -29,7 +30,7 @@ related:
 
 ## Status
 
-Proposed
+Superseded by ADR-0013
 
 ## Context
 
@@ -378,6 +379,21 @@ The one known consumer is unaffected: its 225 `image` values keep to the grammar
 
 **Summary:** Accepted by the maintainer on 2026-12-08, with its implementation on the #111
 branch. CI evidence is pending: GitHub Actions does not start on this repository.
+
+### 2026-12-15
+
+**Status:** Compliant
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Superseded by ADR-0013; its rules carry over except `..` in image values | docs/adr/0013-internal-confinement-adapter-and-path-guard.md | - | compliant |
+
+**Summary:** Superseded by [ADR-0013](0013-internal-confinement-adapter-and-path-guard.md) on
+2026-12-15, accepted by the maintainer. ADR-0013 keeps every rule of this record except that it
+refuses a `..` segment in every image value, where this record allowed one in a path starting
+with `.`. The rest of this record is left as it was.
 
 **Action Required:** File the private Astro security advisory before the repository changes
 visibility (#11).

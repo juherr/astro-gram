@@ -8,7 +8,7 @@ tags:
   - loader
   - images
   - filesystem
-status: proposed
+status: accepted
 created: 2026-12-15
 updated: 2026-12-15
 author: Julien Herr
@@ -29,8 +29,8 @@ related:
 
 ## Status
 
-Proposed. Once accepted, it supersedes ADR-0012: the rules of ADR-0012 stay in force as written,
-except the `..` rule below.
+Accepted. Supersedes ADR-0012: the rules of ADR-0012 stay in force as written, except the `..`
+rule below.
 
 ## Context
 
@@ -272,7 +272,7 @@ Neither library meets every criterion today; path-guard is the target, fs-safe i
 
 The spike's acceptance criteria are met by the spike README (threat model, inventory, guarantees,
 candidates, API and boundary, untested platforms), the reproducible matrix and this record.
-Follow-ups, once this ADR is accepted:
+Follow-ups, since this ADR was accepted:
 
 - P1: the internal adapter, its in-house implementation and contract tests; the callers moved to it.
 - P1: the upstream contributions to `@osdlc/path-guard` of the Decision's table, starting with
@@ -287,7 +287,7 @@ Follow-ups, once this ADR is accepted:
 ## Related Decisions
 
 - [ADR-0012: Confine the image files and the recipe discovery to the loader base](0012-confine-local-files-to-the-loader-base.md) -
-  superseded once this one is accepted; its rules carry over except `..`.
+  superseded by this one; its rules carry over except `..`.
 - [ADR-0002: Delegate Gram processing to the official packages](0002-delegate-to-official-gram-packages.md) -
   Gram's lexical `@use` confinement, which guarantee 2 completes.
 
@@ -326,3 +326,22 @@ Follow-ups, once this ADR is accepted:
 (internal adapter, upstream strategy for `@osdlc/path-guard`).
 
 **Action Required:** Approve or amend, then open the implementation issues.
+
+### 2026-12-15
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Accepted by the maintainer; ADR-0012 marked superseded | docs/adr/ | - | compliant |
+| `..` refused in every image value, before any probe | src/image.ts | - | compliant |
+| Internal adapter, verified read, callers moved to it | src/paths.ts, src/compile.ts, src/config.ts, src/image.ts | - | pending |
+| Upstream contributions to `@osdlc/path-guard` | - | - | pending |
+
+**Summary:** Accepted by the maintainer on 2026-12-15, after the review of PR #170. The `..`
+refusal ships with this acceptance; the adapter and the upstream work follow in their own changes.
+
+**Action Required:** Implement the internal adapter and its contract tests; propose the
+contributions upstream.

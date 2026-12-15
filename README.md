@@ -361,15 +361,16 @@ recipes: they fail the same way, since Vite would resolve them against targets t
 check. Name a file of the project from its root instead (`/src/assets/crepes.jpg`).
 
 A value other than an http(s) URL may only use letters, digits, spaces and
-`. _ ~ + - , ( ) & @ /`, and `..` only in a path starting with `.`. Anything else, such as a
-query (`?`), `#`, `%` or a backslash, and a bare value with a `..` segment
-(`images/../crepes.jpg`), fails `astro build` with an
-`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key: Vite would read such a value
-differently from the checks below.
+`. _ ~ + - , ( ) & @ /`, and never a `..` segment. Anything else, such as a query (`?`), `#`,
+`%` or a backslash, and any value with a `..` segment (`../images/crepes.jpg`,
+`images/../crepes.jpg`, `/../photos/crepes.jpg`), even one that would lead back inside `base`,
+fails `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key,
+before any file is read: Vite would read such a value differently from the checks below. An
+image therefore lies at or below the recipe folder (`./…` or a bare path), or is named from the
+project root (`/src/assets/crepes.jpg`) or the public directory.
 
-A local image must lie inside `base`, symbolic links resolved: anywhere inside it is fine (a
-shared `images/` folder named `../images/crepes.jpg` from a recipe folder), but a path that
-leaves it (`../../photos/crepes.jpg`, a symbolic link pointing outside) fails `astro build` with
+A local image must lie inside `base`, symbolic links resolved: a symbolic link pointing outside
+fails `astro build` with
 an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the key, whether the file exists or not;
 `astro dev` logs it, skips the recipe and does not watch the file. A symbolic link inside `base`
 that resolves inside it is accepted; `astro dev` then watches the link, not its target, so
@@ -381,7 +382,9 @@ symbolic links resolved, and an existing absolute filesystem path outside the pr
 `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, as does a link leading out; a `/` path that names no
 such file fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`, and one whose first segment starts with `@`
 (Vite's `/@fs/…`, `/@id/…`) with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`. See
-[ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md).
+[ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md), superseded by
+[ADR-0013](docs/adr/0013-internal-confinement-adapter-and-path-guard.md), which adds the `..`
+refusal.
 
 Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser

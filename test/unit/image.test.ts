@@ -26,7 +26,6 @@ async function read(image: string) {
 describe('recipeImage', () => {
   it.each([
     ['a relative path', './photo.jpg', './photo.jpg'],
-    ['a parent-relative path that stays in the base', '../images/photo.jpg', '../images/photo.jpg'],
     ['a bare file name that exists', 'photo.jpg', './photo.jpg'],
     ['an http URL', 'http://example.com/galette.jpg', 'http://example.com/galette.jpg'],
     ['an https URL', 'https://example.com/galette.jpg', 'https://example.com/galette.jpg'],
@@ -161,12 +160,6 @@ describe('recipeImage confinement to the base directory', () => {
   it.each([
     ['a relative path', './images/photo.png', './images/photo.png', 'galette/images/photo.png'],
     ['a bare path', 'images/photo.png', './images/photo.png', 'galette/images/photo.png'],
-    [
-      'a `../` path into a shared folder of the base',
-      '../images/shared.png',
-      '../images/shared.png',
-      'images/shared.png',
-    ],
   ])('accepts %s inside the base', async (_, image, src, file) => {
     expect(await readIn(image)).toEqual({ src, file: join(recipesBase, file) });
   });
@@ -178,19 +171,6 @@ describe('recipeImage confinement to the base directory', () => {
       src: './images/link.png',
       file: join(recipesBase, 'galette/images/link.png'),
     });
-  });
-
-  it.each([
-    ['a `../` path', '../../outside/secret.png'],
-    ['a sibling folder sharing the base prefix', '../../recipes-evil/photo.png'],
-    ['a missing `../` path', '../../outside/missing.png'],
-  ])('refuses %s leaving the base, without watching it', async (_, image) => {
-    const result = await readIn(image);
-
-    expect(result.src).toBeUndefined();
-    expect(result.file).toBeUndefined();
-    expect(result.diagnostic).toMatchObject(outsideBase);
-    expect(result.diagnostic?.message).toContain('inside the base directory');
   });
 
   it.each([
@@ -220,7 +200,7 @@ describe('recipeImage confinement to the base directory', () => {
       );
 
       expect(result.file).toBeUndefined();
-      expect(result.diagnostic).toMatchObject(outsideBase);
+      expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL' });
     },
   );
 
@@ -284,6 +264,24 @@ describe('recipeImage confinement to the base directory', () => {
     ['a missing bare path climbing out', 'images/../../../outside/missing.png'],
     ['a bare path staying in the base', 'images/../images/photo.png'],
   ])('refuses %s, a `..` segment outside a `.`-relative path', async (_, image) => {
+    const result = await readIn(image);
+
+    expect(result.src).toBeUndefined();
+    expect(result.file).toBeUndefined();
+    expect(result.diagnostic).toMatchObject({ ...outsideBase, code: 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL' });
+    expect(result.diagnostic?.message).toContain('`..`');
+  });
+
+  // ADR 0013: no image value may climb, whatever its form, even one that would stay inside.
+  it.each([
+    ['a `../` path into a shared folder of the base', '../images/shared.png'],
+    ['a `./` path climbing back in', './images/../images/photo.png'],
+    ['a `../` path leaving the base', '../../outside/secret.png'],
+    ['a missing `../` path', '../../outside/missing.png'],
+    ['a sibling folder sharing the base prefix', '../../recipes-evil/photo.png'],
+    ['a `/…` path climbing out of the project root', '/../outside/secret.png'],
+    ['a `/…` path climbing back in', '/public/../public/images/pub.png'],
+  ])('refuses, unprobed, %s: a `..` segment in any image value', async (_, image) => {
     const result = await readIn(image);
 
     expect(result.src).toBeUndefined();
@@ -429,13 +427,10 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
     });
   });
 
-  it.each([
-    ['through a symbolic link of the project', '/src/assets/leak.png'],
-    ['by climbing out of the project root', '/../outside/secret.png'],
-  ])('refuses a `/…` path leaving the project %s', async (_, image) => {
+  it('refuses a `/…` path leaving the project through a symbolic link of the project', async () => {
     await symlink(join(dir, 'outside/secret.png'), join(site, 'src/assets/leak.png'));
 
-    const result = await readIn(image);
+    const result = await readIn('/src/assets/leak.png');
 
     expect(result.src).toBeUndefined();
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT' });
