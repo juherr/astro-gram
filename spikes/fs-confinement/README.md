@@ -1,42 +1,56 @@
 # Spike: a reusable filesystem confinement library? (#169)
 
 Time-boxed research for [#169](https://github.com/juherr/astro-gram/issues/169), recorded as
-[ADR-0013](../../docs/adr/0013-path-guard-and-an-external-astro-confinement-module.md) (proposed). This
+[ADR-0013](../../docs/adr/0013-internal-filesystem-confinement-module.md) (proposed). This
 folder is evidence, not part of the package: it is outside `files`, the vitest projects, the
-`tsconfig.json` program and `bun.lock`, and changes no gate or confinement rule.
+`tsconfig.json` program, Semgrep's targets and `bun.lock`, and changes no gate or confinement
+rule.
 
-**The spike's own recommendation** was no extraction and no new dependency: the generic part of
-astro-gram's confinement is a four-line function and one pattern repeated four times, and what is
-large and hard is Astro- and Vite-specific.
-
-**The maintainer's decision** (2026-12-15), recorded in ADR-0013: a library that works is
-preferred whatever its age, so `@osdlc/path-guard` provides the generic part; `..` is refused in
-image values (the known corpus has none); and the Astro and Vite rules move to an optional,
-external package, to be proposed upstream to Astro.
+**Outcome** (after the maintainer's review of PR #170): a generic confinement module, internal
+to astro-gram and extractable later, with no Astro, Vite or Gram dependency; it provides lexical
+validation, canonical-path confinement and a verified regular-file read, and does not claim
+atomic confinement. `..` is refused in image values. The Astro and Vite rules stay in
+astro-gram's adapters. A dependency may implement the primitives once it meets ADR-0013's
+criteria; none does today.
 
 ## Run it
 
 ```bash
-bun install                      # at the repository root: the spike imports src/paths.ts
+bun install                      # at the repository root: the spike imports src/
 cd spikes/fs-confinement
 npm ci                           # its own lockfile, exact pins
-node run.ts --race 10000         # prints the Markdown of results/linux-x64.md
-FS_SAFE_NATIVE_MODE=require node run.ts --race 10000   # as recorded: fs-safe's native addon required
+FS_SAFE_NATIVE_MODE=require node run.ts --race 10000 > results/linux-x64.md   # as recorded
 ```
 
-Needs Node ≥ 22.23.4 (type stripping), `mkfifo`, and Go ≥ 1.24 for the `os.Root` column (skipped
-without `go`). Everything is built under a fresh `os.tmpdir()` directory and removed afterwards;
-nothing is committed as a fixture, no link, FIFO or hard link. About 20 s on 4 cores. Delete this
-folder's `node_modules/` before `uvx reuse lint`, which otherwise lists the installed files.
+Needs Node ≥ 22.23.4 (type stripping), `mkfifo`, and Go ≥ 1.24 for the `os.Root` rows (skipped
+without `go`). Everything is built under fresh `os.tmpdir()` directories, removed at the end even
+when the run fails, and the swapper child is killed on any exit; nothing is committed as a
+fixture, no link, FIFO or hard link. About 30 s on 4 cores. Delete this folder's
+`node_modules/` before `uvx reuse lint`, which otherwise lists the installed files.
 
 | File | What it is |
 |---|---|
-| `corpus.ts` | the 27 synthetic cases, built at runtime, derived from the #111 / #138 regressions; reusable by #96 |
-| `candidates.ts` | one adapter per candidate behind a single operation: a confined read of an untrusted path |
-| `run.ts` | the matrix: confined reads, concurrent mutation, discovery, lexical primitives, the URL boundary |
+| `corpus.ts` | the 27 synthetic cases, built at runtime, derived from the #111 / #138 regressions |
+| `candidates.ts` | one adapter per candidate behind one operation, a confined read; `verifiedRead`, the proposed read |
+| `run.ts` | the matrix: confined reads, deterministic swaps, concurrent mutation, discovery, lexical primitives, the URL boundary |
 | `swapper.ts` | the hostile concurrent writer of the race scenario (a child process) |
-| `go/main.go` | Go's `os.Root`, as the API reference |
+| `go/main.go` | Go's `os.Root`, the reference for atomic confinement |
 | `results/linux-x64.md` | the recorded run (Linux 6.18 x64, ext4, Node 22.23.5, Go 1.24.7) |
+
+### Method
+
+- **Strict expectations**: `allow` passes on the inside file only; `deny` on a refusal only (the
+  inside file or any other content fails it, not just a leak or a hang); `policy` on the inside
+  file or a refusal. A child killed by its timeout (Node's permission model on the FIFO) is a
+  hang, not a refusal.
+- **astro-gram through its entry points**: `compileGramFile` (the `host.read` of recipes and
+  `@use`d modules) and `recipeImage` (ADR 0012's image policy, then a read by path as Vite does
+  later), not a re-implementation.
+- **Fair races**: the candidates take turns, round-robin with a rotating order, against one
+  swapper, so each sees the same phases; leaks are given per read and per file returned, since
+  refusal rates differ. Go runs in its own process, after the others.
+- **Limits of the corpus for reuse**: the cases are synthetic and Linux-only; for #96 they are a
+  starting set of regressions, not a proof of absence.
 
 ## Threat model
 
@@ -69,63 +83,88 @@ folder's `node_modules/` before `uvx reuse lint`, which otherwise lists the inst
 | `src/loader.ts` watcher, `keptEntry` | only paths inside `base` are watched; a kept entry is dropped when its image is now refused | Astro dev-specific |
 
 The real-path pattern is written four times (`compile.ts`, `config.ts`, twice in `image.ts`),
-each with `realpath(root).catch(() => root)`. Everything else is about how Astro and Vite read a
+each with `realpath(root).catch(() => root)`, a silent fallback that compares an unresolvable
+root as written. Everything else is about how Astro and Vite read a
 value, which a filesystem library cannot know.
+
+## Guarantees
+
+| # | Guarantee | Reachable from Node? | Evidence |
+|---|---|---|---|
+| 1 | lexical validation of a path | yes | C03–C06, the lexical table |
+| 2 | confinement of the canonical path, at the time of the check | yes | C08–C13 |
+| 3 | verified read of a regular file (`O_NOFOLLOW`, `O_NONBLOCK`, `fstat`, dev/ino) | yes | C20, C21, the first three swaps |
+| 4 | atomic confinement of filesystem operations | no, not without native `openat`/`openat2` | the fourth swap leaks; only Go has 0 leaks in the race |
+
+Guarantee 3 proves the handle is the regular file found at a path inside the root when it was
+checked again; it does not prove the file lies inside the root. The deterministic scenario that
+swaps a parent out after the check, back after the open and out again before the `lstat` passes
+every check and returns the outside file. A hard link passes guarantees 1 to 3.
+
+**`O_NOFOLLOW`**, evaluated: it refuses a final-component link at the open (`ELOOP`), so a leaf
+swapped for a link after the check is refused before the outside target is opened (no side
+effect of opening a FIFO or a device there). It covers no parent directory, and Node does not
+define it on Windows (`fs.constants.O_NOFOLLOW` is `undefined`), where the module must say so
+rather than drop it silently.
 
 ## Results (Linux x64)
 
-Full tables in [`results/linux-x64.md`](results/linux-x64.md). Static cases (27):
+Full tables in [`results/linux-x64.md`](results/linux-x64.md). Static cases (27), failures under
+the strict expectations:
 
-| Candidate | Leaks | Hangs | Allowed cases refused | Notes |
+| Candidate | Failed | Of which leaks | Hangs | Allowed cases refused |
 |---|---|---|---|---|
-| astro-gram (`isInside` + `realpath`) | 1 (hard link ⚠) | 1 (FIFO) | 0 | passes every link, prefix, `..` and absolute case |
-| `is-path-inside` 4.0.0 (lexical only) | 5 | 1 | 0 | same text check as `isInside` (but `false` for the root itself); no link resolution, by design |
-| `@osdlc/path-guard` 0.3.1 | 1 (hard link ⚠) | 0 | 1 (`sub/../a.txt`) | refuses every `..` segment and absolute input; non-blocking open, `isFile` check |
-| `@openclaw/fs-safe` 0.29.0, `follow-within-root` | 0 | 0 | 0 | refuses hard links (link count); defaults refuse every symlink |
-| Node permission model (`--allow-fs-read`) | 5 | 0 | 0 | follows links out of the granted tree; process-wide |
-| Go 1.24 `os.Root` | 1 (hard link ⚠) | 0 | 1 (absolute link inside) | refuses absolute link targets |
+| astro-gram `compileGramFile` | 2 | 1 (hard link ⚠) | 1 (FIFO) | 0 |
+| astro-gram `recipeImage` | 3 | 1 (hard link ⚠) | 1 (FIFO) | 1 (`sub/../a.txt`, bare `..`: ADR 0012) |
+| proposed verified read | 1 | 1 (hard link ⚠) | 0 | 0 |
+| `is-path-inside` 4.0.0 (lexical only) | 6 | 5 | 1 | 0 |
+| `@osdlc/path-guard` 0.3.1 | 2 | 1 (hard link ⚠) | 0 | 1 (`sub/../a.txt`) |
+| `@openclaw/fs-safe` 0.29.0, `follow-within-root` | 0 | 0 | 0 | 0 |
+| `@openclaw/fs-safe` 0.29.0, defaults | 2 | 0 | 0 | 2 (links inside) |
+| Node permission model | 6 | 5 | 1 | 0 |
+| Go 1.24 `os.Root` | 2 | 1 (hard link ⚠) | 0 | 1 (absolute link inside) |
 
-Concurrent mutation (a child process flips `sub` between a directory and a link outside; 10 000
-reads each, Linux 6.18, 4 cores; the recorded run, counts vary between runs):
+Concurrent mutation, 10 000 reads each (the recorded run; counts vary between runs):
 
-| Candidate | Outside file returned |
-|---|---|
-| astro-gram | 433 (and deterministically when the swap falls between check and read) |
-| `is-path-inside` (lexical only) | 1 792 |
-| `@osdlc/path-guard` `readContainedFile` | 9 (its TSDoc documents this window) |
-| `@openclaw/fs-safe`, native addon loaded, `FS_SAFE_NATIVE_MODE=require` | 5 (`follow-within-root`), 4 (defaults); 16 and 6 in an earlier run |
-| Go `os.Root` | 0 |
+| Candidate | Leaks | Per file returned |
+|---|---|---|
+| astro-gram `compileGramFile` | 353 | 38.7 % |
+| astro-gram `recipeImage`, then read | 150 | 34.4 % |
+| proposed verified read | 6 | 5.8 % |
+| `is-path-inside` (lexical only) | 1 854 | 42.9 % |
+| `@osdlc/path-guard` | 9 | 7.5 % |
+| `@openclaw/fs-safe`, `follow-within-root` / defaults, addon required | 9 / 10 | 6.5 % / 8.1 % |
+| Go `os.Root` (alone) | 0 | 0 % |
 
-The fs-safe result contradicts its README's "Linux `openat2` opens are kernel-atomic" for
-`Root.readText` on this machine (`openat2` itself works here); the cause was not investigated
-within the time box. It is not reported upstream: per #169, any report waits for the disclosure
-decision of #149, through fs-safe's private channel (its `SECURITY.md`).
+fs-safe returned outside files with its native addon loaded and required, against its README's
+"Linux `openat2` opens are kernel-atomic" (`openat2` itself works on this machine). This is
+tracked privately in #171, to confirm and, if needed, report through fs-safe's `SECURITY.md`,
+independently of #149; #149 lists these passages among the items to audit before the repository
+becomes public.
 
 Discovery: tinyglobby with `followSymbolicLinks: false` (the loader), `node:fs/promises` `glob`
 (Node 22.23) and fs-safe's `Root.walk` (`skip`) list only the real file; tinyglobby's defaults
-list files outside through `out` and the `up` cycle; Go's `fs.WalkDir` lists the links as entries
-without entering them.
+list files outside through `out` and the `up` cycle; Go's `fs.WalkDir` lists the links as
+entries without entering them.
 
-The URL boundary table shows why the Astro adapter must keep its own check: every
+The URL boundary table shows why the Astro adapter keeps its own check: every
 `%2e%2e`/`?`/`#`/`%2F` recipe path passes any filesystem containment check, and only the round trip
 of `astroFindsFilePath` refuses it.
 
 ### Findings about astro-gram
 
-1. **A FIFO hangs the build** (C20). `readFile` on a FIFO blocks a libuv thread until a writer
-   appears, and the process cannot even exit (shutdown joins the thread). The recipe glob does
-   not list a FIFO, but a `@use`d module or `.gram/config.yaml` can be one, so can a directory
-   named `x.gram` (refused with `EISDIR`, not a hang). Git cannot commit a FIFO, so a contributed
-   recipe cannot plant one: robustness, not an escape.
-2. **Check, then read by path** (race table). Out of scope by the threat model, and the read
-   uses the real path, not the original spelling, so `link/..` (C14) and a link swapped at the
-   leaf are not exploitable; but a parent directory swapped between `realpath` and `readFile` is.
-   Reading through a handle opened non-blocking and verified (`fstat` `dev`/`ino` against the
-   real path, `isFile()`) would close the leaf case and shrink the window, as path-guard does.
-3. **Hard links** pass every path check (C22), as expected: not committable, documented only.
-4. **`link/..`** (C14): `fs.realpath` folds `..` as text before resolving, while the kernel climbs
-   from the link's target. Safe today because every check and read uses the folded, real path;
-   an invariant to keep: never `realpath` one spelling and open another.
+1. **A FIFO hangs the build** (C20, `compileGramFile` and `recipeImage`). `readFile` on a FIFO
+   blocks a libuv thread until a writer appears, and the process cannot even exit. The recipe
+   glob does not list a FIFO, but a `@use`d module or `.gram/config.yaml` can be one. Git cannot
+   commit a FIFO: robustness, not an escape. Guarantee 3 fixes it.
+2. **Check, then read by path** (race table): a parent swapped between `realpath` and `readFile`
+   escapes. Out of the threat model; guarantee 3 narrows the window, nothing in Node closes it.
+3. **Silent fallback**: `realpath(root).catch(() => root)` compares an unresolvable root as
+   written; the module reports it instead.
+4. **Hard links** pass every path check (C22): not committable, documented only.
+5. **`link/..`** (C14): `fs.realpath` folds `..` as text before resolving, while the kernel climbs
+   from the link's target. Safe because every check and read uses the folded, real path; an
+   invariant to keep: never `realpath` one spelling and open another.
 
 ## Candidates
 
@@ -133,50 +172,53 @@ of `astroFindsFilePath` refuses it.
 |---|---|---|---|---|---|
 | License | MIT | MIT OR Apache-2.0 | MIT | (Node) | (Go, BSD-3-Clause) |
 | What it is | text containment | lexical check, symlink-aware proof, open-then-verify read | capability root handle: reads, writes, walk, archives, stores | process-wide allow-list | capability root handle |
+| Guarantees (above) | 1 | 1, 2, 3 | 1, 2, 3 (4 claimed on Linux, see #171) | none for untrusted names | 1, 2, 3, 4 |
 | Size, dependencies | 1 file, none | ~100 kB, none | 4.2 MB, 670 files; 11 optional native addons, a Windows `.exe`, `jszip` | none | stdlib |
-| Maturity | stable since 2021 | first release 2026-10-18, 7 versions in 4 days, one author, breaking minors | first release 2026-05-06, 87 versions, breaking migrations | stable flag since Node 22.13 | Go 1.24 (2025-02) |
+| Releases | stable since 2021 | first 2026-10-18, 7 versions in 4 days, one author, breaking minors | first 2026-05-06, 87 versions, breaking migrations | stable flag since Node 22.13 | Go 1.24 (2025-02) |
 | Node / platforms | Node ≥ 12 | Node ≥ 22, ESM; Linux, macOS, Windows in its CI | Node ≥ 22, Bun; native per platform, JS fallbacks "best-effort" | — | Linux, macOS, Windows, WASI |
 | Async | sync | sync resolver (`realpathSync`), async reads | async | — | — |
-| Fits ADR 0012 | yes (= `isInside`) | refuses `..` segments and absolute inputs the image rules accept: needs pre-normalising | `follow-within-root` fits; read-only use of a write-heavy library | no: follows links | no Node binding |
 
-Not shortlisted: `path-is-inside` (text only, unmaintained since 2016), `is-subdir` (text after
-`better-path-resolve`), `resolve-path` (text plus NUL, no links), `contains-path` (text, 2017).
+ADR-0013 scores the two libraries against its objective criteria. Not shortlisted:
+`path-is-inside` (text only, last release 2016), `is-subdir` (text after `better-path-resolve`),
+`resolve-path` (text plus NUL, last release 2018), `contains-path` (text, 2017).
 
-## Proposed API (for the internal refactor, and for any later extraction)
+## Proposed API (internal module, extractable later)
 
-A capability-style root, read-only, async, results instead of exceptions for the expected
-refusals. A sketch, not an implementation:
+No import of Astro, Vite or Gram. Asynchronous, typed, capability-oriented, with structured
+errors of its own; validation and reading are separate calls. A sketch, not an implementation:
 
 ```ts
+type LinkPolicy = 'follow-inside' | 'refuse';
+
+type Refusal =
+  | { kind: 'outside-lexical' | 'outside-real' | 'outside-after-open'; path: string }
+  | { kind: 'missing'; path: string }
+  | { kind: 'not-file' | 'identity-changed' | 'link-refused' | 'loop' | 'invalid'; path: string };
+
 interface ConfinedRoot {
-  /** The trusted root: given absolute, resolved once with `realpath`. */
+  /** The trusted root as given, and its canonical path, resolved once. */
   readonly root: string;
   readonly realRoot: string;
-  /**
-   * Where an untrusted path leads, without reading it. `lexical` refusals touch no filesystem;
-   * `missing` is a result, not an error, so a caller can watch the path.
-   */
-  locate(path: string, options?: { links?: 'follow-inside' | 'refuse' }): Promise<
-    | { kind: 'inside'; path: string; realPath: string; type: 'file' | 'directory' | 'other' }
-    | { kind: 'missing'; path: string }
-    | { kind: 'outside'; path: string; reason: 'lexical' | 'link' | 'absolute' }
-    | { kind: 'unresolvable'; path: string; reason: 'loop' | 'invalid' }
-  >;
-  /** Reads a regular file through a handle opened non-blocking and verified (dev, ino) against `realPath`. */
-  readFile(path: string): Promise<{ kind: 'read'; realPath: string; bytes: Uint8Array } | Refusal>;
-  /** Lists matches without entering any symbolic link (directory or file). */
-  glob(patterns: string[]): Promise<string[]>;
+  /** Guarantees 1 and 2: where an untrusted path leads, without reading it. */
+  locate(path: string, links: LinkPolicy): Promise<{ kind: 'inside'; path: string; realPath: string } | Refusal>;
+  /** Guarantee 3: the bytes of a regular file, read from a verified handle. */
+  readFile(
+    path: string,
+    links: LinkPolicy,
+  ): Promise<{ kind: 'read'; realPath: string; bytes: Uint8Array; noFollow: boolean } | Refusal>;
 }
+
+/** Opening a root fails, never falls back: `root-unavailable` when it cannot be resolved. */
+declare function openRoot(root: string): Promise<ConfinedRoot>;
 ```
 
-- **Generic, in this layer**: lexical containment, real-path containment, the symlink policy, the
-  regular-file check, the verified read, discovery that enters no link, `missing` as a result.
-- **Adapter, in astro-gram**: the `image` grammar, `./` prefixing, alias and package refusal, the
-  `/@` namespace, `publicDir`-then-`root` order, the `astroFindsFilePath` round trip, watcher
-  paths, `ASTRO_GRAM_*` codes and their locations, the dev-mode kept-entry rules.
-- **Not promised**: race freedom (Node has no `openat`/`O_NOFOLLOW`-per-component API; only a
-  native addon or Node core could give Go's guarantee), sandboxing, hard-link refusal by default,
-  correctness on case-insensitive or normalising filesystems, Windows semantics until tested.
+- **In the module**: guarantees 1 to 3, the link policy, `missing` as a result, `noFollow`
+  reported (false where the platform lacks `O_NOFOLLOW`), its own tests from this corpus.
+- **In astro-gram's adapters**: the `image` grammar, `..` and alias refusal, `./` prefixing, the
+  `/@` namespace, `publicDir`-then-`root` order, the `astroFindsFilePath` round trip, discovery
+  (tinyglobby, `followSymbolicLinks: false`), watcher paths, `ASTRO_GRAM_*` codes and locations.
+- **Not promised**: guarantee 4, sandboxing, hard-link refusal, correctness on case-insensitive
+  or normalising filesystems, Windows semantics until tested.
 
 ## Not tested
 
@@ -184,6 +226,7 @@ interface ConfinedRoot {
   letters, UNC, `\`, reparse points, 8.3 names, device names), network and FUSE filesystems,
   Bun as the runtime.
 - Concurrent mutation other than one parent-directory swap; any race against Vite's later read.
-- A real `astro build` or `astro dev`: the spike tests the primitives, not the loader; #138's
-  build probes remain the evidence for the loader.
+- A real `astro build` or `astro dev`: the spike calls `compileGramFile` and `recipeImage`, not the
+  loader; `test/integration/image-escape-build.test.ts` and #138's probes remain the evidence
+  for the loader.
 - fs-safe's `openat2` path: why `readText` leaked with the addon loaded.
