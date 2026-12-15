@@ -943,7 +943,14 @@ would leave the collection, but it does not sanitize what an author writes.
 - **Confined:** every file, `.gram/config.yaml` included, is read through its real path
   (`realpath`) and refused unless it lies inside `base`, so a symbolic link pointing outside fails
   `astro build` with an `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the
-  recipe, or reads no aliases for the config file). `@use`
+  recipe, or reads no aliases for the config file). The content is read from a handle opened
+  without following a final link and without blocking, kept only when it is a regular file and
+  the one the path leads to when checked again: a `@use`d module that is a FIFO or a directory
+  fails with `ASTRO_GRAM_PATH_NOT_FILE` (a `.gram/config.yaml` with `ASTRO_GRAM_CONFIG_INVALID`)
+  instead of hanging the build. A `base` that does not exist, is not a directory or cannot be
+  resolved fails the load with `ASTRO_GRAM_BASE_UNAVAILABLE`. These checks hold at the time they
+  run: they are not atomic, a hard link is the file it links to, and a process changing the tree
+  during the build is outside what they guard against (ADR-0013). `@use`
   specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
   `base`. A local `image` must lie inside `base` too, and a `/…` image inside the Astro project
   (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, see [Images](#images)).

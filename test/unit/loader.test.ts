@@ -212,6 +212,18 @@ describe('gramLoader', () => {
     expect(entries.has('deleted-recipe')).toBe(false);
   });
 
+  it('fails on a base directory that does not exist instead of loading nothing', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/no-such-base' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      'test/fixtures/no-such-base/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory does not exist.',
+    );
+    await expect(loading).rejects.not.toThrow(repoRoot);
+    expect(entries.size).toBe(0);
+  });
+
   it('fails with the path, line and column of every invalid recipe', async () => {
     const { context, entries } = createContext(repoRoot);
 

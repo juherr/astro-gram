@@ -25,7 +25,8 @@ import {
 import { GramVersionMismatchError, gramVersionMismatches } from './gram-resolution.ts';
 import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
-import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
+import { isInside } from './confinement.ts';
+import { astroFindsFilePath, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 

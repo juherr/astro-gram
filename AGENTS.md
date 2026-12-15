@@ -119,6 +119,13 @@ The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro
   keeps a reverse index of dependents to recompile only affected recipes, and logs invalid recipes
   instead of throwing; in build/sync any error throws a `GramLoadError` (`diagnostics.ts`) with
   file/line/column and an `ASTRO_GRAM_*` code.
+- `confinement.ts` is the internal confinement adapter of ADR-0013 (no Astro, Vite or Gram
+  import): `openRoot()` resolves a trusted root once (a `RootUnavailableError`, never a
+  fallback), `locate()` gives where an untrusted path leads (lexical, then canonical path) and
+  `readFile()` reads a regular file from a verified handle; refusals are structured
+  (`outside-lexical`, `outside-real`, `missing`, `not-file`…) and the callers map them to
+  `ASTRO_GRAM_*` codes. `test/confinement-contract.ts` holds its contract tests, which any
+  implementation behind it (later `@osdlc/path-guard`) must pass unchanged.
 - `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` resolves the
   `image` frontmatter key; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
   collection schemas.

@@ -5,12 +5,12 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { access, realpath } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
 import { errorDiagnostic, frontmatterLine, type GramDiagnostic } from './diagnostics.ts';
 import { IMAGE_KEY, recipeMetadata } from './meta.ts';
-import { isInside } from './paths.ts';
+import { openRoot, RootUnavailableError } from './confinement.ts';
 import { hasHttpScheme, isHttpUrl } from './url.ts';
 
 export interface RecipeImage {
@@ -141,10 +141,13 @@ export async function recipeImage(
       located,
     ),
   };
-  // Refused before any probe, so nothing outside the base is read or watched.
-  if (!isInside(resolve(base), path)) return outsideBase;
+  // The adapter refuses a path leaving the base before any probe, so nothing outside it is read
+  // or watched; symbolic links are resolved against the canonical base, as for recipes and
+  // modules (compile.ts). A base that cannot be resolved throws a `RootUnavailableError`.
+  const place = await (await openRoot(base)).locate(path, 'follow-inside');
+  if (place.kind === 'outside-lexical' || place.kind === 'outside-real') return outsideBase;
   // Never deferred to Vite, which would resolve a missing bare value as an alias or a package.
-  if (!(await exists(path))) {
+  if (place.kind !== 'inside') {
     return {
       file: path,
       diagnostic: errorDiagnostic(
@@ -156,9 +159,6 @@ export async function recipeImage(
       ),
     };
   }
-  // Symbolic links are only resolved here, against the real base, as for recipes and modules (compile.ts).
-  const realBase = await realpath(base).catch(() => base);
-  if (!isInside(realBase, await realpath(path))) return outsideBase;
   return { src: relativePath ? src : `./${src}`, file: path };
 }
 
@@ -178,21 +178,19 @@ async function projectImage(
   src: string,
   { root, publicDir }: ImageDirectories,
 ): Promise<{ place: 'inside'; file: string } | { place: 'outside' | 'missing' }> {
-  const publicPath = resolve(publicDir, `.${src}`);
   // Vite serves the public file first, so a link there decides on its own: no fallback to the root.
-  if (isInside(resolve(publicDir), publicPath) && (await exists(publicPath))) {
-    const realPublic = await realpath(publicDir).catch(() => publicDir);
-    return isInside(realPublic, await realpath(publicPath))
-      ? { place: 'inside', file: publicPath }
-      : { place: 'outside' };
-  }
-  const rootPath = resolve(root, `.${src}`);
+  // A project without a public directory has no public file; any other unreadable one throws.
+  const publicRoot = await openRoot(publicDir).catch((error: unknown) => {
+    if (error instanceof RootUnavailableError && error.reason === 'missing') return undefined;
+    throw error;
+  });
+  const publicFile = publicRoot && (await publicRoot.locate(`.${src}`, 'follow-inside'));
+  if (publicFile?.kind === 'inside') return { place: 'inside', file: publicFile.path };
+  if (publicFile?.kind === 'outside-real') return { place: 'outside' };
   // Refused before any probe, like a relative path leaving the base.
-  if (!isInside(resolve(root), rootPath)) return { place: 'outside' };
-  if (await exists(rootPath)) {
-    const realRoot = await realpath(root).catch(() => root);
-    return isInside(realRoot, await realpath(rootPath)) ? { place: 'inside', file: rootPath } : { place: 'outside' };
-  }
+  const rootFile = await (await openRoot(root)).locate(`.${src}`, 'follow-inside');
+  if (rootFile.kind === 'inside') return { place: 'inside', file: rootFile.path };
+  if (rootFile.kind === 'outside-lexical' || rootFile.kind === 'outside-real') return { place: 'outside' };
   return { place: (await exists(src)) ? 'outside' : 'missing' };
 }
 

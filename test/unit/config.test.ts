@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -131,6 +132,55 @@ describe('readGramConfig confinement', () => {
       paths: { bases: './shared/bases' },
       diagnostics: [],
     });
+  });
+
+  it('refuses a config file that is a FIFO instead of hanging on it', async () => {
+    execFileSync('mkfifo', [join(project, '.gram/config.yaml')]);
+
+    expect(await readGramConfig(project)).toEqual({
+      diagnostics: [
+        {
+          severity: 'error',
+          code: 'ASTRO_GRAM_CONFIG_INVALID',
+          file: '.gram/config.yaml',
+          message: 'The file is not a regular file (a directory, a FIFO or a device).',
+        },
+      ],
+    });
+  });
+
+  it('reports a config file caught in a link loop as unreadable', async () => {
+    await symlink('config.yaml', join(project, '.gram/config.yaml'));
+
+    expect((await readGramConfig(project)).diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'ASTRO_GRAM_CONFIG_INVALID',
+        message: expect.stringMatching(/could not be read: ELOOP/),
+      }),
+    ]);
+  });
+
+  it('refuses a config path that is a directory', async () => {
+    await mkdir(join(project, '.gram/config.yaml'));
+
+    expect((await readGramConfig(project)).diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'ASTRO_GRAM_CONFIG_INVALID',
+        message: expect.stringMatching(/not a regular file/),
+      }),
+    ]);
+  });
+
+  it.each([
+    ['is missing', 'no-such-project', 'The base directory does not exist.'],
+    ['is a file', 'outside/config.yaml', 'The base directory is not a directory.'],
+  ])('reports a base directory that %s instead of comparing it as written', async (_, path, message) => {
+    const config = await readGramConfig(join(dir, path));
+
+    expect(config).toEqual({
+      diagnostics: [{ severity: 'error', code: 'ASTRO_GRAM_BASE_UNAVAILABLE', file: '.', message }],
+    });
+    expect(JSON.stringify(config)).not.toContain(dir);
   });
 
   it('reads nothing when the config file is a dangling symlink', async () => {

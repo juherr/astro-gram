@@ -5,7 +5,21 @@ All notable changes to astro-gram are documented in this file, in the
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** fail the load with an `ASTRO_GRAM_BASE_UNAVAILABLE` error when the loader's `base`
+  does not exist, is not a directory or cannot be resolved, instead of comparing it as written and
+  loading no recipe (ADR-0013)
+- Read recipes, their `@use`d modules and `.gram/config.yaml` through an internal confinement
+  adapter (`src/confinement.ts`, ADR-0013): a verified read from a handle opened with
+  `O_NOFOLLOW` and `O_NONBLOCK`, kept only when it is a regular file and the one the path leads to
+  when checked again; `image` values are located through the same adapter
+
 ### Fixed
+
+- Refuse a `@use`d module that is not a regular file (a FIFO, a directory) with an
+  `ASTRO_GRAM_PATH_NOT_FILE` error, and a `.gram/config.yaml` that is not one with
+  `ASTRO_GRAM_CONFIG_INVALID`, instead of hanging the build on a FIFO
 
 - Leave intermediate preparations declared on a step (`->&fond{}`) out of the `HowToStep` text of the
   JSON-LD, as the native `GramSteps` view does, instead of appending their names to it

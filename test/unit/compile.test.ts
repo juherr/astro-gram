@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -368,6 +369,45 @@ describe('compileGramFile path confinement', () => {
 
     expect(result.diagnostics).toEqual([]);
     expect(result.dependencies.map((d) => d.path)).toEqual(['_alias.gram', 'uses-alias.gram']);
+  });
+
+  it('refuses a module that is a FIFO instead of hanging on it', async () => {
+    execFileSync('mkfifo', [join(base, '_fifo.gram')]);
+    await writeFile(join(base, 'uses-fifo.gram'), recipe('@use "./_fifo.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+
+    const result = await compileGramFile(join(base, 'uses-fifo.gram'), { root: base });
+
+    expect(result.diagnostics).toContainEqual({
+      severity: 'error',
+      code: 'ASTRO_GRAM_PATH_NOT_FILE',
+      message: expect.stringContaining('"_fifo.gram" is not a regular file'),
+      file: 'uses-fifo.gram',
+      line: 4,
+      column: 1,
+    });
+    expect(result.diagnostics.map((d) => d.code)).not.toContain('MODULE_NOT_FOUND');
+    expect(result.dependencies.map((d) => d.path)).toEqual(['uses-fifo.gram']);
+    expect(result.missing).toEqual(['_fifo.gram']);
+  });
+
+  it('refuses a module that is a directory', async () => {
+    await mkdir(join(base, '_dir.gram'));
+    await writeFile(join(base, 'uses-dir.gram'), recipe('@use "./_dir.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+
+    const result = await compileGramFile(join(base, 'uses-dir.gram'), { root: base });
+
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ severity: 'error', code: 'ASTRO_GRAM_PATH_NOT_FILE', file: 'uses-dir.gram', line: 4 }),
+    );
+  });
+
+  it('fails on a base directory that cannot be resolved instead of comparing it as written', async () => {
+    const missing = join(dir, 'no-such-base');
+
+    await expect(compileGramFile(join(missing, 'a.gram'), { root: missing })).rejects.toMatchObject({
+      kind: 'root-unavailable',
+      reason: 'missing',
+    });
   });
 
   it('accepts a base directory that is itself a symlink', async () => {
