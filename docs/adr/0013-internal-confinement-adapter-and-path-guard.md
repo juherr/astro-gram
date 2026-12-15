@@ -1,6 +1,6 @@
 ---
-title: "Consolidate filesystem confinement in an internal, extractable module, and refuse `..` in images"
-description: "A generic confinement module inside astro-gram, with no Astro, Vite or Gram dependency: lexical validation, canonical-path confinement and a verified regular-file read, never claimed atomic; image values lose `..`; Astro and Vite rules stay in astro-gram's adapters."
+title: "Confine files through an internal adapter, aiming at @osdlc/path-guard, and refuse `..` in images"
+description: "An internal confinement adapter with a stable contract, implemented in-house first, then by @osdlc/path-guard once contributions upstream meet the integration criteria; never claimed atomic; image values lose `..`."
 type: adr
 category: security
 tags:
@@ -25,7 +25,7 @@ related:
   - 0002-delegate-to-official-gram-packages.md
 ---
 
-# ADR-0013: Consolidate filesystem confinement in an internal, extractable module, and refuse `..` in images
+# ADR-0013: Confine files through an internal adapter, aiming at @osdlc/path-guard, and refuse `..` in images
 
 ## Status
 
@@ -88,41 +88,61 @@ README excludes a concurrent hostile writer, so the first three are what astro-g
 
 ### Secondary Decision Drivers
 
-1. **Extractable, not extracted**: a second consumer would get the module without a rewrite.
-2. **Dependencies judged on objective criteria** (below), not on age alone.
+1. **Keep the security contract, share the primitives**: astro-gram owns what it promises; the
+   generic primitives are worth maintaining with other projects rather than alone.
+2. **Dependencies judged on objective criteria** (below), not on age or size alone: a small
+   library is easier to audit, which is not a guarantee in itself.
+3. **`@osdlc/path-guard` is a fitting base**: it already offers `realPathInside`,
+   `existingPathInside`, `openContainedFile`, `readContainedFile`, `nodeGuard` and
+   `nodeResolver`, with a Rust twin sharing one conformance fixture; it is young enough
+   (0.3.1) for contributions to shape its architecture.
 
 ## Considered Options
 
-### Option 1: An internal generic module, extractable later
+### Option 1: An internal adapter with a stable contract, path-guard as the upstream target
 
-**Description**: one module in `src/` (a file or a folder) that the loader's adapters call.
+**Description**: three layers. astro-gram keeps its business rules (Astro, Vite, Gram); they call
+an internal confinement adapter whose contract is astro-gram's; the adapter is implemented with
+`node:` modules first, and with `@osdlc/path-guard`'s primitives once they meet the integration
+criteria, after contributing upstream what they lack.
 
-**Technical Characteristics**:
-- No import of Astro, Vite or Gram; nothing but `node:` modules (or a dependency that meets the
-  criteria below, behind the same API).
+```
+astro-gram           business rules: Astro, Vite, Gram (image.ts, compile.ts, config.ts, loader.ts)
+  internal adapter   stable contract, independent of any library
+    implementation   node:fs first; later @osdlc/path-guard (generic security primitives)
+      Node.js filesystem
+```
+
+**Technical Characteristics** (the adapter's contract):
+- No import of Astro, Vite or Gram.
 - Asynchronous, typed, capability-oriented: a root opened once (its canonical path resolved
   once, failing with a structured error), then `locate(path)` (guarantees 1 and 2, `missing` as
   a result) and `readFile(path)` (guarantee 3).
 - Structured errors of its own (`outside-lexical`, `outside-real`, `missing`, `not-file`,
-  `identity-changed`, `root-unavailable`…), mapped to `ASTRO_GRAM_*` diagnostics by the callers.
+  `identity-changed`, `root-unavailable`…), mapped to `ASTRO_GRAM_*` diagnostics by the callers;
+  a library's errors never reach the callers.
 - An explicit symbolic-link policy per call (`follow-inside` or `refuse`), no default hidden in
   the callers.
-- `O_NOFOLLOW` where the platform defines it; where it does not (Windows), the module says so in
-  its result instead of dropping the flag silently.
-- Its own tests, from the spike's corpus, runnable without Astro, on every platform CI offers.
+- `O_NOFOLLOW` where the platform defines it; where it does not (Windows), the result says so
+  instead of dropping the flag silently.
+- Contract tests from the spike's corpus, runnable without Astro, run against whichever
+  implementation sits behind the adapter: swapping in path-guard must pass them unchanged.
 - Not a workspace package or a repository of its own.
 
 **Advantages**:
-- Closes limitations 1 to 3; one place to review.
-- Extraction later is moving a folder.
+- Closes limitations 1 to 3 now, without a new dependency.
+- astro-gram keeps the security contract; the generic primitives can be shared upstream.
+- Switching implementation, or staying in-house, changes no caller.
 
 **Disadvantages**:
-- Our code at the boundary, unless a library meets the criteria.
+- Our code at the boundary until path-guard meets the criteria; upstream work with no
+  guarantee of acceptance.
 
 **Risk Assessment**:
 - **Technical Risk**: Low. Same rules; the corpus and ADR 0012's tests pin them.
-- **Schedule Risk**: Low. One pull request for the module, one per caller if needed.
-- **Ecosystem Risk**: Low.
+- **Schedule Risk**: Medium. Contributions follow the upstream maintainer's pace.
+- **Ecosystem Risk**: Low. No dependency until the criteria hold; the in-house implementation
+  stays the fallback.
 
 ### Option 2: An external package now, the Astro rules in an optional module
 
@@ -154,8 +174,9 @@ and `image.ts`.
 **Disadvantages**:
 - Ties every caller to one library's API and errors; neither library meets the criteria yet
   (table below).
+- Takes path-guard as it is, without contributing what astro-gram needs.
 
-**Disqualifying Factor** (if applicable): a library may sit behind Option 1's API instead.
+**Disqualifying Factor** (if applicable): a library sits behind Option 1's adapter instead.
 
 **Risk Assessment**:
 - **Ecosystem Risk**: Medium.
@@ -180,14 +201,37 @@ and `image.ts`.
 
 Option 1, proposed:
 
-1. A generic, internal confinement module, with the properties of Option 1, provides guarantees
-   1 to 3 and never claims guarantee 4. The silent `realpath(root)` fallback goes: a root that
-   cannot be resolved is an error.
-2. An image value may not carry a `..` segment, whatever its form, refused unprobed with
+1. **Short term**: an internal confinement adapter, with the contract of Option 1 and no new
+   dependency, provides guarantees 1 to 3 and never claims guarantee 4. The silent
+   `realpath(root)` fallback goes: a root that cannot be resolved is an error.
+2. **Medium term**: contribute to `@osdlc/path-guard` what astro-gram needs, in this order:
+
+| Priority | Contribution upstream |
+|---|---|
+| P1 | an entirely asynchronous resolution API (today `nodeGuard` resolves with `realpathSync`) |
+| P1 | a stronger verified read (`O_NOFOLLOW`, regular-file check) and precise documentation of the residual guarantees (the out-back-out parent swap, hard links) |
+| P1 | tests enriched with the spike's generic corpus |
+| P2 | a capability-oriented API with a reusable canonical root |
+| P2 | stronger Linux, macOS and Windows tests |
+| P2 | clarified symbolic-link resolution policies |
+| P3 | API stabilisation towards 1.0 |
+
+   Contributions carry only generic, synthetic material: nothing from the Astro report of #149
+   or the fs-safe finding of #171 until their disclosure is decided. The spike code is
+   GPL-3.0-or-later and its only author is the maintainer; contributing it under path-guard's
+   MIT OR Apache-2.0 is his decision, made per contribution.
+3. **Eventually**: the adapter's implementation switches to path-guard's primitives when it meets
+   every integration criterion below and passes the adapter's contract tests unchanged.
+   Adoption depends on the guarantees the tests demonstrate, never on the library's size or
+   reputation.
+4. **Fallback**: if the upstream collaboration does not succeed, the in-house implementation
+   stays; nothing in the callers changes either way.
+5. An image value may not carry a `..` segment, whatever its form, refused unprobed with
    `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`; the rest of ADR 0012's resolution table is unchanged.
-3. ADR 0012's Astro and Vite rules (grammar, `/@`, `publicDir` then `root`, alias refusal,
-   `astroFindsFilePath`, watcher paths) stay in astro-gram's adapters, on top of the module.
-4. A dependency may implement the module's primitives when it meets every criterion:
+6. ADR 0012's Astro and Vite rules (grammar, `/@`, `publicDir` then `root`, alias refusal,
+   `astroFindsFilePath`, watcher paths) stay in astro-gram, above the adapter.
+
+Integration criteria, assessed today:
 
 | Criterion | What is checked | `@osdlc/path-guard` 0.3.1 | `@openclaw/fs-safe` 0.29.0 |
 |---|---|---|---|
@@ -200,17 +244,17 @@ Option 1, proposed:
 | Dependency chain | runtime dependencies, provenance | none | `jszip`, 11 optional native packages |
 | Its own claims hold | the matrix agrees with its README | yes (its TSDoc documents the race) | not yet: #171 |
 
-Neither meets every criterion today; the module starts as our code. Revisit extraction when a
-second concrete consumer appears.
+Neither library meets every criterion today; path-guard is the target, fs-safe is not pursued.
 
 ## Consequences
 
 ### Positive
 
-1. **A FIFO or a directory no longer hangs or crashes a read**; a final link swapped in after
+1. **The security contract stays astro-gram's**, while the generic primitives can be shared.
+2. **A FIFO or a directory no longer hangs or crashes a read**; a final link swapped in after
    the check is refused (`O_NOFOLLOW`).
-2. **Explicit failures**: an unresolvable root is reported, not compared as written.
-3. **Honest guarantees**: the documentation names what the module does not prove.
+3. **Explicit failures**: an unresolvable root is reported, not compared as written.
+4. **Honest guarantees**: the documentation names what the adapter does not prove.
 
 ### Negative
 
@@ -218,7 +262,7 @@ second concrete consumer appears.
    folder, or into `src/assets/` and write `/src/…`.
 2. **Races remain**: a parent swapped out, back and out again still leaks (6 in 10 000 racing
    reads for the proposed read, 0 for Go). Out of the threat model; documented.
-3. **Vite still reads by path later**: an accepted image is reopened by Vite, outside the module.
+3. **Vite still reads by path later**: an accepted image is reopened by Vite, outside the adapter.
 
 ### Neutral
 
@@ -230,13 +274,15 @@ The spike's acceptance criteria are met by the spike README (threat model, inven
 candidates, API and boundary, untested platforms), the reproducible matrix and this record.
 Follow-ups, once this ADR is accepted:
 
-- P1: the internal module and its verified read; the callers moved to it.
+- P1: the internal adapter, its in-house implementation and contract tests; the callers moved to it.
+- P1: the upstream contributions to `@osdlc/path-guard` of the Decision's table, starting with
+  an issue there that proposes them.
 - P1: #171, `@openclaw/fs-safe`'s behaviour under concurrent swaps, independent of #149.
 - P1: ADR 0012's real `astro build` / `astro dev` regression tests kept as they are, images included.
 - P1: refuse `..` in image values.
 - P2: the corpus reused by the property-based tests of #96.
-- P2: the module's tests on Linux, macOS and Windows.
-- P3: extraction, when a second consumer appears.
+- P2: the adapter's contract tests on Linux, macOS and Windows.
+- P3: the switch to path-guard behind the adapter, once the criteria hold.
 
 ## Related Decisions
 
@@ -252,6 +298,8 @@ Follow-ups, once this ADR is accepted:
 - `spikes/fs-confinement/README.md` - threat model, inventory, findings, candidates, API sketch.
 - `spikes/fs-confinement/results/linux-x64.md` - the recorded matrix.
 - [Issue #96](https://github.com/juherr/astro-gram/issues/96) - property-based tests.
+- [@osdlc/path-guard](https://www.npmjs.com/package/@osdlc/path-guard) and its
+  [repository](https://github.com/osdlc/osdlc/tree/main/packages/ts/path-guard) - the upstream target.
 - [Go `os.Root`](https://pkg.go.dev/os#Root) - the reference for guarantee 4.
 
 ## More Information
@@ -272,8 +320,9 @@ Follow-ups, once this ADR is accepted:
 |---------|-------|-------|------------|
 | Spike evidence recorded | spikes/fs-confinement/ | - | compliant |
 | Known corpus unaffected by the `..` refusal | carnet-de-saveurs recipes/ | - | compliant |
-| Internal module, verified read, `..` refusal | src/paths.ts, src/compile.ts, src/config.ts, src/image.ts | - | pending |
+| Internal adapter, verified read, `..` refusal | src/paths.ts, src/compile.ts, src/config.ts, src/image.ts | - | pending |
 
-**Summary:** Proposed with the spike's evidence, after the maintainer's review of PR #170.
+**Summary:** Proposed with the spike's evidence, after the maintainer's reviews of PR #170
+(internal adapter, upstream strategy for `@osdlc/path-guard`).
 
 **Action Required:** Approve or amend, then open the implementation issues.

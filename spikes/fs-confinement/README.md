@@ -1,17 +1,19 @@
 # Spike: a reusable filesystem confinement library? (#169)
 
 Time-boxed research for [#169](https://github.com/juherr/astro-gram/issues/169), recorded as
-[ADR-0013](../../docs/adr/0013-internal-filesystem-confinement-module.md) (proposed). This
+[ADR-0013](../../docs/adr/0013-internal-confinement-adapter-and-path-guard.md) (proposed). This
 folder is evidence, not part of the package: it is outside `files`, the vitest projects, the
 `tsconfig.json` program, Semgrep's targets and `bun.lock`, and changes no gate or confinement
 rule.
 
-**Outcome** (after the maintainer's review of PR #170): a generic confinement module, internal
-to astro-gram and extractable later, with no Astro, Vite or Gram dependency; it provides lexical
-validation, canonical-path confinement and a verified regular-file read, and does not claim
-atomic confinement. `..` is refused in image values. The Astro and Vite rules stay in
-astro-gram's adapters. A dependency may implement the primitives once it meets ADR-0013's
-criteria; none does today.
+**Outcome** (after the maintainer's reviews of PR #170): astro-gram's Astro, Vite and Gram
+rules call an internal confinement adapter whose contract is astro-gram's (no Astro, Vite or Gram
+dependency; lexical validation, canonical-path confinement and a verified regular-file read; no
+claim of atomic confinement). It is implemented in-house first; astro-gram contributes upstream
+to `@osdlc/path-guard` what it lacks (an async API, a stronger verified read and documented
+residual guarantees, this corpus as tests, a capability API, cross-platform tests), and switches
+the adapter to it once the integration criteria hold, keeping the in-house implementation
+otherwise. `..` is refused in image values.
 
 ## Run it
 
@@ -182,7 +184,7 @@ ADR-0013 scores the two libraries against its objective criteria. Not shortliste
 `path-is-inside` (text only, last release 2016), `is-subdir` (text after `better-path-resolve`),
 `resolve-path` (text plus NUL, last release 2018), `contains-path` (text, 2017).
 
-## Proposed API (internal module, extractable later)
+## Proposed API (the internal adapter's contract)
 
 No import of Astro, Vite or Gram. Asynchronous, typed, capability-oriented, with structured
 errors of its own; validation and reading are separate calls. A sketch, not an implementation:
@@ -212,7 +214,7 @@ interface ConfinedRoot {
 declare function openRoot(root: string): Promise<ConfinedRoot>;
 ```
 
-- **In the module**: guarantees 1 to 3, the link policy, `missing` as a result, `noFollow`
+- **Behind the adapter** (in-house, later `@osdlc/path-guard`): guarantees 1 to 3, the link policy, `missing` as a result, `noFollow`
   reported (false where the platform lacks `O_NOFOLLOW`), its own tests from this corpus.
 - **In astro-gram's adapters**: the `image` grammar, `..` and alias refusal, `./` prefixing, the
   `/@` namespace, `publicDir`-then-`root` order, the `astroFindsFilePath` round trip, discovery
