@@ -25,6 +25,7 @@ summarize the same decisions for daily work.
 | [0010](0010-inbound-outbound-contributions-without-cla-or-dco.md) | Accept contributions inbound = outbound, without a CLA or DCO | accepted |
 | [0011](0011-consolidated-ci-quality-gates.md) | Consolidate the mandatory CI checks into one aggregate gate per workflow | accepted |
 | [0012](0012-confine-local-files-to-the-loader-base.md) | Confine the image files and the recipe discovery to the loader base | accepted |
+| [0013](0013-keep-filesystem-confinement-in-astro-gram.md) | Keep filesystem confinement in astro-gram, without a library of its own or a dependency | proposed |
 
 ## Status
 
