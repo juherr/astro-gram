@@ -46,7 +46,7 @@ async function write(path: string, content: string | Buffer): Promise<void> {
 interface Site {
   /** The `image` value of the recipe, given the site root. */
   image: (root: string) => string;
-  /** The recipe folder, relative to the base. Defaults to `galette`. */
+  /** The recipe folder, relative to the base. Defaults to `galette`; `''` is the base itself. */
   folder?: string;
   /** A file to create in the recipe folder, named literally. */
   literal?: string;
@@ -110,7 +110,7 @@ describe('build with an image value that would escape the base', () => {
   // The control for every case below: the same site, with an image inside the base, builds and
   // emits that image, so a refusal there cannot come from a harness that builds nothing.
   it('builds a recipe whose image lies inside the base and emits that image', async () => {
-    await createSite({ image: () => '../photo.png', page: PHOTO_PAGE });
+    await createSite({ image: () => './photo.png', folder: '', page: PHOTO_PAGE });
 
     await build({ root, logLevel: 'silent' });
 
@@ -125,6 +125,8 @@ describe('build with an image value that would escape the base', () => {
 
   // Each value made a real build emit the secret file before astro-gram refused it.
   it.each<[string, Site, string]>([
+    // ADR 0013: no image value climbs, even to a file of the base that the build would emit.
+    ['a `../` path to a file inside the base', { image: () => '../photo.png' }, 'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL'],
     [
       'a query whose `..` lead the checks back into the base',
       { image: () => '../../../../secret/secret.png?a=&/../../src/content/recipes/photo.png' },

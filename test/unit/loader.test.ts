@@ -723,7 +723,7 @@ describe('gramLoader in dev', () => {
     expect((entries.get('galette')?.data as { image?: unknown }).image).toBe('./photos/galette.jpg');
   });
 
-  it('logs an image outside the base without failing, and does not watch it', async () => {
+  it('logs an image climbing with `..` without failing, and does not watch it', async () => {
     await writeFile(
       join(recipes, 'galette.gram'),
       "---\ntitle: 'Galette'\nimage: ../photos/galette.jpg\n---\n[Mélanger] @farine{250g}.\n",
@@ -735,7 +735,7 @@ describe('gramLoader in dev', () => {
     expect(entries.has('galette')).toBe(false);
     expect(logs).toContainEqual({
       level: 'error',
-      message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_OUTSIDE_BASE/),
+      message: expect.stringMatching(/^recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_UNSUPPORTED_URL/),
     });
 
     watcher.emit('add', join(root, 'photos/galette.jpg'));
@@ -1366,11 +1366,25 @@ describe('gramLoader path confinement', () => {
     expect([...entries.keys()].sort()).toEqual(['crepes', 'desserts/flan']);
   });
 
-  it('fails the build on an image that leaves the base directory', async () => {
+  it('fails the build on an image that climbs with `..`, even to a file that exists', async () => {
     await writeFile(join(root, 'outside/secret.png'), 'not really a png');
     await writeFile(
       join(root, 'recipes/galette.gram'),
       '---\ntitle: Galette\nimage: ../outside/secret.png\n---\nMix @flour{250 g}.\n',
+    );
+    const { context } = createContext(root);
+
+    const loading = gramLoader({ base: './recipes' }).load(context);
+
+    await expect(loading).rejects.toThrow(/recipes\/galette\.gram:3:1 error ASTRO_GRAM_IMAGE_UNSUPPORTED_URL: /);
+  });
+
+  it('fails the build on an image whose symbolic link leaves the base directory', async () => {
+    await writeFile(join(root, 'outside/secret.png'), 'not really a png');
+    await symlink(join(root, 'outside/secret.png'), join(root, 'recipes/leak.png'));
+    await writeFile(
+      join(root, 'recipes/galette.gram'),
+      '---\ntitle: Galette\nimage: ./leak.png\n---\nMix @flour{250 g}.\n',
     );
     const { context } = createContext(root);
 

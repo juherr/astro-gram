@@ -5,6 +5,13 @@ All notable changes to astro-gram are documented in this file, in the
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** refuse every `image` value carrying a `..` segment with
+  `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, before any file is read, even one that stays inside the
+  base (`../images/photo.jpg` from a recipe folder): a recipe names its image at or below its
+  folder, or from the project root (ADR-0013, which supersedes ADR-0012)
+
 ### Fixed
 
 - Leave intermediate preparations declared on a step (`->&fond{}`) out of the `HowToStep` text of the
