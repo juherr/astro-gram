@@ -1,15 +1,18 @@
 # Spike: a reusable filesystem confinement library? (#169)
 
 Time-boxed research for [#169](https://github.com/juherr/astro-gram/issues/169), recorded as
-[ADR-0013](../../docs/adr/0013-keep-filesystem-confinement-in-astro-gram.md) (proposed). This
+[ADR-0013](../../docs/adr/0013-path-guard-and-an-external-astro-confinement-module.md) (proposed). This
 folder is evidence, not part of the package: it is outside `files`, the vitest projects, the
 `tsconfig.json` program and `bun.lock`, and changes no gate or confinement rule.
 
-**Recommendation in one line**: no extraction and no new dependency now. The generic part of
-astro-gram's confinement is a four-line function and one pattern repeated four times; what is
-large and hard is Astro- and Vite-specific. Consolidate the pattern internally, fix the two gaps
-the matrix found (non-regular files, check-then-read), and revisit `@osdlc/path-guard` against
-explicit criteria.
+**The spike's own recommendation** was no extraction and no new dependency: the generic part of
+astro-gram's confinement is a four-line function and one pattern repeated four times, and what is
+large and hard is Astro- and Vite-specific.
+
+**The maintainer's decision** (2026-12-15), recorded in ADR-0013: a library that works is
+preferred whatever its age, so `@osdlc/path-guard` provides the generic part; `..` is refused in
+image values (the known corpus has none); and the Astro and Vite rules move to an optional,
+external package, to be proposed upstream to Astro.
 
 ## Run it
 
