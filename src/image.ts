@@ -36,7 +36,7 @@ export interface ImageDirectories {
  * `image()` helper reads a content collection field: an http(s) URL or a
  * public path (`/…`) is left to Astro, any other URL scheme or a network path
  * (`//host`) is refused. Any other value must keep to the `LOCAL_IMAGE`
- * characters. A path starting with `.`, or a bare value without a `..` segment,
+ * characters and may not carry a `..` segment. A path starting with `.`, or a bare value,
  * is relative to the recipe file and must exist; a bare value becomes `./value`.
  * Nothing is left to Vite to resolve as an alias or a package specifier.
  * A local file must lie inside the base directory, symbolic links resolved:
@@ -89,6 +89,17 @@ export async function recipeImage(
       ),
     };
   }
+  // No image climbs (ADR 0013), whatever its form: refused before any probe, even when it would
+  // lead back inside, so that every accepted value names a path at or below where it starts.
+  if (src.split('/').includes('..')) {
+    return {
+      diagnostic: errorDiagnostic(
+        'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
+        `The image ${src} carries a \`..\` segment, which no image value may: name a file at or below the recipe folder (\`./…\` or a bare path), or a file of the project from its root (\`/src/…\`).`,
+        located,
+      ),
+    };
+  }
   if (src.startsWith('/')) {
     // Vite reserves this namespace (`/@fs/`, `/@id/`, `/@vite/`…) and resolves `/@fs/<path>` as that
     // filesystem path, whatever file the project holds at that name: refused before any probe.
@@ -121,16 +132,6 @@ export async function recipeImage(
     };
   }
   const relativePath = src.startsWith('.');
-  // A bare value names a file at or below the recipe folder; one that climbs must say so with `./` or `../`.
-  if (!relativePath && src.split('/').includes('..')) {
-    return {
-      diagnostic: errorDiagnostic(
-        'ASTRO_GRAM_IMAGE_UNSUPPORTED_URL',
-        `The image ${src} climbs with \`..\` from a bare path: start a path that climbs with \`./\` or \`../\`.`,
-        located,
-      ),
-    };
-  }
 
   const { base } = dirs;
   const path = resolve(dirname(entry), src);
