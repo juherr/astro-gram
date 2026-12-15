@@ -87,13 +87,28 @@ describe('confinement adapter under swaps', () => {
     const confined = await openRoot(root);
     const other = await (
       await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
-    ).lstat(join(dir, 'outside', 'a.txt'));
+    ).lstat(join(dir, 'outside', 'a.txt'), { bigint: true });
     vi.mocked(fs.lstat).mockResolvedValueOnce(other);
 
     expect(await confined.readFile('a.txt', 'follow-inside')).toEqual({
       kind: 'identity-changed',
       path: join(root, 'a.txt'),
     });
+  });
+
+  it('compares the identities as BigInt, which keeps large inode numbers exact', async () => {
+    const confined = await openRoot(root);
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    const real = await actual.lstat(join(root, 'a.txt'), { bigint: true });
+    // The same file but its inode, as BigInt: the path is checked with `{ bigint: true }`, so inodes
+    // past 2^53, which two `number`s could round to one value, are compared exactly.
+    const far = Object.assign(Object.create(Object.getPrototypeOf(real) as object) as typeof real, real, {
+      ino: real.ino + 1n,
+    });
+    vi.mocked(fs.lstat).mockResolvedValueOnce(far);
+
+    expect((await confined.readFile('a.txt', 'follow-inside')).kind).toBe('identity-changed');
+    expect(vi.mocked(fs.lstat)).toHaveBeenCalledWith(join(root, 'a.txt'), { bigint: true });
   });
 
   it('reports a read that fails after the open as unreadable, with its cause', async () => {

@@ -155,7 +155,7 @@ describe('readGramConfig confinement', () => {
     expect((await readGramConfig(project)).diagnostics).toEqual([
       expect.objectContaining({
         code: 'ASTRO_GRAM_CONFIG_INVALID',
-        message: expect.stringMatching(/could not be read: ELOOP/),
+        message: 'The file could not be read (ELOOP).',
       }),
     ]);
   });

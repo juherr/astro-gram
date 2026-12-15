@@ -82,6 +82,14 @@ const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
 /** The adapter's refusals of a path whose canonical path is, or became, outside the root. */
 const OUTSIDE: ReadonlySet<string> = new Set(['outside-lexical', 'outside-real', 'outside-after-open']);
+/** The adapter's refusals of a path it could not check: neither missing nor outside. */
+const UNVERIFIABLE: ReadonlySet<string> = new Set([
+  'loop',
+  'invalid',
+  'unreadable',
+  'identity-changed',
+  'link-refused',
+]);
 
 /**
  * Compiles one `.gram` file with the official Gram pipeline (the same one as
@@ -101,6 +109,8 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const outside = new Set<string>();
   /** Files refused because they are not regular files (a directory, a FIFO). */
   const notFiles = new Set<string>();
+  /** Files that could not be checked (a link loop, a permission…), with the error code. */
+  const unverifiable = new Map<string, string | undefined>();
   // Gram looks the `@alias/` of the recipe text up as `paths[alias]`: with no prototype,
   // `@toString/` is undeclared instead of resolving to `Object.prototype.toString` (#112).
   const paths = options.paths && Object.assign(Object.create(null) as Record<string, string>, options.paths);
@@ -113,6 +123,7 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
       if (read.kind !== 'read') {
         if (OUTSIDE.has(read.kind)) outside.add(uri);
         if (read.kind === 'not-file') notFiles.add(uri);
+        if (UNVERIFIABLE.has(read.kind)) unverifiable.set(uri, (read.cause as NodeJS.ErrnoException | undefined)?.code);
         throw new Error(`${uri} cannot be read (${read.kind})`, { cause: read.cause });
       }
       const source = decodeUtf8(read.bytes);
@@ -143,6 +154,14 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
         reported.add(target);
         const message = `"${toRelative(target)}" is not a regular file (a directory, a FIFO or a device): only regular files are read.`;
         return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_NOT_FILE', message }];
+      }
+      if (target !== undefined && unverifiable.has(target)) {
+        if (reported.has(target)) return [];
+        reported.add(target);
+        // The error code only: a system message names absolute paths.
+        const code = unverifiable.get(target);
+        const message = `"${toRelative(target)}" could not be checked${code === undefined ? '' : ` (${code})`}: only files whose place in the base directory is verified are read.`;
+        return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_UNREADABLE', message }];
       }
       return [{ ...diagnostic, message: relativizeMessage(warning.message, root) }];
     },

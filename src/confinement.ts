@@ -104,11 +104,10 @@ export class RootUnavailableError extends Error {
   readonly kind = 'root-unavailable';
   override readonly name = 'RootUnavailableError';
 
-  constructor(
-    readonly root: string,
-    readonly reason: RootUnavailableReason,
-    options?: { cause?: unknown },
-  ) {
+  readonly root: string;
+  readonly reason: RootUnavailableReason;
+
+  constructor(root: string, reason: RootUnavailableReason, options?: { cause?: unknown }) {
     super(
       reason === 'not-directory'
         ? `${root} is not a directory`
@@ -117,6 +116,8 @@ export class RootUnavailableError extends Error {
           : `${root} cannot be resolved: ${(options?.cause as Error | undefined)?.message ?? 'unknown error'}`,
       options,
     );
+    this.root = root;
+    this.reason = reason;
   }
 }
 
@@ -172,14 +173,15 @@ export async function openRoot(root: string): Promise<ConfinedRoot> {
       return errorCode(error) === 'ELOOP' ? { kind: 'identity-changed', path } : failure(path, error);
     }
     try {
-      const stats = await handle.stat();
+      // As BigInt: a large inode number would lose precision as a `number`, and two files compare equal.
+      const stats = await handle.stat({ bigint: true });
       if (!stats.isFile()) return { kind: 'not-file', path };
       // The path checked again: still inside, and still leading to the file opened.
       const again = await locate(input, links);
       if (again.kind !== 'inside') {
         return again.kind === 'outside-real' ? { kind: 'outside-after-open', path } : again;
       }
-      const resolved = await lstat(again.realPath);
+      const resolved = await lstat(again.realPath, { bigint: true });
       if (resolved.dev !== stats.dev || resolved.ino !== stats.ino) return { kind: 'identity-changed', path };
       const bytes = new Uint8Array(await handle.readFile());
       return { kind: 'read', realPath: again.realPath, bytes, noFollow: NO_FOLLOW !== undefined };

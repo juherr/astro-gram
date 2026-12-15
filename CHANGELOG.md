@@ -9,7 +9,8 @@ All notable changes to astro-gram are documented in this file, in the
 
 - **Breaking:** fail the load with an `ASTRO_GRAM_BASE_UNAVAILABLE` error when the loader's `base`
   does not exist, is not a directory or cannot be resolved, instead of comparing it as written and
-  loading no recipe (ADR-0013)
+  loading no recipe; nothing is listed or compiled, and `astro dev` reloads everything once a file
+  appears under `base` (ADR-0013)
 - Read recipes, their `@use`d modules and `.gram/config.yaml` through an internal confinement
   adapter (`src/confinement.ts`, ADR-0013): a verified read from a handle opened with
   `O_NOFOLLOW` and `O_NONBLOCK`, kept only when it is a regular file and the one the path leads to
@@ -23,7 +24,15 @@ All notable changes to astro-gram are documented in this file, in the
 
 - Refuse a `@use`d module that is not a regular file (a FIFO, a directory) with an
   `ASTRO_GRAM_PATH_NOT_FILE` error, and a `.gram/config.yaml` that is not one with
-  `ASTRO_GRAM_CONFIG_INVALID`, instead of hanging the build on a FIFO
+  `ASTRO_GRAM_CONFIG_INVALID`, instead of hanging the build on a FIFO; one that cannot be checked
+  (a link loop, a permission refused) with `ASTRO_GRAM_PATH_UNREADABLE` instead of
+  `MODULE_NOT_FOUND`
+- Refuse an `image` that is not a regular file with `ASTRO_GRAM_IMAGE_NOT_FILE`, checked without
+  opening it, and one that cannot be checked with `ASTRO_GRAM_IMAGE_UNREADABLE`, instead of
+  taking it for a missing file (which kept its entry in `astro dev`) or, for a `/…` public path,
+  looking it up in the project root
+- Name system errors in diagnostics by their code only (`ELOOP`), never by their message, which
+  holds absolute paths
 - Leave intermediate preparations declared on a step (`->&fond{}`) out of the `HowToStep` text of the
   JSON-LD, as the native `GramSteps` view does, instead of appending their names to it
 

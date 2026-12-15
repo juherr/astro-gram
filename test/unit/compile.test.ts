@@ -401,6 +401,26 @@ describe('compileGramFile path confinement', () => {
     );
   });
 
+  it('refuses a module it cannot check (a link loop) without naming an absolute path', async () => {
+    await symlink('_loop2.gram', join(base, '_loop1.gram'));
+    await symlink('_loop1.gram', join(base, '_loop2.gram'));
+    await writeFile(join(base, 'uses-loop.gram'), recipe('@use "./_loop1.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+
+    const result = await compileGramFile(join(base, 'uses-loop.gram'), { root: base });
+
+    expect(result.diagnostics).toEqual([
+      {
+        severity: 'error',
+        code: 'ASTRO_GRAM_PATH_UNREADABLE',
+        message: expect.stringContaining('"_loop1.gram" could not be checked (ELOOP)'),
+        file: 'uses-loop.gram',
+        line: 4,
+        column: 1,
+      },
+    ]);
+    expect(JSON.stringify(result.diagnostics)).not.toContain(dir);
+  });
+
   it('fails on a base directory that cannot be resolved instead of comparing it as written', async () => {
     const missing = join(dir, 'no-such-base');
 

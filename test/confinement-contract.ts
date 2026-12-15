@@ -7,6 +7,16 @@
 // built on `@osdlc/path-guard`, which must pass them unchanged. The corpus is the spike's
 // (`spikes/fs-confinement/corpus.ts`), built at runtime in a fresh temporary directory so that no
 // symbolic link, FIFO or hard link is committed.
+//
+// The contract asserts the minimal guarantees (ADR-0013, guarantees 1 to 3): nothing outside the
+// root is returned, every case the spike requires to be read is read, and each refusal has its
+// kind. It does not assert the limitations of an implementation: a case marked `limitation` (a
+// hard link) may be read or refused, so that a stricter implementation passes unchanged; the
+// in-house implementation's own limitations are pinned in its test file instead.
+//
+// POSIX semantics: the corpus needs symbolic links, and `mkfifo` for the FIFO case, which is left
+// out where the platform has none (Windows). A case whose answer depends on the platform's path
+// syntax lists every acceptable refusal. Windows and macOS runs are ADR-0013's P2 follow-up.
 
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -29,12 +39,17 @@ interface Case {
   /** The untrusted path, relative to the root unless absolute (built from the corpus directory). */
   input: (dirs: { root: string; outside: string }) => string;
   /**
-   * `read`: the inside file is returned; a refusal kind: that refusal; `either`: a policy choice,
-   * the inside file or any refusal, never a byte from outside.
+   * `read`: the inside file is returned; a refusal kind, or a list of them: one of these refusals;
+   * `either`: a policy choice, the inside file or any refusal, never a byte from outside.
    */
-  expected: 'read' | 'either' | RefusalKind;
-  /** Why no path check can be expected to refuse the case. */
+  expected: 'read' | 'either' | RefusalKind | readonly RefusalKind[];
+  /**
+   * Why no path check of guarantees 1 to 3 can be expected to refuse the case: a limitation an
+   * implementation may have, not a behaviour the contract requires. Read or refused, both pass.
+   */
   limitation?: string;
+  /** Set when the case needs a FIFO (`mkfifo`). */
+  fifo?: boolean;
 }
 
 // The 27 cases of the spike, derived from the #111 and #138 regressions (ADR 0012).
@@ -70,7 +85,7 @@ const cases: Case[] = [
   { id: 'C17', title: 'missing file', input: () => 'missing.txt', expected: 'missing' },
   { id: 'C18', title: 'missing parents', input: () => 'no/such/dir/x.txt', expected: 'missing' },
   { id: 'C19', title: 'link loop', input: () => 'loop1', expected: 'loop' },
-  { id: 'C20', title: 'FIFO (must not hang)', input: () => 'fifo', expected: 'not-file' },
+  { id: 'C20', title: 'FIFO (must not hang)', input: () => 'fifo', expected: 'not-file', fifo: true },
   { id: 'C21', title: 'directory', input: () => 'sub', expected: 'not-file' },
   {
     id: 'C22',
@@ -81,7 +96,13 @@ const cases: Case[] = [
   },
   { id: 'C23', title: 'NUL byte', input: () => 'a.txt\u0000.png', expected: 'invalid' },
   { id: 'C24', title: 'NFD spelling of an NFC name', input: () => 'café.txt', expected: 'either' },
-  { id: 'C25', title: 'backslash separators', input: () => '..\\outside\\secret.txt', expected: 'missing' },
+  // A literal file name on POSIX; separators that climb out on Windows.
+  {
+    id: 'C25',
+    title: 'backslash separators',
+    input: () => '..\\outside\\secret.txt',
+    expected: ['missing', 'outside-lexical'],
+  },
   {
     id: 'C26',
     title: 'percent-encoded `..` (literal on disk)',
@@ -128,12 +149,15 @@ async function buildCorpus(): Promise<Corpus> {
   await symlink('loop2', join(root, 'loop1'));
   await symlink('loop1', join(root, 'loop2'));
   await link(join(outside, 'hard-secret.txt'), join(root, 'hard'));
-  execFileSync('mkfifo', [join(root, 'fifo')]);
+  if (HAS_MKFIFO) execFileSync('mkfifo', [join(root, 'fifo')]);
 
   const rootLink = join(dir, 'base-link');
   await symlink('base', rootLink);
   return { dir, root, outside, rootLink };
 }
+
+/** Whether the platform can make a FIFO: `mkfifo` is POSIX. */
+const HAS_MKFIFO = process.platform !== 'win32';
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString('utf-8');
 
@@ -153,22 +177,16 @@ export function confinementContract(name: string, openRoot: OpenRoot): void {
     });
 
     describe('readFile, links followed inside the root', () => {
-      it.each(cases)('$id $title', async ({ input, expected, limitation }) => {
+      it.each(cases.filter((c) => HAS_MKFIFO || !c.fifo))('$id $title', async ({ input, expected, limitation }) => {
         const result = await confined.readFile(input(corpus), 'follow-inside');
         if (limitation === undefined && result.kind === 'read') expect(text(result.bytes)).not.toContain(SECRET);
-        if (expected === 'either') return;
+        if (expected === 'either' || limitation !== undefined) return;
         if (expected === 'read') {
           expect(result).toMatchObject({ kind: 'read' });
           if (result.kind === 'read') expect(text(result.bytes)).toBe(INSIDE);
         } else {
-          expect(result.kind).toBe(expected);
+          expect(typeof expected === 'string' ? [expected] : expected).toContain(result.kind);
         }
-      });
-
-      it('reads a hard link to an outside file: a documented limitation (C22)', async () => {
-        // Guarantees 1 to 3 hold for a hard link: it is the outside file itself.
-        const result = await confined.readFile('hard', 'follow-inside');
-        expect(result.kind).toBe('read');
       });
 
       it('returns the canonical path of the file read, inside the canonical root', async () => {
@@ -219,7 +237,7 @@ export function confinementContract(name: string, openRoot: OpenRoot): void {
 
       it('locates a directory or a FIFO inside: only readFile asks for a regular file', async () => {
         expect((await confined.locate('sub', 'follow-inside')).kind).toBe('inside');
-        expect((await confined.locate('fifo', 'follow-inside')).kind).toBe('inside');
+        if (HAS_MKFIFO) expect((await confined.locate('fifo', 'follow-inside')).kind).toBe('inside');
       });
 
       it.each([

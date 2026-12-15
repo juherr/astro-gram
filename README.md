@@ -381,7 +381,12 @@ a file under the project root (`/src/assets/crepes.jpg`) must lie inside the roo
 symbolic links resolved, and an existing absolute filesystem path outside the project fails with
 `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, as does a link leading out; a `/` path that names no
 such file fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`, and one whose first segment starts with `@`
-(Vite's `/@fs/…`, `/@id/…`) with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`. See
+(Vite's `/@fs/…`, `/@id/…`) with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`. Only a missing public file
+falls back to the project root. An image must be a regular file: a directory, a FIFO or a device
+fails with `ASTRO_GRAM_IMAGE_NOT_FILE`, checked without opening it, so a FIFO cannot block the
+build. A path that cannot be checked (a symbolic link loop, a permission refused) fails with
+`ASTRO_GRAM_IMAGE_UNREADABLE`, naming the error code only; it is neither taken for a missing
+file nor looked up in the project root, and `astro dev` drops the entry it kept. See
 [ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md), superseded by
 [ADR-0013](docs/adr/0013-internal-confinement-adapter-and-path-guard.md), which adds the `..`
 refusal.
@@ -950,10 +955,17 @@ would leave the collection, but it does not sanitize what an author writes.
   without following a final link and without blocking, kept only when it is a regular file and
   the one the path leads to when checked again: a `@use`d module that is a FIFO or a directory
   fails with `ASTRO_GRAM_PATH_NOT_FILE` (a `.gram/config.yaml` with `ASTRO_GRAM_CONFIG_INVALID`)
-  instead of hanging the build. A `base` that does not exist, is not a directory or cannot be
-  resolved fails the load with `ASTRO_GRAM_BASE_UNAVAILABLE`. These checks hold at the time they
-  run: they are not atomic, a hard link is the file it links to, and a process changing the tree
-  during the build is outside what they guard against (ADR-0013). `@use`
+  instead of hanging the build, and one that cannot be checked (a link loop, a permission
+  refused) with `ASTRO_GRAM_PATH_UNREADABLE`. A `base` that does not exist, is not a directory or
+  cannot be resolved fails `astro build` with `ASTRO_GRAM_BASE_UNAVAILABLE` before any recipe is
+  listed; `astro dev` logs it, drops the stored entries and loads everything again once a file
+  appears under `base`. Diagnostics give a system error by its code (`ELOOP`, `EACCES`), never
+  by its message, which names absolute paths. These checks hold at the time they run: they are
+  not atomic, a hard link is the file it links to, and a process changing the tree during the
+  build is outside what they guard against (ADR-0013). Refusing a final symbolic link at the open
+  relies on `O_NOFOLLOW`, which Node does not define on Windows: there the check before the open
+  still applies, but a link swapped in after it is not refused at the open. Only Linux is tested;
+  macOS and Windows are a follow-up of ADR-0013. `@use`
   specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
   `base`. A local `image` must lie inside `base` too, and a `/…` image inside the Astro project
   (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, see [Images](#images)).

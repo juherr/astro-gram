@@ -72,8 +72,9 @@ export async function readGramConfig(projectRoot: string): Promise<GramProjectCo
     return { diagnostics: [invalid('The file is not a regular file (a directory, a FIFO or a device).')] };
   }
   if (read.kind !== 'read') {
-    const reason = read.cause instanceof Error ? read.cause.message : read.kind;
-    return { diagnostics: [invalid(`The file could not be read: ${reason}`)] };
+    // The error code only: a system message names absolute paths.
+    const code = (read.cause as NodeJS.ErrnoException | undefined)?.code ?? read.kind;
+    return { diagnostics: [invalid(`The file could not be read (${code}).`)] };
   }
   const contents = decodeUtf8(read.bytes);
 
