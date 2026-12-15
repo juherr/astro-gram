@@ -14,3 +14,4 @@ test/fixtures/
 # Generated or third-party files.
 bun.lock
 LICENSES/
+spikes/**/package-lock.json
