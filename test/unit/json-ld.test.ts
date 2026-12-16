@@ -157,6 +157,46 @@ describe('recipeToJsonLd publication options', () => {
     expect(urls).toEqual(urls.map((_, i) => `https://example.com/brookie/#brookie-step-${i + 1}`));
   });
 
+  it('builds step urls with the URL API: the page fragment replaced, the path and query kept, encoded', async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    const first = (url: string) =>
+      (recipeToJsonLd(recipe, { url, stepIdPrefix: 'salade_1' }).recipeInstructions as { url: string }[])[0]?.url;
+
+    expect(first('https://example.com/salade/?v=1#top')).toBe('https://example.com/salade/?v=1#salade_1-step-1');
+    expect(first('https://example.com/caf%C3%A9 au lait/')).toBe(
+      'https://example.com/caf%C3%A9%20au%20lait/#salade_1-step-1',
+    );
+    expect(first('https://example.com/crème/')).toBe('https://example.com/cr%C3%A8me/#salade_1-step-1');
+  });
+
+  it.each([
+    ['a percent sign', 'r%20'],
+    ['a space', 'r 1'],
+    ['a hash', 'r#1'],
+    ['a quote', 'r"1'],
+    ['a leading digit', '1r'],
+    ['an empty string', ''],
+    ['a non-ASCII letter', 'crème'],
+  ])('refuses a stepIdPrefix with %s', async (_, stepIdPrefix) => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+
+    expect(() => recipeToJsonLd(recipe, { url: 'https://example.com/salade/', stepIdPrefix })).toThrow(
+      /^ASTRO_GRAM_INVALID_STEP_URL: stepIdPrefix/,
+    );
+  });
+
+  it.each([
+    ['a relative url', '/salade/'],
+    ['a url without a scheme', 'example.com/salade/'],
+    ['a javascript url', 'javascript:alert(1)'],
+    ['a file url', 'file:///salade/'],
+    ['an https url without a host', 'https://'],
+  ])('refuses step urls on %s', async (_, url) => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+
+    expect(() => recipeToJsonLd(recipe, { url, stepIdPrefix: 'salade' })).toThrow(/^ASTRO_GRAM_INVALID_STEP_URL: url/);
+  });
+
   it('gives steps no url without both the page url and the idPrefix', async () => {
     const recipe = await load(recipesDir, 'salade-minute.gram');
     const stepUrls = (options: RecipeJsonLdOptions) =>

@@ -420,10 +420,15 @@ Pass `GramJsonLd` the same image source as the page's `<Image>` or `<img>` (the 
 one the page shows.
 
 Give `GramJsonLd` the page's `url` and, as `stepIdPrefix`, the `idPrefix` of the `GramSteps` on
-that page, and every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`, steps
-counted across the recipe from 1), the anchor link Google recommends. `GramSteps` gives each step
-that id whatever its props; without both props the steps carry no `url`. Step `name`, `image` and
-`video`, which Gram does not hold, stay out.
+that page, and every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`), the
+anchor link Google recommends. One numbering serves both sides: steps are counted across the
+recipe from 1 by `stepOrdinals()` (`src/view.ts`), which `GramSteps` reads for its ids and the
+structured data for its urls, so a step's url always lands on that step. The url is built with the
+URL API (the page's own fragment replaced, path and query kept and encoded); `stepIdPrefix` must
+be a letter followed by letters, digits, `-` or `_`, which need no escaping in an id or a fragment,
+and `url` an absolute http(s) URL: otherwise the build fails with `ASTRO_GRAM_INVALID_STEP_URL`.
+Without both props the steps carry no `url`. Step `name`, `image` and `video`, which Gram does
+not hold, stay out.
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —

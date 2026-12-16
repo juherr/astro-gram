@@ -19,6 +19,7 @@ import {
   rendererStrings,
   resolveLang,
   stepDomId,
+  stepOrdinals,
 } from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
@@ -43,7 +44,10 @@ export interface RecipeJsonLdOptions {
   /**
    * The `idPrefix` given to the `GramSteps` shown on the page at `url`. With
    * both, every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`,
-   * steps counted across the recipe from 1), as Google recommends.
+   * steps counted across the recipe from 1, the page's own fragment replaced),
+   * as Google recommends. A letter, then letters, digits, `-` or `_`; with an
+   * `url` that is not absolute http(s), or another prefix, the build fails with
+   * `ASTRO_GRAM_INVALID_STEP_URL`.
    */
   stepIdPrefix?: string;
   /** Absolute URL(s) of the recipe photo(s). Google requires an image for recipe rich results. */
@@ -113,13 +117,38 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   const computed = options.durations === 'computed' ? recipe.schedule?.totalTime : undefined;
   assign(jsonLd, 'totalTime', isoDuration(totalTime ?? computed));
   assign(jsonLd, 'recipeIngredient', ingredients(recipe, resolveLang(recipe)));
-  const { url, stepIdPrefix } = options;
-  const stepUrl =
-    url && stepIdPrefix !== undefined
-      ? (n: number) => `${url.replace(/#.*$/, '')}#${stepDomId(stepIdPrefix, n)}`
-      : undefined;
+  const stepUrl = stepUrlOf(options);
   assign(jsonLd, 'recipeInstructions', instructions(recipe, stepUrl));
   return jsonLd;
+}
+
+/** The characters a `stepIdPrefix` may hold: they need no escaping in an HTML id or a URL fragment. */
+const STEP_ID_PREFIX = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+/**
+ * The url of the `n`th step: the page `url` with its fragment replaced by the
+ * step id, built with the URL API. Both options or none: a `stepIdPrefix`
+ * outside `STEP_ID_PREFIX`, or one given with a `url` that is not an absolute
+ * http(s) URL, throws `ASTRO_GRAM_INVALID_STEP_URL`.
+ */
+function stepUrlOf({ url, stepIdPrefix }: RecipeJsonLdOptions): ((n: number) => string) | undefined {
+  if (stepIdPrefix === undefined || !url) return undefined;
+  if (!STEP_ID_PREFIX.test(stepIdPrefix)) {
+    throw invalidStepUrl(`stepIdPrefix "${stepIdPrefix}" is not a letter followed by letters, digits, "-" or "_"`);
+  }
+  const page = URL.canParse(url) ? new URL(url) : undefined;
+  if (!page || (page.protocol !== 'https:' && page.protocol !== 'http:')) {
+    throw invalidStepUrl(`url "${url}" is not an absolute http(s) URL`);
+  }
+  return (n) => {
+    page.hash = stepDomId(stepIdPrefix, n);
+    return page.href;
+  };
+}
+
+function invalidStepUrl(reason: string): Error {
+  const code = 'ASTRO_GRAM_INVALID_STEP_URL';
+  return Object.assign(new Error(`${code}: ${reason}.`), { code });
 }
 
 /** Properties Google requires for a recipe rich result that the structured data lacks. */
@@ -229,16 +258,16 @@ function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined
 function instructions(recipe: GramRecipeData, stepUrl?: (n: number) => string): unknown[] | undefined {
   // An alternative reads as `GramSteps` shows it: its options joined with the UI language's `or`.
   const or = rendererStrings(resolveLang(recipe)).or;
-  // Numbered before empty steps are dropped, as `GramSteps` numbers its step ids.
-  let number = 0;
+  // `GramSteps` numbers its step ids by the same `stepOrdinals`, empty steps included.
+  const ordinals = stepOrdinals(recipe);
   const sections = recipe.sections.map((section) => ({
     name: section.title ?? undefined,
     steps: section.steps
       .filter((step): step is ProcessedStep => step.type === 'step')
       .map((step) => {
-        number += 1;
         const howTo: Record<string, unknown> = { '@type': 'HowToStep', text: stepText(recipe, step, or) };
-        if (stepUrl) howTo.url = stepUrl(number);
+        const ordinal = ordinals.get(step);
+        if (stepUrl && ordinal !== undefined) howTo.url = stepUrl(ordinal);
         return howTo;
       })
       .filter((step) => step.text !== ''),

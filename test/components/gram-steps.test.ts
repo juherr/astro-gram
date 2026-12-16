@@ -267,19 +267,34 @@ describe('GramSteps', () => {
     expect(targets.filter((t) => !ids.includes(t))).toEqual([]);
   });
 
-  it('gives every step the id its structured data url points to', async () => {
-    for (const file of ['kitchen-sink.gram', 'modular.gram']) {
+  it('anchors every structured data step on the very step it describes, in every fixture', async () => {
+    const files = ['kitchen-sink.gram', 'modular.gram', 'annotated.gram', 'details.gram', 'reference.gram'];
+    for (const file of files) {
       const recipe = await compile(file);
-      const html = await render(GramSteps, { recipe, idPrefix: 'r' });
-      const ids = [...html.matchAll(/<li id="([^"]+)" class="astro-gram-step"/g)].map((m) => m[1]);
-      const steps = JSON.stringify(
-        recipeToJsonLd(recipe, { url: 'https://example.com/r/', stepIdPrefix: 'r' }).recipeInstructions,
+      const html = await render(GramSteps, { recipe, idPrefix: 'r', quantities: 'none', timerKind: false });
+      const shown = new Map(
+        [...html.matchAll(/<li id="([^"]+)" class="astro-gram-step">/g)].map((m) => {
+          const body = html.slice((m.index ?? 0) + m[0].length);
+          return [m[1], words(plain(body.slice(0, body.indexOf('</li>'))))] as const;
+        }),
       );
-      const urls = [...steps.matchAll(/"url":"https:\/\/example\.com\/r\/#([^"]+)"/g)].map((m) => m[1]);
+      const instructions = recipeToJsonLd(recipe, {
+        url: 'https://example.com/r/',
+        stepIdPrefix: 'r',
+      }).recipeInstructions;
+      const steps = (instructions as { itemListElement?: unknown[] }[]).flatMap(
+        (item) => (item.itemListElement ?? [item]) as { text: string; url: string }[],
+      );
 
-      expect(ids.length).toBe((html.match(/class="astro-gram-step"/g) ?? []).length);
-      expect(urls.length).toBeGreaterThan(0);
-      expect(urls.filter((id) => !ids.includes(id))).toEqual([]);
+      expect(steps.length, file).toBeGreaterThan(0);
+      expect(shown.size, file).toBe((html.match(/class="astro-gram-step"/g) ?? []).length);
+      for (const step of steps) {
+        const id = new URL(step.url).hash.slice(1);
+        // Its words in its order, the page adding only quantities and markers: the anchor is this step's, not a neighbour's.
+        expect(isSubsequence(words(step.text), shown.get(id) ?? []), `${file} #${id}: ${step.text}`).toMatchObject({
+          ok: true,
+        });
+      }
     }
   });
 

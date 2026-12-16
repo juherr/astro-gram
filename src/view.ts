@@ -396,7 +396,7 @@ export type StepPartView = (
 export interface StepView {
   /** The number the renderer gives the step: it restarts in each section and skips comments. */
   number: number;
-  /** The step's place in the whole recipe, from 1: its id is `stepDomId(prefix, ordinal)`. */
+  /** The step's place in the whole recipe (`stepOrdinals`), from 1: its id is `stepDomId(prefix, ordinal)`. */
   ordinal: number;
   action?: string;
   parts: StepPartView[];
@@ -422,12 +422,31 @@ export interface StepsView {
   notes: string[];
 }
 
+const ordinalsByRecipe = new WeakMap<GramRecipeData, Map<unknown, number>>();
+
+/**
+ * The one numbering of a recipe's steps across its sections, from 1, keyed by
+ * the compiled step object: `GramSteps` ids (`stepDomId`) and the structured
+ * data step urls both read it, so the two can never count differently.
+ */
+export function stepOrdinals(recipe: GramRecipeData): ReadonlyMap<unknown, number> {
+  let ordinals = ordinalsByRecipe.get(recipe);
+  if (!ordinals) {
+    ordinals = new Map();
+    for (const section of list(recipe.sections)) {
+      for (const step of list(section.steps)) if (asItem(step).type === 'step') ordinals.set(step, ordinals.size + 1);
+    }
+    ordinalsByRecipe.set(recipe, ordinals);
+  }
+  return ordinals;
+}
+
 /** The steps of a recipe, token by token, with the text the renderer shows or hides in tooltips. */
 export function stepSections(recipe: GramRecipeData, options: { lang: string }): StepsView {
   const notes: string[] = [];
   const sections = list(recipe.sections);
   const outputs = sections.map((section) => section.intermediate_preparation);
-  let ordinal = 0;
+  const ordinals = stepOrdinals(recipe);
   const view = sections.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
     let number = 0;
@@ -439,7 +458,7 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
         number += 1;
         let run = blocks.at(-1);
         if (run?.kind !== 'steps') blocks.push((run = { kind: 'steps', start: number, steps: [] }));
-        ordinal += 1;
+        const ordinal = ordinals.get(raw) ?? 0;
         run.steps.push({ ...stepView(recipe, block, number, { lang: options.lang, notes, outputs }), ordinal });
       }
     }
