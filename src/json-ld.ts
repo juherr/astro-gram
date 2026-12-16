@@ -19,6 +19,7 @@ import {
   rendererStrings,
   resolveLang,
   stepDomId,
+  stepOrdinal,
   stepOrdinals,
 } from './view.ts';
 
@@ -266,8 +267,7 @@ function instructions(recipe: GramRecipeData, stepUrl?: (n: number) => string): 
       .filter((step): step is ProcessedStep => step.type === 'step')
       .map((step) => {
         const howTo: Record<string, unknown> = { '@type': 'HowToStep', text: stepText(recipe, step, or) };
-        const ordinal = ordinals.get(step);
-        if (stepUrl && ordinal !== undefined) howTo.url = stepUrl(ordinal);
+        if (stepUrl) howTo.url = stepUrl(stepOrdinal(ordinals, step));
         return howTo;
       })
       .filter((step) => step.text !== ''),

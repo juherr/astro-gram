@@ -422,23 +422,26 @@ export interface StepsView {
   notes: string[];
 }
 
-const ordinalsByRecipe = new WeakMap<GramRecipeData, Map<unknown, number>>();
-
 /**
  * The one numbering of a recipe's steps across its sections, from 1, keyed by
  * the compiled step object: `GramSteps` ids (`stepDomId`) and the structured
  * data step urls both read it, so the two can never count differently.
+ * Recomputed on every call, from the recipe as it is.
  */
 export function stepOrdinals(recipe: GramRecipeData): ReadonlyMap<unknown, number> {
-  let ordinals = ordinalsByRecipe.get(recipe);
-  if (!ordinals) {
-    ordinals = new Map();
-    for (const section of list(recipe.sections)) {
-      for (const step of list(section.steps)) if (asItem(step).type === 'step') ordinals.set(step, ordinals.size + 1);
-    }
-    ordinalsByRecipe.set(recipe, ordinals);
+  const ordinals = new Map<unknown, number>();
+  for (const section of list(recipe.sections)) {
+    for (const step of list(section.steps)) if (asItem(step).type === 'step') ordinals.set(step, ordinals.size + 1);
   }
   return ordinals;
+}
+
+/** The ordinal of `step` in `ordinals`; a step `stepOrdinals` did not number is a bug, never a silent `0`. */
+export function stepOrdinal(ordinals: ReadonlyMap<unknown, number>, step: unknown): number {
+  const ordinal = ordinals.get(step);
+  if (ordinal === undefined)
+    throw new Error('astro-gram: a step has no ordinal; stepOrdinals() was given another recipe.');
+  return ordinal;
 }
 
 /** The steps of a recipe, token by token, with the text the renderer shows or hides in tooltips. */
@@ -458,7 +461,7 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
         number += 1;
         let run = blocks.at(-1);
         if (run?.kind !== 'steps') blocks.push((run = { kind: 'steps', start: number, steps: [] }));
-        const ordinal = ordinals.get(raw) ?? 0;
+        const ordinal = stepOrdinal(ordinals, raw);
         run.steps.push({ ...stepView(recipe, block, number, { lang: options.lang, notes, outputs }), ordinal });
       }
     }
