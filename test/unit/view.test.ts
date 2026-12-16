@@ -16,6 +16,8 @@ import {
   metricsView,
   moduleLabel,
   resolveLang,
+  stepOrdinal,
+  stepOrdinals,
   stepSections,
 } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
@@ -771,5 +773,31 @@ describe('metricsView', () => {
     ]);
     delete (recipe as Partial<GramRecipeData>).schedule;
     expect(metricsView(recipe, { lang: 'en', durations: 'computed' })).toEqual([]);
+  });
+});
+
+describe('stepOrdinals', () => {
+  it('numbers the steps across sections from 1, comments left out', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const steps = recipe.sections.flatMap((section) => section.steps.filter((step) => step.type === 'step'));
+
+    expect([...stepOrdinals(recipe).values()]).toEqual(steps.map((_, i) => i + 1));
+    expect(steps.map((step) => stepOrdinals(recipe).get(step))).toEqual(steps.map((_, i) => i + 1));
+  });
+
+  it('recomputes from the recipe as it is on every call, with no cache', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const before = stepOrdinals(recipe).size;
+    const first = recipe.sections[0]?.steps.find((step) => step.type === 'step');
+    recipe.sections[0]?.steps.unshift({ ...first } as (typeof recipe.sections)[number]['steps'][number]);
+
+    expect(stepOrdinals(recipe).size).toBe(before + 1);
+    expect(stepOrdinals(recipe).get(first)).toBe(2);
+  });
+
+  it('throws for a step it did not number instead of returning a silent 0', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(() => stepOrdinal(stepOrdinals(recipe), { type: 'step' })).toThrow(/has no ordinal/);
   });
 });

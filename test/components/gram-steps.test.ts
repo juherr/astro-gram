@@ -267,6 +267,37 @@ describe('GramSteps', () => {
     expect(targets.filter((t) => !ids.includes(t))).toEqual([]);
   });
 
+  it('anchors every structured data step on the very step it describes, in every fixture', async () => {
+    const files = ['kitchen-sink.gram', 'modular.gram', 'annotated.gram', 'details.gram', 'reference.gram'];
+    for (const file of files) {
+      const recipe = await compile(file);
+      const html = await render(GramSteps, { recipe, idPrefix: 'r', quantities: 'none', timerKind: false });
+      const shown = new Map(
+        [...html.matchAll(/<li id="([^"]+)" class="astro-gram-step">/g)].map((m) => {
+          const body = html.slice((m.index ?? 0) + m[0].length);
+          return [m[1], words(plain(body.slice(0, body.indexOf('</li>'))))] as const;
+        }),
+      );
+      const instructions = recipeToJsonLd(recipe, {
+        url: 'https://example.com/r/',
+        stepIdPrefix: 'r',
+      }).recipeInstructions;
+      const steps = (instructions as { itemListElement?: unknown[] }[]).flatMap(
+        (item) => (item.itemListElement ?? [item]) as { text: string; url: string }[],
+      );
+
+      expect(steps.length, file).toBeGreaterThan(0);
+      expect(shown.size, file).toBe((html.match(/class="astro-gram-step"/g) ?? []).length);
+      for (const step of steps) {
+        const id = new URL(step.url).hash.slice(1);
+        // Its words in its order, the page adding only quantities and markers: the anchor is this step's, not a neighbour's.
+        expect(isSubsequence(words(step.text), shown.get(id) ?? []), `${file} #${id}: ${step.text}`).toMatchObject({
+          ok: true,
+        });
+      }
+    }
+  });
+
   it('escapes the recipe text it prints', async () => {
     const recipe = structuredClone(await compile('kitchen-sink.gram'));
     const [section] = recipe.sections;

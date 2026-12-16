@@ -94,6 +94,7 @@ before adding client code ([#1], [#143]).
 | P2 | Portion scaling ([#15]) | `applyScale()` client-side, or pre-rendered variants; measure bundle cost first. |
 | P2 | Restore the shopping-list copy button with an opt-in script ([#16]) | Currently hidden by `astro-gram/styles.css`. |
 | P2 | Ingredient checklists ([#16]) and timers ([#17]) | Progressive enhancement only. |
+| P2 | Delegate the Schema.org `Recipe` export to Gram ([#178]) | `src/json-ld.ts` holds generic Gram logic (ingredients, quantities, alternatives, instructions, sections, durations) that ADR-0002 puts upstream, proposed on [gram#7]. Once `@gram-lang/renderer` ships the export, `recipeToJsonLd()` delegates to it and keeps only the Astro adapter: image resolution, page and step URLs (`stepOrdinals()`, `stepDomId()`), safe serialization and `GramJsonLd`. Its public API stays the same; author, description, dates and canonical URL stay the site's. |
 | P2 | Make default component ids unique per entry and per instance ([#25]) | **Done** (issue closed). See the README's *Choices of the native components*. |
 
 ## M4 — Editorial integration (0.3.0)
@@ -154,6 +155,7 @@ in [#11]. The Gram proposals below were filed upstream on 2026-12-06 as [gram#39
 | Unique footnote ids by default ([gram#405]) | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
 | Add a `makes` string to `@gram-lang/i18n` ([gram#407]) | Its `renderer` dictionary has no yield label: the HTML view shows `makes` with an icon only and the Markdown view prints `makes:` in English. Gram has no cook time, so the cook time label stays astro-gram's own; `GramMetrics` ships English and French labels for both, and other languages fall back to English. |
 | Darken the muted and three step colours of `gram.css` to reach WCAG AA ([gram#408]) | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
+| A Schema.org `Recipe` export in `@gram-lang/renderer` ([gram#7]) | astro-gram builds it itself (`src/json-ld.ts`) and would delegate to it ([#178]). Needs found so far: overrides the site supplies (`description`, `author`, dates, `url`, `image`), a step numbering or step ids a page can anchor `HowToStep.url` on, estimated durations told apart from authored ones ([gram#406]); astro-gram's JSON-LD tests can be offered as fixtures. |
 | Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag ([gram#399]) | The renderer lowercases text with its `lang` option, unvalidated (astro-gram passes the recipe language): `lang: "fr_FR"` makes `toHTML()` throw `RangeError` on any recipe with a total time, and `toMarkdown()` on a recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. Until then the loader refuses such a tag with `ASTRO_GRAM_INVALID_LANGUAGE` ([#45]). |
 | Index signatures (or `object` parameters) in the `@gram-lang/*` types ([gram#409]) | Kitchen's interfaces have no index signature, while `formatUsageQuantity()` (renderer) and Astro's `parseData` take `Record<string, unknown>`, so astro-gram keeps one cast for each call; upstream, widening `formatUsageQuantity()`'s parameter would remove two of them (`src/json-ld.ts`, `src/loader.ts`, `src/view.ts`). |
 
@@ -207,6 +209,7 @@ belongs to `wordpress-to-gram`.
 [#147]: https://github.com/juherr/astro-gram/issues/147
 [#149]: https://github.com/juherr/astro-gram/issues/149
 [Gram showcase epic]: https://github.com/juherr/carnet-de-saveurs/issues/90
+[gram#7]: https://git.gram-lang.org/gram-lang/gram/issues/7
 [gram#399]: https://git.gram-lang.org/gram-lang/gram/issues/399
 [gram#400]: https://git.gram-lang.org/gram-lang/gram/issues/400
 [gram#401]: https://git.gram-lang.org/gram-lang/gram/issues/401
@@ -220,3 +223,4 @@ belongs to `wordpress-to-gram`.
 [gram#409]: https://git.gram-lang.org/gram-lang/gram/issues/409
 [gram#413]: https://git.gram-lang.org/gram-lang/gram/issues/413
 [Gram PR #416]: https://git.gram-lang.org/gram-lang/gram/pulls/416
+[#178]: https://github.com/juherr/astro-gram/issues/178

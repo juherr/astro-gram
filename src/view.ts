@@ -126,6 +126,14 @@ export function domId(prefix: string, ...parts: (string | number)[]): string {
   return [prefix, ...parts].join('-').replace(/\s+/g, '-');
 }
 
+/**
+ * The HTML id `GramSteps` gives its `n`th step, counted across the recipe from
+ * 1, and the fragment of the step's `url` in the structured data.
+ */
+export function stepDomId(prefix: string, n: number): string {
+  return domId(prefix, 'step', n);
+}
+
 export interface ComponentIdPrefixOptions {
   /** The component type: prefixes are allocated per type, so one recipe's components share a prefix. */
   component: string;
@@ -388,6 +396,8 @@ export type StepPartView = (
 export interface StepView {
   /** The number the renderer gives the step: it restarts in each section and skips comments. */
   number: number;
+  /** The step's place in the whole recipe (`stepOrdinals`), from 1: its id is `stepDomId(prefix, ordinal)`. */
+  ordinal: number;
   action?: string;
   parts: StepPartView[];
   /** The names of the intermediate preparations the step declares (`->&dough`). */
@@ -412,11 +422,34 @@ export interface StepsView {
   notes: string[];
 }
 
+/**
+ * The one numbering of a recipe's steps across its sections, from 1, keyed by
+ * the compiled step object: `GramSteps` ids (`stepDomId`) and the structured
+ * data step urls both read it, so the two can never count differently.
+ * Recomputed on every call, from the recipe as it is.
+ */
+export function stepOrdinals(recipe: GramRecipeData): ReadonlyMap<unknown, number> {
+  const ordinals = new Map<unknown, number>();
+  for (const section of list(recipe.sections)) {
+    for (const step of list(section.steps)) if (asItem(step).type === 'step') ordinals.set(step, ordinals.size + 1);
+  }
+  return ordinals;
+}
+
+/** The ordinal of `step` in `ordinals`; a step `stepOrdinals` did not number is a bug, never a silent `0`. */
+export function stepOrdinal(ordinals: ReadonlyMap<unknown, number>, step: unknown): number {
+  const ordinal = ordinals.get(step);
+  if (ordinal === undefined)
+    throw new Error('astro-gram: a step has no ordinal; stepOrdinals() was given another recipe.');
+  return ordinal;
+}
+
 /** The steps of a recipe, token by token, with the text the renderer shows or hides in tooltips. */
 export function stepSections(recipe: GramRecipeData, options: { lang: string }): StepsView {
   const notes: string[] = [];
   const sections = list(recipe.sections);
   const outputs = sections.map((section) => section.intermediate_preparation);
+  const ordinals = stepOrdinals(recipe);
   const view = sections.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
     let number = 0;
@@ -428,7 +461,8 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
         number += 1;
         let run = blocks.at(-1);
         if (run?.kind !== 'steps') blocks.push((run = { kind: 'steps', start: number, steps: [] }));
-        run.steps.push(stepView(recipe, block, number, { lang: options.lang, notes, outputs }));
+        const ordinal = stepOrdinal(ordinals, raw);
+        run.steps.push({ ...stepView(recipe, block, number, { lang: options.lang, notes, outputs }), ordinal });
       }
     }
     const result: StepSectionView = { blocks };
@@ -455,7 +489,7 @@ interface StepContext {
   outputs: (string | undefined)[];
 }
 
-function stepView(recipe: GramRecipeData, step: Item, number: number, context: StepContext): StepView {
+function stepView(recipe: GramRecipeData, step: Item, number: number, context: StepContext): Omit<StepView, 'ordinal'> {
   const content = (Array.isArray(step.content) ? step.content : []).filter(
     (token) => token !== null && token !== undefined,
   );
@@ -468,7 +502,7 @@ function stepView(recipe: GramRecipeData, step: Item, number: number, context: S
     ...partView(recipe, token, context),
     space: hasSpaceAfter(recipe, token, tokens[i + 1]),
   }));
-  const view: StepView = { number, parts, results };
+  const view: Omit<StepView, 'ordinal'> = { number, parts, results };
   if (typeof step.action === 'string' && step.action) view.action = step.action;
   return view;
 }

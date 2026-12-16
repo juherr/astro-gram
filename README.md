@@ -405,7 +405,7 @@ path or another scheme.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `description?` and `author?` (a name or a list of names; default: the `description` and `author` frontmatter keys), `stepIdPrefix?` (the `idPrefix` of the page's `GramSteps`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `idPrefix?` |
@@ -418,6 +418,17 @@ unknown key is still shown. The stored `data.meta` keeps them all.
 Pass `GramJsonLd` the same image source as the page's `<Image>` or `<img>` (the entry's
 `data.image` for both, as the example does), so the photo the structured data publishes is the
 one the page shows.
+
+Give `GramJsonLd` the page's `url` and, as `stepIdPrefix`, the `idPrefix` of the `GramSteps` on
+that page, and every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`), the
+anchor link Google recommends. One numbering serves both sides: steps are counted across the
+recipe from 1 by `stepOrdinals()` (`src/view.ts`), which `GramSteps` reads for its ids and the
+structured data for its urls, so a step's url always lands on that step. The url is built with the
+URL API (the page's own fragment replaced, path and query kept and encoded); `stepIdPrefix` must
+be a letter followed by letters, digits, `-` or `_`, which need no escaping in an id or a fragment,
+and `url` an absolute http(s) URL: otherwise the build fails with `ASTRO_GRAM_INVALID_STEP_URL`.
+Without both props the steps carry no `url`. Step `name`, `image` and `video`, which Gram does
+not hold, stay out.
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —

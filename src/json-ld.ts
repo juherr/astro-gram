@@ -11,7 +11,17 @@ import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
 import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
-import { ingredientName, localeLowerCase, mentionAlias, ownEntry, rendererStrings, resolveLang } from './view.ts';
+import {
+  ingredientName,
+  localeLowerCase,
+  mentionAlias,
+  ownEntry,
+  rendererStrings,
+  resolveLang,
+  stepDomId,
+  stepOrdinal,
+  stepOrdinals,
+} from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -22,6 +32,25 @@ export type { GramRecipeData } from './compile.ts';
 export interface RecipeJsonLdOptions {
   /** Canonical URL of the recipe page. */
   url?: string;
+  /**
+   * The recipe's summary, published as `description`. Defaults to the
+   * frontmatter `description` key; an empty string leaves it out.
+   */
+  description?: string;
+  /**
+   * The author name(s), published as `Person`s. Default to the frontmatter
+   * `author` key; an empty string or list leaves them out.
+   */
+  author?: string | readonly string[];
+  /**
+   * The `idPrefix` given to the `GramSteps` shown on the page at `url`. With
+   * both, every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`,
+   * steps counted across the recipe from 1, the page's own fragment replaced),
+   * as Google recommends. A letter, then letters, digits, `-` or `_`; with an
+   * `url` that is not absolute http(s), or another prefix, the build fails with
+   * `ASTRO_GRAM_INVALID_STEP_URL`.
+   */
+  stepIdPrefix?: string;
   /** Absolute URL(s) of the recipe photo(s). Google requires an image for recipe rich results. */
   image?: string | readonly string[];
   /**
@@ -65,14 +94,14 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   const jsonLd: RecipeJsonLd = { '@context': 'https://schema.org', '@type': 'Recipe' };
 
   assign(jsonLd, 'name', recipe.title ?? meta.title);
-  assign(jsonLd, 'description', meta.description);
+  assign(jsonLd, 'description', options.description ?? meta.description);
   assign(jsonLd, 'image', list(options.image));
   assign(jsonLd, 'url', options.url);
   assign(jsonLd, 'inLanguage', lang);
   assign(
     jsonLd,
     'author',
-    meta.author?.map((name) => ({ '@type': 'Person', name })),
+    list(options.author ?? meta.author)?.map((name) => ({ '@type': 'Person', name })),
   );
   assign(jsonLd, 'datePublished', isoDate('datePublished', options.datePublished ?? meta.published));
   assign(jsonLd, 'dateModified', isoDate('dateModified', options.dateModified ?? meta.updated));
@@ -89,8 +118,38 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   const computed = options.durations === 'computed' ? recipe.schedule?.totalTime : undefined;
   assign(jsonLd, 'totalTime', isoDuration(totalTime ?? computed));
   assign(jsonLd, 'recipeIngredient', ingredients(recipe, resolveLang(recipe)));
-  assign(jsonLd, 'recipeInstructions', instructions(recipe));
+  const stepUrl = stepUrlOf(options);
+  assign(jsonLd, 'recipeInstructions', instructions(recipe, stepUrl));
   return jsonLd;
+}
+
+/** The characters a `stepIdPrefix` may hold: they need no escaping in an HTML id or a URL fragment. */
+const STEP_ID_PREFIX = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+/**
+ * The url of the `n`th step: the page `url` with its fragment replaced by the
+ * step id, built with the URL API. Both options or none: a `stepIdPrefix`
+ * outside `STEP_ID_PREFIX`, or one given with a `url` that is not an absolute
+ * http(s) URL, throws `ASTRO_GRAM_INVALID_STEP_URL`.
+ */
+function stepUrlOf({ url, stepIdPrefix }: RecipeJsonLdOptions): ((n: number) => string) | undefined {
+  if (stepIdPrefix === undefined || !url) return undefined;
+  if (!STEP_ID_PREFIX.test(stepIdPrefix)) {
+    throw invalidStepUrl(`stepIdPrefix "${stepIdPrefix}" is not a letter followed by letters, digits, "-" or "_"`);
+  }
+  const page = URL.canParse(url) ? new URL(url) : undefined;
+  if (!page || (page.protocol !== 'https:' && page.protocol !== 'http:')) {
+    throw invalidStepUrl(`url "${url}" is not an absolute http(s) URL`);
+  }
+  return (n) => {
+    page.hash = stepDomId(stepIdPrefix, n);
+    return page.href;
+  };
+}
+
+function invalidStepUrl(reason: string): Error {
+  const code = 'ASTRO_GRAM_INVALID_STEP_URL';
+  return Object.assign(new Error(`${code}: ${reason}.`), { code });
 }
 
 /** Properties Google requires for a recipe rich result that the structured data lacks. */
@@ -197,14 +256,20 @@ function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined
   );
 }
 
-function instructions(recipe: GramRecipeData): unknown[] | undefined {
+function instructions(recipe: GramRecipeData, stepUrl?: (n: number) => string): unknown[] | undefined {
   // An alternative reads as `GramSteps` shows it: its options joined with the UI language's `or`.
   const or = rendererStrings(resolveLang(recipe)).or;
+  // `GramSteps` numbers its step ids by the same `stepOrdinals`, empty steps included.
+  const ordinals = stepOrdinals(recipe);
   const sections = recipe.sections.map((section) => ({
     name: section.title ?? undefined,
     steps: section.steps
       .filter((step): step is ProcessedStep => step.type === 'step')
-      .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step, or) }))
+      .map((step) => {
+        const howTo: Record<string, unknown> = { '@type': 'HowToStep', text: stepText(recipe, step, or) };
+        if (stepUrl) howTo.url = stepUrl(stepOrdinal(ordinals, step));
+        return howTo;
+      })
       .filter((step) => step.text !== ''),
   }));
   const named = sections.filter((section) => section.steps.length > 0);
