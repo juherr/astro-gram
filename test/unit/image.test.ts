@@ -525,6 +525,16 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
       expect(result.diagnostic?.message).not.toContain(dir);
     });
 
+    it('refuses an image when the public directory is a file, without falling back or throwing', async () => {
+      await rm(join(site, 'public'), { recursive: true });
+      await writeFile(join(site, 'public'), 'not a directory');
+
+      const result = await readIn(image);
+
+      expect(result).toEqual({ diagnostic: expect.objectContaining({ code: 'ASTRO_GRAM_IMAGE_UNREADABLE' }) });
+      expect(result.diagnostic?.message).not.toContain(dir);
+    });
+
     it('refuses a project file that is a FIFO', async () => {
       execFileSync('mkfifo', [join(site, 'src/assets/pipe.png')]);
 

@@ -8,8 +8,8 @@ All notable changes to astro-gram are documented in this file, in the
 ### Changed
 
 - **Breaking:** fail the load with an `ASTRO_GRAM_BASE_UNAVAILABLE` error when the loader's `base`
-  does not exist, is not a directory or cannot be resolved, instead of comparing it as written and
-  loading no recipe; nothing is listed or compiled, and `astro dev` reloads everything once a file
+  does not exist, is not a directory, cannot be resolved or cannot be listed, instead of comparing
+  it as written or loading no recipe; nothing is listed or compiled, and `astro dev` reloads everything once a file
   appears under `base` (ADR-0013)
 - Read recipes, their `@use`d modules and `.gram/config.yaml` through an internal confinement
   adapter (`src/confinement.ts`, ADR-0013): a verified read from a handle opened with

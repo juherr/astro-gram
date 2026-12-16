@@ -108,12 +108,15 @@ export class RootUnavailableError extends Error {
   readonly reason: RootUnavailableReason;
 
   constructor(root: string, reason: RootUnavailableReason, options?: { cause?: unknown }) {
+    // Without the path, which `root` holds: a message may reach a log or a diagnostic, which never
+    // show absolute paths. The cause keeps the system error, its code shown here.
+    const code = (options?.cause as NodeJS.ErrnoException | undefined)?.code;
     super(
       reason === 'not-directory'
-        ? `${root} is not a directory`
+        ? 'The root is not a directory'
         : reason === 'missing'
-          ? `${root} does not exist`
-          : `${root} cannot be resolved: ${(options?.cause as Error | undefined)?.message ?? 'unknown error'}`,
+          ? 'The root does not exist'
+          : `The root cannot be resolved${code === undefined ? '' : ` (${code})`}`,
       options,
     );
     this.root = root;

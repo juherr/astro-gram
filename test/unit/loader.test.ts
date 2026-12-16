@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -890,6 +890,24 @@ describe('gramLoader in dev', () => {
       await emit('add', 'crepes.gram');
       expect(entries.has('crepes')).toBe(true);
       expect(entries.has('brookie')).toBe(true);
+    });
+
+    // Root ignores permissions: only an unprivileged run (CI's) can make a directory unlistable;
+    // loader-base-unreadable.test.ts covers the same path with a mocked `opendir` everywhere.
+    it.skipIf(process.getuid?.() === 0)('treats a directory it may not list (mode 0111) as unavailable', async () => {
+      await chmod(recipes, 0o111);
+      try {
+        const { entries, logs, compiles } = await startDev();
+
+        expect(logs).toContainEqual({
+          level: 'error',
+          message: 'recipes/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory cannot be listed (EACCES).',
+        });
+        expect(compiles()).toBe(0);
+        expect(entries.size).toBe(0);
+      } finally {
+        await chmod(recipes, 0o755);
+      }
     });
 
     it('treats a file in place of the directory as unavailable', async () => {

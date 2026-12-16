@@ -147,7 +147,7 @@ export async function recipeImage(
   // The adapter refuses a path leaving the base before any probe, so nothing outside it is read
   // or watched; symbolic links are resolved against the canonical base, as for recipes and
   // modules (compile.ts). A base that cannot be resolved throws a `RootUnavailableError`.
-  const place = await imageFile(await (await openRoot(base)).locate(path, 'follow-inside'));
+  const place = await imageFile(await locateUnder(base, path));
   if (place.kind === 'outside-lexical' || place.kind === 'outside-real') return outsideBase;
   // Watched, so that the recipe reloads once the path holds a regular file again.
   if (place.kind === 'not-file') return { file: path, diagnostic: notFile(src, located) };
@@ -187,17 +187,12 @@ export async function recipeImage(
 async function projectImage(src: string, { root, publicDir }: ImageDirectories): Promise<ProjectPlace> {
   // Vite serves the public file first, so a link there decides on its own. Only a missing public
   // file falls back to the root: one that cannot be checked is refused, not looked up elsewhere.
-  // A project without a public directory has no public file; any other unreadable one throws.
-  const publicRoot = await openRoot(publicDir).catch((error: unknown) => {
-    if (error instanceof RootUnavailableError && error.reason === 'missing') return undefined;
-    throw error;
-  });
-  if (publicRoot !== undefined) {
-    const publicFile = await imageFile(await publicRoot.locate(`.${src}`, 'follow-inside'));
-    if (publicFile.kind !== 'missing') return projectPlace(publicFile);
-  }
+  // A project without a public directory has no public file, so its absence falls back to the
+  // root too; a public directory that cannot be resolved otherwise is refused (`locateUnder`).
+  const publicFile = await imageFile(await locateUnder(publicDir, `.${src}`));
+  if (publicFile.kind !== 'missing') return projectPlace(publicFile);
   // Refused before any probe, like a relative path leaving the base.
-  const rootFile = await imageFile(await (await openRoot(root)).locate(`.${src}`, 'follow-inside'));
+  const rootFile = await imageFile(await locateUnder(root, `.${src}`));
   if (rootFile.kind !== 'missing') return projectPlace(rootFile);
   return { place: (await exists(src)) ? 'outside' : 'missing' };
 }
@@ -212,6 +207,21 @@ function projectPlace(located: Located | Refusal): ProjectPlace {
   if (located.kind === 'outside-lexical' || located.kind === 'outside-real') return { place: 'outside' };
   if (located.kind === 'not-file') return { place: 'not-file' };
   return { place: 'unverifiable', code: errnoCode(located.cause) };
+}
+
+/**
+ * Where `path` leads under the trusted directory `dir`. A directory that does not exist holds no
+ * file (`missing`); one that cannot be resolved otherwise makes the image unverifiable, reported
+ * as a located diagnostic rather than thrown.
+ */
+async function locateUnder(dir: string, path: string): Promise<Located | Refusal> {
+  try {
+    return await (await openRoot(dir)).locate(path, 'follow-inside');
+  } catch (error) {
+    if (!(error instanceof RootUnavailableError)) throw error;
+    const kind = error.reason === 'missing' ? 'missing' : 'unreadable';
+    return { kind, path, cause: error.cause ?? error };
+  }
 }
 
 /**

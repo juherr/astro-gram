@@ -5,6 +5,7 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
+import { opendir } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
@@ -175,6 +176,11 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const optionErrors = localeErrors(options.locale);
       const readConfig = async (): Promise<GramDiagnostic[]> => {
         config = await readGramConfig(baseDir);
+        // A base that resolves may still not be listable (mode 0111): tinyglobby then finds no
+        // recipe, which would pass for an empty collection. Its listing is checked here, above the
+        // adapter, whose `openRoot()` only promises a canonical directory.
+        const unlistable = baseUnavailable(config.diagnostics) ? undefined : await listingError(baseDir);
+        if (unlistable !== undefined) config = { diagnostics: [unlistable] };
         const errors = [...optionErrors, ...config.diagnostics];
         logDiagnostics(context, errors, prefix);
         return errors;
@@ -348,7 +354,7 @@ export function gramLoader(options: GramLoaderOptions): Loader {
             else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
           } catch (error) {
             context.logger.error(
-              `Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`,
+              `Failed to reload Gram recipes after a change to ${label}: ${withoutRoot((error as Error).message, root)}`,
             );
           }
         });
@@ -358,6 +364,29 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       context.watcher.on('unlink', (path: string) => onEvent('unlink', path));
     },
   };
+}
+
+/** An unexpected error's message with the project root, an absolute path, written as `.`. */
+function withoutRoot(message: string, root: string): string {
+  return message.replaceAll(root.endsWith(sep) ? root.slice(0, -1) : root, '.');
+}
+
+/**
+ * Why the base directory cannot be listed, or `undefined` when it can. Without the absolute path,
+ * which diagnostics never show: the error code only.
+ */
+async function listingError(baseDir: string): Promise<GramDiagnostic | undefined> {
+  try {
+    await (await opendir(baseDir)).close();
+    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return errorDiagnostic(
+      'ASTRO_GRAM_BASE_UNAVAILABLE',
+      `The base directory cannot be listed${code === undefined ? '' : ` (${code})`}.`,
+      { file: '.' },
+    );
+  }
 }
 
 /** Whether the config read reported a base directory that cannot be resolved (`config.ts`). */

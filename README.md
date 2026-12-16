@@ -956,8 +956,8 @@ would leave the collection, but it does not sanitize what an author writes.
   the one the path leads to when checked again: a `@use`d module that is a FIFO or a directory
   fails with `ASTRO_GRAM_PATH_NOT_FILE` (a `.gram/config.yaml` with `ASTRO_GRAM_CONFIG_INVALID`)
   instead of hanging the build, and one that cannot be checked (a link loop, a permission
-  refused) with `ASTRO_GRAM_PATH_UNREADABLE`. A `base` that does not exist, is not a directory or
-  cannot be resolved fails `astro build` with `ASTRO_GRAM_BASE_UNAVAILABLE` before any recipe is
+  refused) with `ASTRO_GRAM_PATH_UNREADABLE`. A `base` that does not exist, is not a directory,
+  cannot be resolved or cannot be listed (mode `0111`) fails `astro build` with `ASTRO_GRAM_BASE_UNAVAILABLE` before any recipe is
   listed; `astro dev` logs it, drops the stored entries and loads everything again once a file
   appears under `base`. Diagnostics give a system error by its code (`ELOOP`, `EACCES`), never
   by its message, which names absolute paths. These checks hold at the time they run: they are

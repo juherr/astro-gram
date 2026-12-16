@@ -272,6 +272,8 @@ export function confinementContract(name: string, openRoot: OpenRoot): void {
         const error: unknown = await openRoot(join(corpus.dir, path)).catch((e: unknown) => e);
         expect(error).toBeInstanceOf(RootUnavailableError);
         expect(error).toMatchObject({ kind: 'root-unavailable', reason });
+        // The path stays in `root`: a message may reach a log, which never shows absolute paths.
+        expect((error as Error).message).not.toContain(corpus.dir);
       });
     });
   });
