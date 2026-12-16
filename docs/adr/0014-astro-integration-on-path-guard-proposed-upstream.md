@@ -8,7 +8,7 @@ tags:
   - loader
   - images
   - filesystem
-status: proposed
+status: accepted
 created: 2026-12-16
 updated: 2026-12-16
 author: Julien Herr
@@ -29,7 +29,7 @@ related:
 
 ## Status
 
-Proposed. Once accepted, it supersedes ADR-0013: every decision of ADR-0013 stays in force as
+Accepted. Supersedes ADR-0013: every decision of ADR-0013 stays in force as
 written (the four guarantees, the internal adapter and its contract, the contributions to
 `@osdlc/path-guard`, the integration criteria, the `..` refusal), except its decision 6 and its
 rejection of Option 2, which this record replaces.
@@ -175,7 +175,7 @@ stays the path if osdlc declines and a second consumer appears.
 
 ## Decision
 
-Option 1, proposed:
+Option 1:
 
 1. ADR-0013 holds, except its decision 6: the Astro and Vite rules of ADR-0012 (the image
    grammar with the `..` refusal, `/@`, `publicDir` then `root`, the alias and package specifier
@@ -211,11 +211,11 @@ Option 1, proposed:
 
 ## Decision Outcome
 
-Pending the maintainer's approval and osdlc's answer on osdlc/osdlc#1330. Follow-ups, once this
-ADR is accepted:
+Accepted by the maintainer on 2026-12-16; osdlc's answer on osdlc/osdlc#1330 is pending.
+ADR-0013's internal adapter shipped in #173. Follow-ups:
 
-- P1: ADR-0013's internal adapter, then the Astro and Vite rules moved into one internal module
-  without Gram, with its contract tests.
+- P1: the Astro and Vite rules moved into one internal module without Gram, on the adapter,
+  with its contract tests.
 - P1: the integration's API agreed with osdlc, then contributed.
 - P2: the path-guard core contributions of ADR-0013, as the integration needs them.
 
@@ -258,3 +258,22 @@ ADR is accepted:
 contradicts ADR-0013's decision 6.
 
 **Action Required:** Approve or amend; on approval, mark ADR-0013 superseded.
+
+### 2026-12-16
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Accepted by the maintainer; ADR-0013 marked superseded | docs/adr/ | - | compliant |
+| ADR-0013's internal adapter, on which the integration module builds | src/confinement.ts | - | compliant |
+| Astro and Vite rules gathered in one internal module without Gram | src/image.ts, src/paths.ts, src/loader.ts | - | pending |
+| Upstream proposal answered by osdlc | osdlc/osdlc#1330 | - | pending |
+
+**Summary:** Accepted by the maintainer on 2026-12-16. The adapter is in place (#173); the
+integration module and the upstream answer are pending.
+
+**Action Required:** Gather the Astro and Vite rules into one internal module without Gram;
+follow osdlc/osdlc#1330.
