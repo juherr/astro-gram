@@ -15,7 +15,15 @@
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
-import { componentIdPrefix, domId, localeLowerCase, rendererStrings, resolveLang, stepSections } from '../view.ts';
+import {
+  componentIdPrefix,
+  domId,
+  localeLowerCase,
+  rendererStrings,
+  resolveLang,
+  stepDomId,
+  stepSections,
+} from '../view.ts';
 import StepPart from './StepPart.astro';
 
 export interface Props {
@@ -92,7 +100,7 @@ const sectionIds = sections.map((section, index) => (section.title ? domId(prefi
         ) : (
           <ol class="astro-gram-steps-list" start={block.start === 1 ? undefined : block.start}>
             {block.steps.map((step) => (
-              <li class="astro-gram-step">
+              <li id={stepDomId(prefix, step.ordinal)} class="astro-gram-step">
                 {step.action && (
                   <Fragment>
                     <span class="astro-gram-step-action">{step.action}</span>{' '}

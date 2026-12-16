@@ -11,7 +11,15 @@ import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
 import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
-import { ingredientName, localeLowerCase, mentionAlias, ownEntry, rendererStrings, resolveLang } from './view.ts';
+import {
+  ingredientName,
+  localeLowerCase,
+  mentionAlias,
+  ownEntry,
+  rendererStrings,
+  resolveLang,
+  stepDomId,
+} from './view.ts';
 
 export type { GramRecipeData } from './compile.ts';
 
@@ -22,6 +30,22 @@ export type { GramRecipeData } from './compile.ts';
 export interface RecipeJsonLdOptions {
   /** Canonical URL of the recipe page. */
   url?: string;
+  /**
+   * The recipe's summary, published as `description`. Defaults to the
+   * frontmatter `description` key; an empty string leaves it out.
+   */
+  description?: string;
+  /**
+   * The author name(s), published as `Person`s. Default to the frontmatter
+   * `author` key; an empty string or list leaves them out.
+   */
+  author?: string | readonly string[];
+  /**
+   * The `idPrefix` given to the `GramSteps` shown on the page at `url`. With
+   * both, every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`,
+   * steps counted across the recipe from 1), as Google recommends.
+   */
+  stepIdPrefix?: string;
   /** Absolute URL(s) of the recipe photo(s). Google requires an image for recipe rich results. */
   image?: string | readonly string[];
   /**
@@ -65,14 +89,14 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   const jsonLd: RecipeJsonLd = { '@context': 'https://schema.org', '@type': 'Recipe' };
 
   assign(jsonLd, 'name', recipe.title ?? meta.title);
-  assign(jsonLd, 'description', meta.description);
+  assign(jsonLd, 'description', options.description ?? meta.description);
   assign(jsonLd, 'image', list(options.image));
   assign(jsonLd, 'url', options.url);
   assign(jsonLd, 'inLanguage', lang);
   assign(
     jsonLd,
     'author',
-    meta.author?.map((name) => ({ '@type': 'Person', name })),
+    list(options.author ?? meta.author)?.map((name) => ({ '@type': 'Person', name })),
   );
   assign(jsonLd, 'datePublished', isoDate('datePublished', options.datePublished ?? meta.published));
   assign(jsonLd, 'dateModified', isoDate('dateModified', options.dateModified ?? meta.updated));
@@ -89,7 +113,12 @@ export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOpti
   const computed = options.durations === 'computed' ? recipe.schedule?.totalTime : undefined;
   assign(jsonLd, 'totalTime', isoDuration(totalTime ?? computed));
   assign(jsonLd, 'recipeIngredient', ingredients(recipe, resolveLang(recipe)));
-  assign(jsonLd, 'recipeInstructions', instructions(recipe));
+  const { url, stepIdPrefix } = options;
+  const stepUrl =
+    url && stepIdPrefix !== undefined
+      ? (n: number) => `${url.replace(/#.*$/, '')}#${stepDomId(stepIdPrefix, n)}`
+      : undefined;
+  assign(jsonLd, 'recipeInstructions', instructions(recipe, stepUrl));
   return jsonLd;
 }
 
@@ -197,14 +226,21 @@ function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined
   );
 }
 
-function instructions(recipe: GramRecipeData): unknown[] | undefined {
+function instructions(recipe: GramRecipeData, stepUrl?: (n: number) => string): unknown[] | undefined {
   // An alternative reads as `GramSteps` shows it: its options joined with the UI language's `or`.
   const or = rendererStrings(resolveLang(recipe)).or;
+  // Numbered before empty steps are dropped, as `GramSteps` numbers its step ids.
+  let number = 0;
   const sections = recipe.sections.map((section) => ({
     name: section.title ?? undefined,
     steps: section.steps
       .filter((step): step is ProcessedStep => step.type === 'step')
-      .map((step) => ({ '@type': 'HowToStep', text: stepText(recipe, step, or) }))
+      .map((step) => {
+        number += 1;
+        const howTo: Record<string, unknown> = { '@type': 'HowToStep', text: stepText(recipe, step, or) };
+        if (stepUrl) howTo.url = stepUrl(number);
+        return howTo;
+      })
       .filter((step) => step.text !== ''),
   }));
   const named = sections.filter((section) => section.steps.length > 0);

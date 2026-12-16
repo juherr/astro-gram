@@ -267,6 +267,22 @@ describe('GramSteps', () => {
     expect(targets.filter((t) => !ids.includes(t))).toEqual([]);
   });
 
+  it('gives every step the id its structured data url points to', async () => {
+    for (const file of ['kitchen-sink.gram', 'modular.gram']) {
+      const recipe = await compile(file);
+      const html = await render(GramSteps, { recipe, idPrefix: 'r' });
+      const ids = [...html.matchAll(/<li id="([^"]+)" class="astro-gram-step"/g)].map((m) => m[1]);
+      const steps = JSON.stringify(
+        recipeToJsonLd(recipe, { url: 'https://example.com/r/', stepIdPrefix: 'r' }).recipeInstructions,
+      );
+      const urls = [...steps.matchAll(/"url":"https:\/\/example\.com\/r\/#([^"]+)"/g)].map((m) => m[1]);
+
+      expect(ids.length).toBe((html.match(/class="astro-gram-step"/g) ?? []).length);
+      expect(urls.length).toBeGreaterThan(0);
+      expect(urls.filter((id) => !ids.includes(id))).toEqual([]);
+    }
+  });
+
   it('escapes the recipe text it prints', async () => {
     const recipe = structuredClone(await compile('kitchen-sink.gram'));
     const [section] = recipe.sections;

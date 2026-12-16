@@ -6,7 +6,13 @@ import { join } from 'node:path';
 import { formatUsageQuantity } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
-import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
+import {
+  durationIssues,
+  recipeToJsonLd,
+  richResultGaps,
+  serializeJsonLd,
+  type RecipeJsonLdOptions,
+} from '../../src/json-ld.ts';
 import { ingredientGroups, localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 import { fixturesDir, recipesDir } from '../helpers.ts';
 
@@ -112,6 +118,53 @@ describe('recipeToJsonLd', () => {
     expect(jsonLd).not.toHaveProperty('prepTime');
     expect(jsonLd).not.toHaveProperty('cookTime');
     expect(jsonLd).not.toHaveProperty('totalTime');
+  });
+});
+
+describe('recipeToJsonLd publication options', () => {
+  it('publishes the description and author the site supplies over the frontmatter', async () => {
+    const jsonLd = recipeToJsonLd(await load(recipesDir, 'brookie.gram'), {
+      description: 'Le brookie du blog.',
+      author: 'Sugar Baby',
+    });
+
+    expect(jsonLd.description).toBe('Le brookie du blog.');
+    expect(jsonLd.author).toEqual([{ '@type': 'Person', name: 'Sugar Baby' }]);
+  });
+
+  it('publishes several authors in order, and leaves out an empty description or author', async () => {
+    const recipe = await load(recipesDir, 'brookie.gram');
+
+    expect(recipeToJsonLd(recipe, { author: ['Ana', 'Ben'] }).author).toEqual([
+      { '@type': 'Person', name: 'Ana' },
+      { '@type': 'Person', name: 'Ben' },
+    ]);
+    const empty = recipeToJsonLd(recipe, { description: '', author: [] });
+    expect(empty).not.toHaveProperty('description');
+    expect(empty).not.toHaveProperty('author');
+    expect(recipeToJsonLd(recipe, { author: '' })).not.toHaveProperty('author');
+  });
+
+  it('links every step to its GramSteps id, counted across sections, given the page url and idPrefix', async () => {
+    const jsonLd = recipeToJsonLd(await load(recipesDir, 'brookie.gram'), {
+      url: 'https://example.com/brookie/#top',
+      stepIdPrefix: 'brookie',
+    });
+    const sections = jsonLd.recipeInstructions as { itemListElement: { url: string }[] }[];
+    const urls = sections.flatMap((section) => section.itemListElement.map((step) => step.url));
+
+    expect(urls.length).toBeGreaterThan(4);
+    expect(urls).toEqual(urls.map((_, i) => `https://example.com/brookie/#brookie-step-${i + 1}`));
+  });
+
+  it('gives steps no url without both the page url and the idPrefix', async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    const stepUrls = (options: RecipeJsonLdOptions) =>
+      JSON.stringify(recipeToJsonLd(recipe, options).recipeInstructions).includes('"url"');
+
+    expect(stepUrls({ url: 'https://example.com/salade/' })).toBe(false);
+    expect(stepUrls({ stepIdPrefix: 'salade' })).toBe(false);
+    expect(stepUrls({ url: 'https://example.com/salade/', stepIdPrefix: 'salade' })).toBe(true);
   });
 });
 

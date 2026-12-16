@@ -5,6 +5,13 @@ All notable changes to astro-gram are documented in this file, in the
 
 ## Unreleased
 
+### Added
+
+- Add the `description`, `author` and `stepIdPrefix` props to `GramJsonLd` (and options to
+  `recipeToJsonLd()`): a summary and author names the site supplies over the frontmatter keys,
+  and with `url` a `url` per `HowToStep` pointing to its step on the page, which `GramSteps` now
+  marks with an id (`<idPrefix>-step-<n>`, counted across the recipe)
+
 ### Changed
 
 - **Breaking:** fail the load with an `ASTRO_GRAM_BASE_UNAVAILABLE` error when the loader's `base`

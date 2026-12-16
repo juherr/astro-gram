@@ -78,3 +78,25 @@ describe('GramJsonLd dates', () => {
     );
   });
 });
+
+describe('GramJsonLd publication props', () => {
+  it('publishes the description, author and step urls it is given', async () => {
+    const { recipe } = await compileGramFile(join(root, 'kitchen-sink.gram'), { root });
+    const html = await render(GramJsonLd, {
+      recipe,
+      url: 'https://example.com/k/',
+      description: 'Un résumé.',
+      author: 'Sugar Baby',
+      stepIdPrefix: 'k',
+    });
+    const jsonLd = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as {
+      description?: string;
+      author?: unknown;
+      recipeInstructions?: unknown;
+    };
+
+    expect(jsonLd.description).toBe('Un résumé.');
+    expect(jsonLd.author).toEqual([{ '@type': 'Person', name: 'Sugar Baby' }]);
+    expect(JSON.stringify(jsonLd.recipeInstructions)).toContain('"url":"https://example.com/k/#k-step-1"');
+  });
+});
