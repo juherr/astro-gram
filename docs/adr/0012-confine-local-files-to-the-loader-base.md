@@ -397,3 +397,22 @@ with `.`. The rest of this record is left as it was.
 
 **Action Required:** File the private Astro security advisory before the repository changes
 visibility (#11).
+
+### 2026-12-16
+
+**Status:** Compliant
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Astro report answered: closed as not a vulnerability, the URL parsing to be fixed as a regular bug | - | - | compliant |
+
+**Summary:** Astro's security team closed the private report on 2026-12-16 as not a
+vulnerability: relative image paths in content entries have never been confined to the project
+root (plain `../` segments reach outside it with a stock configuration), and content files are
+trusted build input. They agree that parsing the stored file path as a URL resolves the wrong
+image for folders whose names hold percent-escapes, `?` or `#`, and will fix it as a regular,
+public bug. Nothing in this record needs to stay private any longer; the action of the
+2026-12-08 and 2026-12-15 audits is done. astro-gram keeps refusing those recipe paths
+(`ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED`) until Astro's fix ships.

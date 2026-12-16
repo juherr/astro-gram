@@ -242,7 +242,7 @@ Integration criteria, assessed today:
 | Security policy | `SECURITY.md`, a private reporting channel | yes | yes |
 | Stability of the API used | the functions astro-gram would call, across minors | breaking minors without deprecation | breaking migrations |
 | Dependency chain | runtime dependencies, provenance | none | `jszip`, 11 optional native packages |
-| Its own claims hold | the matrix agrees with its README | yes (its TSDoc documents the race) | not yet: #171 |
+| Its own claims hold | the matrix agrees with its README | yes (its TSDoc documents the race) | not yet: #171 (documented best-effort, see the 2026-12-16 audit) |
 
 Neither library meets every criterion today; path-guard is the target, fs-safe is not pursued.
 
@@ -386,3 +386,22 @@ integration criteria.
 on 2026-12-16, accepted by the maintainer: the Astro and Vite rules go to an Astro integration
 built on `@osdlc/path-guard`, proposed upstream and reused by astro-gram. The rest of this
 record is left as it was.
+
+### 2026-12-16
+
+**Status:** Compliant
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| fs-safe's reads under concurrent swaps are documented best-effort, not a defect (#171) | spikes/fs-confinement/README.md | - | compliant |
+
+**Summary:** #171 is settled without a report. A minimal reproduction outside the spike
+harness (one candidate, no other reader) still returns the outside file: 5 to 16 reads in
+10 000 for `Root.readText`, with the native addon loaded and `FS_SAFE_NATIVE_MODE=require`.
+fs-safe documents it: its *kernel-atomic* label covers the native `openBeneath()` only, while
+root reads keep a `best-effort` contract ("This is not an atomic kernel pathname/open
+primitive, so the namespace can still change after the final observation", security model),
+and `Root.read()` reports `containment: 'best-effort'` on this machine. The finding may be
+public; fs-safe stays not pursued for the other criteria of the table.

@@ -138,11 +138,13 @@ Concurrent mutation, 10 000 reads each (the recorded run; counts vary between ru
 | `@openclaw/fs-safe`, `follow-within-root` / defaults, addon required | 9 / 10 | 6.5 % / 8.1 % |
 | Go `os.Root` (alone) | 0 | 0 % |
 
-fs-safe returned outside files with its native addon loaded and required, against its README's
-"Linux `openat2` opens are kernel-atomic" (`openat2` itself works on this machine). This is
-tracked privately in #171, to confirm and, if needed, report through fs-safe's `SECURITY.md`,
-independently of #149; #149 lists these passages among the items to audit before the repository
-becomes public.
+fs-safe returned outside files with its native addon loaded and required. This is documented
+behaviour, not a defect (#171): its README's "Linux `openat2` opens are kernel-atomic" covers
+the native `openBeneath()` only; root reads keep a `best-effort` contract (its security model:
+"This is not an atomic kernel pathname/open primitive, so the namespace can still change after
+the final observation"), and `Root.read()` reports `containment: 'best-effort'` here. A minimal
+reproduction outside this harness (one candidate, no other reader) gave 5 to 16 outside reads in
+10 000 (2026-12-16).
 
 Discovery: tinyglobby with `followSymbolicLinks: false` (the loader), `node:fs/promises` `glob`
 (Node 22.23) and fs-safe's `Root.walk` (`skip`) list only the real file; tinyglobby's defaults
@@ -231,4 +233,4 @@ declare function openRoot(root: string): Promise<ConfinedRoot>;
 - A real `astro build` or `astro dev`: the spike calls `compileGramFile` and `recipeImage`, not the
   loader; `test/integration/image-escape-build.test.ts` and #138's probes remain the evidence
   for the loader.
-- fs-safe's `openat2` path: why `readText` leaked with the addon loaded.
+- fs-safe's code paths: #171 only checked its documented contract, not which path a read takes.
