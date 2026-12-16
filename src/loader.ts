@@ -5,6 +5,7 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
+import { opendir } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
@@ -25,7 +26,8 @@ import {
 import { GramVersionMismatchError, gramVersionMismatches } from './gram-resolution.ts';
 import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
-import { astroFindsFilePath, isInside, toPosixRelative } from './paths.ts';
+import { isInside } from './confinement.ts';
+import { astroFindsFilePath, toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 
@@ -174,6 +176,11 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const optionErrors = localeErrors(options.locale);
       const readConfig = async (): Promise<GramDiagnostic[]> => {
         config = await readGramConfig(baseDir);
+        // A base that resolves may still not be listable (mode 0111): tinyglobby then finds no
+        // recipe, which would pass for an empty collection. Its listing is checked here, above the
+        // adapter, whose `openRoot()` only promises a canonical directory.
+        const unlistable = baseUnavailable(config.diagnostics) ? undefined : await listingError(baseDir);
+        if (unlistable !== undefined) config = { diagnostics: [unlistable] };
         const errors = [...optionErrors, ...config.diagnostics];
         logDiagnostics(context, errors, prefix);
         return errors;
@@ -273,11 +280,27 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         forget(file);
       };
 
-      const configErrors = await readConfig();
-      const recipes = await listRecipes();
-      const errors = [...configErrors, ...(await compileRecipes(recipes))];
-      // The store may hold entries persisted by a previous run.
-      removeStale(recipes);
+      /**
+       * Lists and compiles every recipe, then deletes the entries of files that are gone. A base
+       * that cannot be resolved stops the load before any discovery: nothing is compiled, and
+       * every entry is deleted, as their files cannot be read.
+       */
+      const loadAll = async (configErrors: GramDiagnostic[]): Promise<GramDiagnostic[]> => {
+        if (baseUnavailable(configErrors)) {
+          for (const file of [...recipeStates.keys()]) removeRecipe(file);
+          removeStale(new Set());
+          return configErrors;
+        }
+        const recipes = await listRecipes();
+        const errors = [...configErrors, ...(await compileRecipes(recipes))];
+        // The store may hold entries persisted by a previous run.
+        removeStale(recipes);
+        return errors;
+      };
+
+      const errors = await loadAll(await readConfig());
+      /** Whether the base could not be resolved at the last load: the next change reloads everything. */
+      let unavailable = baseUnavailable(errors);
 
       // `watcher` is only set by `astro dev`: a build or a sync fails on any invalid
       // recipe, the dev server logs the located errors (above) and keeps running.
@@ -298,12 +321,22 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       let queue = Promise.resolve();
       const onEvent = (event: 'add' | 'change' | 'unlink', path: string) => {
         const file = toPosixRelative(baseDir, path);
-        const newRecipe = event === 'add' && file.endsWith('.gram') && !file.startsWith('../') && !isAbsolute(file);
-        if (!dependents.has(file) && !newRecipe && file !== GRAM_CONFIG_FILE) return;
+        const insideBase = file !== '' && !file.startsWith('../') && !isAbsolute(file);
+        const newRecipe = event === 'add' && file.endsWith('.gram') && insideBase;
+        // While the base is unavailable, any file appearing under it may be the base coming back.
+        if (!(unavailable && insideBase) && !dependents.has(file) && !newRecipe && file !== GRAM_CONFIG_FILE) return;
         const label = toPosixRelative(root, path);
         queue = queue.then(async () => {
           try {
             const configErrors = await readConfig();
+            // The base became unavailable, or available again: everything is reloaded, or dropped.
+            if (unavailable || baseUnavailable(configErrors)) {
+              const reloadErrors = await loadAll(configErrors);
+              unavailable = baseUnavailable(reloadErrors);
+              if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${label}`);
+              else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
+              return;
+            }
             const affected = new Set(dependents.get(file));
             for (const [recipe, state] of recipeStates) {
               if (state.duplicate) affected.add(recipe);
@@ -321,7 +354,7 @@ export function gramLoader(options: GramLoaderOptions): Loader {
             else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
           } catch (error) {
             context.logger.error(
-              `Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`,
+              `Failed to reload Gram recipes after a change to ${label}: ${withoutRoot((error as Error).message, root)}`,
             );
           }
         });
@@ -331,6 +364,34 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       context.watcher.on('unlink', (path: string) => onEvent('unlink', path));
     },
   };
+}
+
+/** An unexpected error's message with the project root, an absolute path, written as `.`. */
+function withoutRoot(message: string, root: string): string {
+  return message.replaceAll(root.endsWith(sep) ? root.slice(0, -1) : root, '.');
+}
+
+/**
+ * Why the base directory cannot be listed, or `undefined` when it can. Without the absolute path,
+ * which diagnostics never show: the error code only.
+ */
+async function listingError(baseDir: string): Promise<GramDiagnostic | undefined> {
+  try {
+    await (await opendir(baseDir)).close();
+    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return errorDiagnostic(
+      'ASTRO_GRAM_BASE_UNAVAILABLE',
+      `The base directory cannot be listed${code === undefined ? '' : ` (${code})`}.`,
+      { file: '.' },
+    );
+  }
+}
+
+/** Whether the config read reported a base directory that cannot be resolved (`config.ts`). */
+function baseUnavailable(diagnostics: readonly GramDiagnostic[]): boolean {
+  return diagnostics.some((d) => d.code === 'ASTRO_GRAM_BASE_UNAVAILABLE');
 }
 
 interface RecipeState {

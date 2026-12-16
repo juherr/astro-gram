@@ -16,7 +16,7 @@ import { nodeGuard, readContainedFile } from '@osdlc/path-guard/node';
 import isPathInside from 'is-path-inside';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import { recipeImage } from '../../src/image.ts';
-import { isInside } from '../../src/paths.ts';
+import { isInside } from '../../src/confinement.ts';
 import { INSIDE, SECRET } from './corpus.ts';
 
 /** A candidate's answer: `inside`, `LEAK`, `HANG`, `other(<n> chars)` or `refused: <reason>`. */

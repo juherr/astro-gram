@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -162,6 +163,35 @@ describe('recipeImage confinement to the base directory', () => {
     ['a bare path', 'images/photo.png', './images/photo.png', 'galette/images/photo.png'],
   ])('accepts %s inside the base', async (_, image, src, file) => {
     expect(await readIn(image)).toEqual({ src, file: join(recipesBase, file) });
+  });
+
+  it.each([
+    ['a FIFO', async (path: string) => execFileSync('mkfifo', [path])],
+    ['a directory', async (path: string) => mkdir(path)],
+  ])('refuses %s inside the base as not a regular file, watching it, without opening it', async (_, make) => {
+    await make(join(recipesBase, 'galette/images/odd.png'));
+
+    expect(await readIn('./images/odd.png')).toEqual({
+      file: join(recipesBase, 'galette/images/odd.png'),
+      diagnostic: {
+        ...outsideBase,
+        code: 'ASTRO_GRAM_IMAGE_NOT_FILE',
+        message: expect.stringMatching(/not a regular file/),
+      },
+    });
+  });
+
+  it('refuses an image it cannot check (a link loop) instead of taking it for a missing one', async () => {
+    await symlink('loop2.png', join(recipesBase, 'galette/images/loop1.png'));
+    await symlink('loop1.png', join(recipesBase, 'galette/images/loop2.png'));
+
+    const result = await readIn('./images/loop1.png');
+
+    expect(result).toEqual({
+      file: join(recipesBase, 'galette/images/loop1.png'),
+      diagnostic: { ...outsideBase, code: 'ASTRO_GRAM_IMAGE_UNREADABLE', message: expect.stringContaining('(ELOOP)') },
+    });
+    expect(result.diagnostic?.message).not.toContain(dir);
   });
 
   it('accepts a symbolic link that resolves inside the base, watching the link', async () => {
@@ -447,6 +477,69 @@ describe('recipeImage confinement of `/…` paths to the project', () => {
 
     expect(result.src).toBeUndefined();
     expect(result.diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT', line: 3, column: 1 });
+  });
+
+  describe('order of the public directory and the project root', () => {
+    // `/src/assets/photo.png` exists in the project; each case puts something at the same path in public/.
+    const image = '/src/assets/photo.png';
+    const publicPath = () => join(site, 'public/src/assets/photo.png');
+
+    beforeEach(async () => {
+      await mkdir(join(site, 'public/src/assets'), { recursive: true });
+    });
+
+    it('takes the project file when the public directory has none', async () => {
+      expect(await readIn(image)).toEqual({ src: image, file: join(site, image.slice(1)) });
+    });
+
+    it('takes the project file when the project has no public directory', async () => {
+      await rm(join(site, 'public'), { recursive: true });
+
+      expect(await readIn(image)).toEqual({ src: image, file: join(site, image.slice(1)) });
+    });
+
+    it('takes the public file first', async () => {
+      await writeFile(publicPath(), png);
+
+      expect(await readIn(image)).toEqual({ src: image, file: publicPath() });
+    });
+
+    it.each([
+      ['a FIFO', 'ASTRO_GRAM_IMAGE_NOT_FILE', async () => execFileSync('mkfifo', [publicPath()])],
+      ['a directory', 'ASTRO_GRAM_IMAGE_NOT_FILE', async () => mkdir(publicPath())],
+      [
+        'a link loop',
+        'ASTRO_GRAM_IMAGE_UNREADABLE',
+        async () => {
+          await symlink('loop2.png', join(site, 'public/src/assets/loop1.png'));
+          await symlink('loop1.png', join(site, 'public/src/assets/loop2.png'));
+          await symlink('loop1.png', publicPath());
+        },
+      ],
+    ])('refuses a public path holding %s, without falling back to the project file', async (_, code, make) => {
+      await make();
+
+      const result = await readIn(image);
+
+      expect(result).toEqual({ diagnostic: expect.objectContaining({ code, file: 'galette.gram', line: 3 }) });
+      expect(result.diagnostic?.message).not.toContain(dir);
+    });
+
+    it('refuses an image when the public directory is a file, without falling back or throwing', async () => {
+      await rm(join(site, 'public'), { recursive: true });
+      await writeFile(join(site, 'public'), 'not a directory');
+
+      const result = await readIn(image);
+
+      expect(result).toEqual({ diagnostic: expect.objectContaining({ code: 'ASTRO_GRAM_IMAGE_UNREADABLE' }) });
+      expect(result.diagnostic?.message).not.toContain(dir);
+    });
+
+    it('refuses a project file that is a FIFO', async () => {
+      execFileSync('mkfifo', [join(site, 'src/assets/pipe.png')]);
+
+      expect((await readIn('/src/assets/pipe.png')).diagnostic).toMatchObject({ code: 'ASTRO_GRAM_IMAGE_NOT_FILE' });
+    });
   });
 
   it('accepts a public asset whose symbolic link stays in the public directory', async () => {

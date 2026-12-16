@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LoaderContext } from 'astro/loaders';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -210,6 +211,31 @@ describe('gramLoader', () => {
     await gramLoader({ base: './src/content/recipes' }).load(context);
 
     expect(entries.has('deleted-recipe')).toBe(false);
+  });
+
+  it('fails on a base directory that does not exist instead of loading nothing', async () => {
+    const { context, entries } = createContext(repoRoot);
+
+    const loading = gramLoader({ base: './test/fixtures/no-such-base' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      'test/fixtures/no-such-base/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory does not exist.',
+    );
+    await expect(loading).rejects.not.toThrow(repoRoot);
+    expect(entries.size).toBe(0);
+  });
+
+  it('fails on a base path that is a file, before any discovery or compilation', async () => {
+    const { context, entries, digestInputs } = createContext(repoRoot);
+    entries.set('stale', { id: 'stale', data: {} as GramRecipeData, filePath: 'package.json/stale.gram' });
+
+    const loading = gramLoader({ base: './package.json' }).load(context);
+
+    await expect(loading).rejects.toThrow(
+      'package.json/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory is not a directory.',
+    );
+    expect(digestInputs).toHaveLength(0);
+    expect(entries.size).toBe(0);
   });
 
   it('fails with the path, line and column of every invalid recipe', async () => {
@@ -832,6 +858,98 @@ describe('gramLoader in dev', () => {
 
     expect(entries.has('crepes')).toBe(false);
   });
+
+  describe('with a base directory that is unavailable', () => {
+    it('logs it, compiles nothing, and loads every recipe once the directory is created', async () => {
+      await rm(recipes, { recursive: true });
+      const { entries, logs, compiles, watcher } = await startDev();
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: 'recipes/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory does not exist.',
+      });
+      expect(compiles()).toBe(0);
+      expect(entries.size).toBe(0);
+
+      // Restored as a checkout would: the directory, then its files, each reported as added.
+      await cp(recipesDir, recipes, { recursive: true });
+      watcher.emit('add', join(recipes, 'crepes.jpg'));
+
+      await vi.waitFor(() => expect(entries.has('crepes')).toBe(true));
+      expect(entries.has('brookie')).toBe(true);
+    });
+
+    it('drops every entry when the directory disappears, and reloads them when it comes back', async () => {
+      const { entries, emit } = await startDev();
+      expect(entries.has('crepes')).toBe(true);
+
+      await rm(recipes, { recursive: true });
+      await emit('unlink', 'crepes.gram');
+      expect(entries.size).toBe(0);
+
+      await cp(recipesDir, recipes, { recursive: true });
+      await emit('add', 'crepes.gram');
+      expect(entries.has('crepes')).toBe(true);
+      expect(entries.has('brookie')).toBe(true);
+    });
+
+    // Root ignores permissions: only an unprivileged run (CI's) can make a directory unlistable;
+    // loader-base-unreadable.test.ts covers the same path with a mocked `opendir` everywhere.
+    it.skipIf(process.getuid?.() === 0)('treats a directory it may not list (mode 0111) as unavailable', async () => {
+      await chmod(recipes, 0o111);
+      try {
+        const { entries, logs, compiles } = await startDev();
+
+        expect(logs).toContainEqual({
+          level: 'error',
+          message: 'recipes/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory cannot be listed (EACCES).',
+        });
+        expect(compiles()).toBe(0);
+        expect(entries.size).toBe(0);
+      } finally {
+        await chmod(recipes, 0o755);
+      }
+    });
+
+    it('treats a file in place of the directory as unavailable', async () => {
+      await rm(recipes, { recursive: true });
+      await writeFile(recipes, 'not a directory');
+
+      const { entries, logs } = await startDev();
+
+      expect(logs).toContainEqual({
+        level: 'error',
+        message: 'recipes/. error ASTRO_GRAM_BASE_UNAVAILABLE: The base directory is not a directory.',
+      });
+      expect(entries.size).toBe(0);
+    });
+  });
+
+  it.each([
+    ['a FIFO', 'ASTRO_GRAM_IMAGE_NOT_FILE', (path: string) => execFileSync('mkfifo', [path])],
+    [
+      'a link loop',
+      'ASTRO_GRAM_IMAGE_UNREADABLE',
+      async (path: string) => {
+        await symlink('crepes-loop.jpg', path);
+        await symlink('crepes.jpg', join(dirname(path), 'crepes-loop.jpg'));
+      },
+    ],
+  ])(
+    'removes the entry of a broken recipe whose image becomes %s (%s), unlike a missing one',
+    async (_, _code, make) => {
+      const { emit, entries } = await startDev();
+
+      await cp(join(fixturesDir, 'invalid/broken.gram'), join(recipes, 'crepes.gram'));
+      await emit('change', 'crepes.gram');
+      expect(entries.has('crepes')).toBe(true);
+
+      await rm(join(recipes, 'crepes.jpg'));
+      await make(join(recipes, 'crepes.jpg'));
+      await emit('change', 'crepes.jpg');
+
+      expect(entries.has('crepes')).toBe(false);
+    },
+  );
 
   /** Runs a second loader, as `astro dev` restarts, over the entries the first one stored. */
   async function restartDev(fake: ReturnType<typeof createContext>) {

@@ -215,3 +215,48 @@ describe('astro dev with an image swapped for a link leading outside the base', 
     }
   });
 });
+
+describe('astro dev with a base directory that disappears and comes back', () => {
+  afterEach(async () => {
+    if (root === '') return;
+    const site = root;
+    root = '';
+    await rm(site, { recursive: true, force: true });
+  });
+
+  /** Fresh renders until `expected` holds, at most 20 s; the last render. */
+  async function until(origin: string, expected: { count: number; sizes: (string | undefined)[] }) {
+    let last = await render(origin);
+    for (let waited = 0; waited < 20_000 && JSON.stringify(last) !== JSON.stringify(expected); waited += 200) {
+      await setTimeout(200);
+      last = await render(origin);
+    }
+    return last;
+  }
+
+  it('drops every recipe when the base is removed, and loads them again once it is recreated', async () => {
+    await createSite();
+    const server = await startDev(await freePort());
+    try {
+      expect(await render(server.origin), server.output()).toEqual({ count: 1, sizes: [PHOTO] });
+
+      const base = join(root, 'src/content/recipes');
+      await rm(base, { recursive: true });
+      expect(await until(server.origin, { count: 0, sizes: [] }), server.output()).toEqual({ count: 0, sizes: [] });
+      expect(server.output()).toMatch(/ASTRO_GRAM_BASE_UNAVAILABLE: The base directory does not exist\./);
+
+      // Recreated as a checkout would: the directory, then its files, seen by Vite's own watcher.
+      await write(join(base, 'galette/photo.png'), png(41, 29));
+      await write(
+        join(base, 'galette/recipe.gram'),
+        "---\ntitle: Galette\nimage: './photo.png'\n---\nMix @flour{250 g}.\n",
+      );
+      expect(await until(server.origin, { count: 1, sizes: [PHOTO] }), server.output()).toEqual({
+        count: 1,
+        sizes: [PHOTO],
+      });
+    } finally {
+      await server.stop();
+    }
+  });
+});

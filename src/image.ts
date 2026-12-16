@@ -5,12 +5,12 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { access, realpath } from 'node:fs/promises';
+import { access, lstat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { GramRecipeData } from './compile.ts';
-import { errorDiagnostic, frontmatterLine, type GramDiagnostic } from './diagnostics.ts';
+import { errorDiagnostic, frontmatterLine, type DiagnosticLocation, type GramDiagnostic } from './diagnostics.ts';
 import { IMAGE_KEY, recipeMetadata } from './meta.ts';
-import { isInside } from './paths.ts';
+import { openRoot, RootUnavailableError, type Located, type Refusal } from './confinement.ts';
 import { hasHttpScheme, isHttpUrl } from './url.ts';
 
 export interface RecipeImage {
@@ -114,6 +114,8 @@ export async function recipeImage(
     }
     const project = await projectImage(src, dirs);
     if (project.place === 'inside') return { src, file: project.file };
+    if (project.place === 'not-file') return { diagnostic: notFile(src, located) };
+    if (project.place === 'unverifiable') return { diagnostic: unverifiable(src, project.code, located) };
     if (project.place === 'missing') {
       return {
         diagnostic: errorDiagnostic(
@@ -142,10 +144,20 @@ export async function recipeImage(
       located,
     ),
   };
-  // Refused before any probe, so nothing outside the base is read or watched.
-  if (!isInside(resolve(base), path)) return outsideBase;
+  // The adapter refuses a path leaving the base before any probe, so nothing outside it is read
+  // or watched; symbolic links are resolved against the canonical base, as for recipes and
+  // modules (compile.ts). A base that cannot be resolved throws a `RootUnavailableError`.
+  const place = await imageFile(await locateUnder(base, path));
+  if (place.kind === 'outside-lexical' || place.kind === 'outside-real') return outsideBase;
+  // Watched, so that the recipe reloads once the path holds a regular file again.
+  if (place.kind === 'not-file') return { file: path, diagnostic: notFile(src, located) };
+  // A path that could not be checked is refused, never taken for a missing file: an entry kept
+  // for a missing image would otherwise survive in `astro dev`.
+  if (place.kind !== 'inside' && place.kind !== 'missing') {
+    return { file: path, diagnostic: unverifiable(src, errnoCode(place.cause), located) };
+  }
   // Never deferred to Vite, which would resolve a missing bare value as an alias or a package.
-  if (!(await exists(path))) {
+  if (place.kind === 'missing') {
     return {
       file: path,
       diagnostic: errorDiagnostic(
@@ -157,9 +169,6 @@ export async function recipeImage(
       ),
     };
   }
-  // Symbolic links are only resolved here, against the real base, as for recipes and modules (compile.ts).
-  const realBase = await realpath(base).catch(() => base);
-  if (!isInside(realBase, await realpath(path))) return outsideBase;
   return { src: relativePath ? src : `./${src}`, file: path };
 }
 
@@ -175,26 +184,83 @@ export async function recipeImage(
  * Vite's `/@…` namespace never get here (`recipeImage`). An `inside` place comes
  * with the file found.
  */
-async function projectImage(
-  src: string,
-  { root, publicDir }: ImageDirectories,
-): Promise<{ place: 'inside'; file: string } | { place: 'outside' | 'missing' }> {
-  const publicPath = resolve(publicDir, `.${src}`);
-  // Vite serves the public file first, so a link there decides on its own: no fallback to the root.
-  if (isInside(resolve(publicDir), publicPath) && (await exists(publicPath))) {
-    const realPublic = await realpath(publicDir).catch(() => publicDir);
-    return isInside(realPublic, await realpath(publicPath))
-      ? { place: 'inside', file: publicPath }
-      : { place: 'outside' };
-  }
-  const rootPath = resolve(root, `.${src}`);
+async function projectImage(src: string, { root, publicDir }: ImageDirectories): Promise<ProjectPlace> {
+  // Vite serves the public file first, so a link there decides on its own. Only a missing public
+  // file falls back to the root: one that cannot be checked is refused, not looked up elsewhere.
+  // A project without a public directory has no public file, so its absence falls back to the
+  // root too; a public directory that cannot be resolved otherwise is refused (`locateUnder`).
+  const publicFile = await imageFile(await locateUnder(publicDir, `.${src}`));
+  if (publicFile.kind !== 'missing') return projectPlace(publicFile);
   // Refused before any probe, like a relative path leaving the base.
-  if (!isInside(resolve(root), rootPath)) return { place: 'outside' };
-  if (await exists(rootPath)) {
-    const realRoot = await realpath(root).catch(() => root);
-    return isInside(realRoot, await realpath(rootPath)) ? { place: 'inside', file: rootPath } : { place: 'outside' };
-  }
+  const rootFile = await imageFile(await locateUnder(root, `.${src}`));
+  if (rootFile.kind !== 'missing') return projectPlace(rootFile);
   return { place: (await exists(src)) ? 'outside' : 'missing' };
+}
+
+type ProjectPlace =
+  | { place: 'inside'; file: string }
+  | { place: 'outside' | 'missing' | 'not-file' }
+  | { place: 'unverifiable'; code: string | undefined };
+
+function projectPlace(located: Located | Refusal): ProjectPlace {
+  if (located.kind === 'inside') return { place: 'inside', file: located.path };
+  if (located.kind === 'outside-lexical' || located.kind === 'outside-real') return { place: 'outside' };
+  if (located.kind === 'not-file') return { place: 'not-file' };
+  return { place: 'unverifiable', code: errnoCode(located.cause) };
+}
+
+/**
+ * Where `path` leads under the trusted directory `dir`. A directory that does not exist holds no
+ * file (`missing`); one that cannot be resolved otherwise makes the image unverifiable, reported
+ * as a located diagnostic rather than thrown.
+ */
+async function locateUnder(dir: string, path: string): Promise<Located | Refusal> {
+  try {
+    return await (await openRoot(dir)).locate(path, 'follow-inside');
+  } catch (error) {
+    if (!(error instanceof RootUnavailableError)) throw error;
+    const kind = error.reason === 'missing' ? 'missing' : 'unreadable';
+    return { kind, path, cause: error.cause ?? error };
+  }
+}
+
+/**
+ * Image policy above the adapter: a located path must hold a regular file, which Vite will read.
+ * `locate()` accepts a directory or a FIFO inside the root; an image refuses them, from an
+ * `lstat` of the canonical path (no link left to follow), without opening it, so a FIFO cannot
+ * block the build here or later in Vite.
+ */
+async function imageFile(located: Located | Refusal): Promise<Located | Refusal> {
+  if (located.kind !== 'inside') return located;
+  try {
+    return (await lstat(located.realPath)).isFile() ? located : { kind: 'not-file', path: located.path };
+  } catch (error) {
+    // Gone since it was located: missing, as `locate()` would say now.
+    return errnoCode(error) === 'ENOENT'
+      ? { kind: 'missing', path: located.path, cause: error }
+      : { kind: 'unreadable', path: located.path, cause: error };
+  }
+}
+
+function notFile(src: string, located: DiagnosticLocation): GramDiagnostic {
+  return errorDiagnostic(
+    'ASTRO_GRAM_IMAGE_NOT_FILE',
+    `The image ${src} is not a regular file (a directory, a FIFO or a device): an image must be a file.`,
+    located,
+  );
+}
+
+/** A path whose place could not be checked. Only the error code is shown, never the system message, which names absolute paths. */
+function unverifiable(src: string, code: string | undefined, located: DiagnosticLocation): GramDiagnostic {
+  return errorDiagnostic(
+    'ASTRO_GRAM_IMAGE_UNREADABLE',
+    `The image ${src} could not be checked${code === undefined ? '' : ` (${code})`}: it is refused rather than looked up elsewhere.`,
+    located,
+  );
+}
+
+function errnoCode(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException | undefined)?.code;
 }
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;

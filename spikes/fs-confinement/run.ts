@@ -18,7 +18,8 @@ import { lexical } from '@osdlc/path-guard';
 import { nodeGuard } from '@osdlc/path-guard/node';
 import isPathInside from 'is-path-inside';
 import { glob as tinyglobby } from 'tinyglobby';
-import { astroFindsFilePath, isInside } from '../../src/paths.ts';
+import { isInside } from '../../src/confinement.ts';
+import { astroFindsFilePath } from '../../src/paths.ts';
 import { buildGoProbe, candidates, classify, goOsRoot, outcomeOf, verifiedRead, type Outcome } from './candidates.ts';
 import { buildCorpus, INSIDE, SECRET, type Case } from './corpus.ts';
 

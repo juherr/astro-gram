@@ -10,7 +10,7 @@ tags:
   - filesystem
 status: accepted
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 author: Julien Herr
 project: astro-gram
 technologies:
@@ -345,3 +345,29 @@ refusal ships with this acceptance; the adapter and the upstream work follow in 
 
 **Action Required:** Implement the internal adapter and its contract tests; propose the
 contributions upstream.
+
+### 2026-12-16
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Internal adapter (`openRoot`, `locate`, `readFile`), no Astro, Vite or Gram import, no new dependency | src/confinement.ts | - | compliant |
+| Guarantees 1 to 3 only; guarantee 4 never claimed; `O_NOFOLLOW` reported where Node lacks it | src/confinement.ts, README.md | - | compliant |
+| Callers moved to it; the four `realpath(root).catch(() => root)` fallbacks removed | src/compile.ts, src/config.ts, src/image.ts | - | compliant |
+| A base that cannot be resolved or listed fails with `ASTRO_GRAM_BASE_UNAVAILABLE`, never an empty collection | src/config.ts, src/loader.ts | - | compliant |
+| Contract tests (the spike's 27 cases), minimal guarantees apart from implementation limitations | test/confinement-contract.ts | - | compliant |
+| ADR 0012's real `astro build` / `astro dev` regression tests unchanged | test/integration/image-escape-*.test.ts | - | compliant |
+| Upstream contributions to `@osdlc/path-guard` | - | - | pending |
+| Contract tests on macOS and Windows | - | - | pending |
+| Switch of the adapter's implementation to path-guard | - | - | pending |
+
+**Summary:** The internal adapter and its in-house implementation ship in PR #173, with the
+callers moved to it. The upstream work has started with
+[osdlc/osdlc#1330](https://github.com/osdlc/osdlc/issues/1330), which awaits its maintainer's
+answer; no contribution has been made yet. The switch behind the adapter waits on the
+integration criteria.
+
+**Action Required:** Follow the upstream issue; run the contract tests on macOS and Windows (P2).

@@ -5,12 +5,10 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { readFile, realpath } from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from 'astro/zod';
 import { parse, YAMLParseError } from 'yaml';
+import { decodeUtf8, openRoot, RootUnavailableError, type ConfinedRoot } from './confinement.ts';
 import { errorDiagnostic, type GramDiagnostic } from './diagnostics.ts';
-import { isInside } from './paths.ts';
 
 /** Path of the Gram project configuration, relative to the project root. */
 export const GRAM_CONFIG_FILE = '.gram/config.yaml';
@@ -21,6 +19,14 @@ export interface GramProjectConfig {
   paths?: Record<string, string>;
   /** Why the file could not be used, located in it. */
   diagnostics: GramDiagnostic[];
+}
+
+/** Why the base directory cannot be read, without its absolute path, which diagnostics never show. */
+function baseUnavailable(error: RootUnavailableError): string {
+  if (error.reason === 'missing') return 'does not exist';
+  if (error.reason === 'not-directory') return 'is not a directory';
+  const code = (error.cause as NodeJS.ErrnoException | undefined)?.code;
+  return `cannot be resolved${code === undefined ? '' : ` (${code})`}`;
 }
 
 // The `paths:` key as the Gram CLI validates it (packages/cli/src/types.ts, GramConfigFileSchema).
@@ -34,27 +40,43 @@ const ConfigSchema = z.looseObject({ paths: z.record(z.string(), z.string()).opt
  * unparsable or invalid one is reported instead of being silently ignored.
  */
 export async function readGramConfig(projectRoot: string): Promise<GramProjectConfig> {
-  let contents: string;
+  let root: ConfinedRoot;
   try {
-    // Read through its real path, refused outside the root, like recipes and their modules (compile.ts).
-    const realRoot = await realpath(projectRoot).catch(() => projectRoot);
-    const real = await realpath(join(projectRoot, GRAM_CONFIG_FILE));
-    if (!isInside(realRoot, real)) {
-      return {
-        diagnostics: [
-          errorDiagnostic(
-            'ASTRO_GRAM_PATH_OUTSIDE_ROOT',
-            `"${GRAM_CONFIG_FILE}" leads outside the base directory through a symbolic link: only files inside it are read.`,
-            { file: GRAM_CONFIG_FILE },
-          ),
-        ],
-      };
-    }
-    contents = await readFile(real, 'utf-8');
+    root = await openRoot(projectRoot);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { diagnostics: [] };
-    return { diagnostics: [invalid(`The file could not be read: ${(error as Error).message}`)] };
+    if (!(error instanceof RootUnavailableError)) throw error;
+    // No fallback to the path as written: a base directory that cannot be resolved is reported.
+    return {
+      diagnostics: [
+        errorDiagnostic('ASTRO_GRAM_BASE_UNAVAILABLE', `The base directory ${baseUnavailable(error)}.`, {
+          file: '.',
+        }),
+      ],
+    };
   }
+  // Read from a verified handle, refused outside the root, like recipes and their modules (compile.ts).
+  const read = await root.readFile(GRAM_CONFIG_FILE, 'follow-inside');
+  if (read.kind === 'missing') return { diagnostics: [] };
+  if (read.kind === 'outside-real' || read.kind === 'outside-after-open') {
+    return {
+      diagnostics: [
+        errorDiagnostic(
+          'ASTRO_GRAM_PATH_OUTSIDE_ROOT',
+          `"${GRAM_CONFIG_FILE}" leads outside the base directory through a symbolic link: only files inside it are read.`,
+          { file: GRAM_CONFIG_FILE },
+        ),
+      ],
+    };
+  }
+  if (read.kind === 'not-file') {
+    return { diagnostics: [invalid('The file is not a regular file (a directory, a FIFO or a device).')] };
+  }
+  if (read.kind !== 'read') {
+    // The error code only: a system message names absolute paths.
+    const code = (read.cause as NodeJS.ErrnoException | undefined)?.code ?? read.kind;
+    return { diagnostics: [invalid(`The file could not be read (${code}).`)] };
+  }
+  const contents = decodeUtf8(read.bytes);
 
   let raw: unknown;
   try {
