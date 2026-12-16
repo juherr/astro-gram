@@ -8,7 +8,8 @@ tags:
   - loader
   - images
   - filesystem
-status: accepted
+status: superseded
+x-superseded-by: 0014-astro-integration-on-path-guard-proposed-upstream.md
 created: 2026-12-15
 updated: 2026-12-16
 author: Julien Herr
@@ -29,8 +30,7 @@ related:
 
 ## Status
 
-Accepted. Supersedes ADR-0012: the rules of ADR-0012 stay in force as written, except the `..`
-rule below.
+Superseded by ADR-0014
 
 ## Context
 
@@ -371,3 +371,18 @@ answer; no contribution has been made yet. The switch behind the adapter waits o
 integration criteria.
 
 **Action Required:** Follow the upstream issue; run the contract tests on macOS and Windows (P2).
+
+### 2026-12-16
+
+**Status:** Compliant
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Superseded by ADR-0014; every decision carries over except decision 6 and the rejection of Option 2 | docs/adr/0014-astro-integration-on-path-guard-proposed-upstream.md | - | compliant |
+
+**Summary:** Superseded by [ADR-0014](0014-astro-integration-on-path-guard-proposed-upstream.md)
+on 2026-12-16, accepted by the maintainer: the Astro and Vite rules go to an Astro integration
+built on `@osdlc/path-guard`, proposed upstream and reused by astro-gram. The rest of this
+record is left as it was.
