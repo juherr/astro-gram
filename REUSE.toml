@@ -42,3 +42,10 @@ SPDX-License-Identifier = "CC0-1.0"
 path = "test/fixtures/**"
 SPDX-FileCopyrightText = "2026 Julien Herr"
 SPDX-License-Identifier = "CC0-1.0"
+
+# The synthetic recipes of the #180 spike. `.gram` files stay without a
+# header: their frontmatter must start the file.
+[[annotations]]
+path = "spikes/presentation-primitives/fixtures/**"
+SPDX-FileCopyrightText = "2026 Julien Herr"
+SPDX-License-Identifier = "CC0-1.0"

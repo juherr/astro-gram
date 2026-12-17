@@ -1,0 +1,21 @@
+---
+title: Assortiment
+portions: 6
+language: fr
+---
+@use "./_parts/nappage.gram" as &nappage
+
+## Pâte ->&pâte
+
+// Tout peser avant de commencer.
+[Mélanger] @farine{1/2 kg}(tamisée), @sucre{1 1/2 tasse}, @?sel{1 pincée} et @lait{0,75 l} // tiède
+
+[Battre] les @œufs:œuf{2-3} avec @?vanille{1 gousse}, puis @beurre{60 g}|@margarine{60 g} dans le #saladier{}.
+
+Ajouter @sucre{2 c. à s.} et @sel{1 pincée}, puis laisser lever ~levée{45min} ->&pâte
+
+## Cuisson
+
+[Cuire] la &pâte{} dans le #moule{} à ^{180°C} pendant ~{25-30min}, jusqu'à ={doré}.
+
+Laisser reposer ~_{1h}, napper de &nappage{} et dorer avec les @&œufs:œuf{}.
