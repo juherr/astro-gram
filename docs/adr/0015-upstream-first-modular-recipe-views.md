@@ -384,3 +384,20 @@ follow-up order of the Decision Outcome starts with the Gram floor at 1.7.0 and 
 **Summary:** First step of the follow-up order done.
 
 **Action Required:** #151, then #144.
+
+### 2026-12-17
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| `GramIngredients` and `recipeIngredient` read Gram's `optional` modifier; the recomputation from the mentions is removed | src/optional.ts, src/view.ts, src/json-ld.ts | - | compliant |
+| Measured optional mention beside an unmeasured required one covered by a failing-then-passing test | test/unit/view.test.ts | - | compliant |
+| `test/ingredient-quantities.ts` keeps an independent oracle from the mentions, on `usageId`/`usageIds` | test/ingredient-quantities.ts | - | compliant |
+
+**Summary:** Second step of the follow-up order done (#151). Decision 5 has no temporary adapter
+left for token kinds or optional markers.
+
+**Action Required:** #144.

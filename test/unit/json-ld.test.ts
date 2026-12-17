@@ -238,6 +238,16 @@ describe('recipeToJsonLd optional ingredients', () => {
     ]);
   });
 
+  it('marks preparations, composites and alternatives as GramIngredients does', async () => {
+    // `flour` is required sifted and optional toasted; the composite `lemon` is required once.
+    expect(recipeToJsonLd(await load(dir, 'preparations.gram')).recipeIngredient).toEqual([
+      '170 g flour',
+      '30 g nuts (optional)',
+      '2 lemon',
+      '10 g butter (optional) or 10 g margarine (optional)',
+    ]);
+  });
+
   it("labels in the loader's default language a recipe without a language of its own", async () => {
     const recipe = await load(dir, 'untagged.gram');
 

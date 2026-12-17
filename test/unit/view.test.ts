@@ -363,13 +363,44 @@ describe('ingredientGroups optionality (#75)', () => {
     ]);
   });
 
-  it('keeps an entry required when one of its usage ids cannot be resolved', async () => {
+  it("reads the marker from Gram's entry, not from the mentions", async () => {
+    // astro-gram no longer works the flag out from the mentions (#151): what Gram says is shown.
     const recipe = structuredClone(await compileOptional('mixed.gram'));
     const cream = recipe.shopping_list.find((item) => item.id === 'cream');
-    if (!cream || !('_usageIds' in cream)) throw new Error('cream has no usage ids');
-    cream._usageIds = [...(cream._usageIds ?? []), 'unknown'];
+    if (!cream || !('modifiers' in cream)) throw new Error('cream has no modifiers');
+    cream.modifiers = [];
 
     expect(rows(recipe, 'recipe')[0]).toContainEqual(['cream', '75 ml', false]);
+  });
+
+  it('marks an entry by its own mentions: preparations, composites, alternatives and an unmeasured repeat', async () => {
+    const recipe = await compileOptional('preparations.gram');
+
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['flour', '170 g', false],
+        ['nuts', '30 g', true],
+        ['lemon', '2', false],
+        [
+          ['butter', '10 g', true],
+          ['margarine', '10 g', true],
+        ],
+      ],
+    ]);
+    // `@?zest{1 tsp}` and `@zest{}` stay two entries (measured, unmeasured): each is read from its own mention.
+    expect(rows(recipe, 'section')).toEqual([
+      [
+        ['flour', '100 g', false],
+        ['flour', '50 g + 20 g', true],
+        ['zest', '1 tsp', true],
+        [
+          ['butter', '10 g', true],
+          ['margarine', '10 g', true],
+        ],
+        ['zest', '', false],
+        ['nuts', '30 g', true],
+      ],
+    ]);
   });
 
   it('keeps the per-section lists as they were', async () => {

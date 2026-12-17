@@ -10,7 +10,7 @@ import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { GramRecipeData } from './compile.ts';
 import { isIsoDate } from './date.ts';
 import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.ts';
-import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
+import { isOptional } from './optional.ts';
 import {
   ingredientName,
   localeLowerCase,
@@ -230,7 +230,6 @@ export function serializeJsonLd(jsonLd: RecipeJsonLd): string {
 function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined {
   const strings = rendererStrings(lang);
   const marker = `(${localeLowerCase(strings.optional, lang)})`;
-  const usages = usagesById(recipe);
   // @gram-lang/renderer types this argument `Record<string, unknown>`, which kitchen's interfaces (no index signature) do not match.
   const quantityOf = (item: unknown) => formatUsageQuantity(item as Record<string, unknown>, { lang, buying: true });
   const withMarker = (entry: string, optional: boolean) => (optional ? `${entry} ${marker}` : entry);
@@ -243,15 +242,12 @@ function ingredients(recipe: GramRecipeData, lang: string): string[] | undefined
           .map((token) => {
             const option = (typeof token === 'object' && token !== null ? token : {}) as Record<string, unknown> &
               Usage;
-            return withMarker(
-              `${quantityOf(option)} ${ingredientName(recipe, option)}`.trim(),
-              everyMentionOptional([option]),
-            );
+            return withMarker(`${quantityOf(option)} ${ingredientName(recipe, option)}`.trim(), isOptional(option));
           })
           .join(` ${strings.or} `);
       }
       const name = typeof item.name === 'string' ? item.name : String(item.id ?? '');
-      return withMarker(`${quantityOf(item)} ${name}`.trim(), everyMentionOptional(entryMentions(item, usages)));
+      return withMarker(`${quantityOf(item)} ${name}`.trim(), isOptional(item));
     }),
   );
 }
