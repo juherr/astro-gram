@@ -707,6 +707,39 @@ describe('a Gram function that throws', () => {
   });
 });
 
+describe('tokenKind failing on a malformed section', () => {
+  // Gram 1.7.0's `tokenKind` throws `items is not iterable` on a cookware alternative without options.
+  const recipe = () => {
+    const data = { ...synthetic([{ id: 'flour', qty: 500, unit: 'g' }]), title: 'Bread' } as GramRecipeData;
+    (data.sections[0] as unknown as { cookware: unknown[] }).cookware = [{ type: 'alternative', id: 'pan' }];
+    return data;
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('fails the build with a GramRenderError naming tokenKind', () => {
+    vi.stubEnv('DEV', false);
+
+    expect(() => stepSections(recipe(), { lang: 'en' })).toThrow(
+      expect.objectContaining({ code: 'ASTRO_GRAM_RENDER_ERROR', recipe: 'Bread', gramFunction: 'tokenKind' }),
+    );
+  });
+
+  it('warns in dev and shows the token as text', () => {
+    vi.stubEnv('DEV', true);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const block = stepSections(recipe(), { lang: 'en' }).sections[0]?.blocks[0];
+
+    expect(block?.kind === 'steps' && block.steps[0]?.parts[0]?.kind).toBe('text');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/tokenKind.*Bread/);
+  });
+});
+
 describe('metricsView', () => {
   async function withMeta(meta: Record<string, string>): Promise<GramRecipeData> {
     const recipe = structuredClone(await compile('kitchen-sink.gram'));

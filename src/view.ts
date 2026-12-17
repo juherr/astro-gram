@@ -453,6 +453,8 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
   const ordinals = stepOrdinals(recipe);
   const view = sections.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
+    // One array per section: `tokenKind` caches its cookware index by the array itself.
+    const cookware = list(section.cookware);
     let number = 0;
     for (const raw of list(section.steps)) {
       const block = asItem(raw);
@@ -464,7 +466,7 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
         if (run?.kind !== 'steps') blocks.push((run = { kind: 'steps', start: number, steps: [] }));
         const ordinal = stepOrdinal(ordinals, raw);
         run.steps.push({
-          ...stepView(recipe, block, number, { lang: options.lang, notes, outputs, cookware: list(section.cookware) }),
+          ...stepView(recipe, block, number, { lang: options.lang, notes, outputs, cookware }),
           ordinal,
         });
       }
@@ -517,7 +519,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
   if (typeof token === 'string') return { kind: 'text', text: token };
   const item = asItem(token);
   const { lang } = context;
-  switch (kindOf(item, context.cookware)) {
+  switch (kindOf(recipe, item, context.cookware)) {
     case 'ingredient': {
       const view: PartOf<'ingredient'> = {
         kind: 'ingredient',
@@ -601,12 +603,18 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
  * The kind of a token, by Gram's `tokenKind`: ingredients and cookware carry no
  * `type`, and only the section's cookware list tells them apart when they share
  * an id (`@pan{1}` beside `#pan`). A token with neither a type nor an id is
- * `unknown` (shown as text), as is any kind this module does not know.
+ * `unknown` (shown as text), as is any kind this module does not know, and,
+ * in dev, a token `tokenKind` throws on (see `safely`).
  */
-function kindOf(item: Item, cookware: readonly Usage[]): string {
+function kindOf(recipe: GramRecipeData, item: Item, cookware: readonly Usage[]): string {
   if (!text(item.type) && typeof item.id !== 'string') return 'unknown';
   // The view reads tokens as untyped JSON; `tokenKind` takes Gram's `StepToken`.
-  const kind: string = tokenKind(item as unknown as StepToken, { cookware });
+  const kind: string = safely(
+    recipe,
+    'tokenKind',
+    () => tokenKind(item as unknown as StepToken, { cookware }),
+    'unknown',
+  );
   return kind === 'group' ? 'alternative' : kind;
 }
 
