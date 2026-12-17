@@ -2,7 +2,7 @@
 
 - Node v22.23.5, linux-x64
 - astro-gram c6b027d; Gram: parser 1.7.1, kitchen 1.7.1, modules 1.7.1, renderer 1.7.1, i18n 1.7.1
-- gram-quarto 5d6febe, amstram 7df7d8b
+- gram-quarto 5d6febe (its `@gram-lang/renderer` 1.2.1, from its lockfile), amstram 7df7d8b (`src/format.ts` imports nothing)
 
 ## 1. Step text and numbering: astro-gram projection vs `sectionSteps()`
 

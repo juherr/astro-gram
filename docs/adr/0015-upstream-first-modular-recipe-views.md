@@ -1,6 +1,6 @@
 ---
 title: "Keep Gram upstream first and compose modular recipe views in one package"
-description: "Gram owns the recipe semantics and their formatting, astro-gram stays the Astro adapter with independent entry points in one package, the step projection stays in the adapter until Gram's format 2, and no client code ships until bundle and licensing conditions are met."
+description: "Gram owns the recipe semantics and their formatting, astro-gram stays the Astro adapter with independent entry points in one package, nothing is extracted without evidence of a shared need, identities are kept distinct, and client code is split by whether it runs Gram in the browser."
 type: adr
 category: architecture
 tags:
@@ -63,7 +63,7 @@ declared range (`^1.6.4`, lockfile 1.7.0, latest 1.7.1):
 | Shopping list, section aggregation | `shopping_list`, `aggregateSectionIngredients` (optional only when every mention is) | ≤ 1.6.4 |
 | UI strings | `i18n.getDictionary` (no `makes` label: gram#407) | ≤ 1.6.4 |
 | Schema.org `Recipe` | none yet (gram#7, planned in the renderer; astro-gram #178) | — |
-| A clean, typed JSON contract | format 2 (gram#535): `kind` on every token, ids for sections, steps and mentions, names once in the registry, whitespace as written | 1.8 opt-in, 2.0 default |
+| A clean, typed JSON contract | format 2 (gram#535): `kind` on every token, ids for sections, steps and mentions, names once in the registry, whitespace as written | proposed (RFC): 1.8 opt-in, 2.0 default |
 
 ### Current Limitations
 
@@ -71,11 +71,13 @@ declared range (`^1.6.4`, lockfile 1.7.0, latest 1.7.1):
    spacing from Gram's model; gram-quarto and Amstram do the same with their own rules. The
    spike found one real gap in astro-gram (an ingredient sharing its id with a piece of
    cookware is shown as cookware), fixed by `tokenKind` from 1.7.0, and more in the other two.
-2. **Format 1 is moving**: Gram's own RFC (gram#535) replaces the inputs these projections are
-   built on, so a shared projection written today would be rewritten within two minor releases.
-3. **Client code has no cleared path**: one Gram formatting or scaling function weighs about
-   50 KiB gzip in a browser bundle (`results/bundle.md`), and the output exceptions of Gram
-   and astro-gram cover what they produce, not their JavaScript shipped to a browser.
+2. **Format 1 may change**: Gram's RFC gram#535 proposes a format 2 (1.8 opt-in, 2.0 default),
+   which would provide kinds, ids and names as data. It is an anticipated upstream evolution,
+   not a delivered schedule, and it is a factor in this record, not a prerequisite.
+3. **Client code that runs Gram has no cleared path**: an isolated build of one Gram formatting
+   or scaling function is about 50 KiB gzip (three together 69.2 KiB, `results/bundle.md`), and
+   the output exceptions of Gram and astro-gram cover what they produce, not their JavaScript.
+   Client code that only enhances Gram's build-time output has neither constraint.
 
 ## Decision Drivers
 
@@ -118,7 +120,7 @@ only as opt-in entry points once their conditions hold.
 **Risk Assessment**:
 - **Technical Risk**: Low. The projection is tested and matches Gram's numbering and text.
 - **Schedule Risk**: Low. No extraction work before the views.
-- **Ecosystem Risk**: Medium. Depends on Gram's format 2 schedule (1.8 to 2.0).
+- **Ecosystem Risk**: Low. Format 2 would shrink the adapter if it ships; nothing waits on it.
 
 ### Option 2: Extract a framework-neutral presentation package now
 
@@ -129,16 +131,17 @@ package that Astro, Quarto and Amstram would all import.
 - one projection for three consumers.
 
 **Disadvantages**:
-- its inputs are format 1, which gram#535 replaces; the package would follow Gram's churn;
-- neither third-party consumer depends on astro-gram, and both differ by layout choices
-  (action columns, run sheet lines) more than by primitives;
+- no evidenced need from several maintained consumers: neither third-party consumer depends
+  on astro-gram, and both differ by layout choices (action columns, run sheet lines) more than
+  by primitives;
+- most candidates belong in Gram, which already ships several of them (spike dispositions);
 - a second package to publish, against ADR-0004's single package.
 
-**Disqualifying Factor**: premature: the primitives belong in Gram, and Gram is shipping them.
+**Disqualifying Factor**: premature: the extraction criteria of Decision 3 are not met.
 
 **Risk Assessment**:
 - **Technical Risk**: Medium. A model of our own between Gram and the views.
-- **Schedule Risk**: High. Rewritten for format 2.
+- **Schedule Risk**: Medium. Its contract would follow Gram's model as it evolves.
 - **Ecosystem Risk**: High. No committed second consumer.
 
 ### Option 3: Propose a structured step-parts API to Gram now
@@ -149,9 +152,9 @@ package that Astro, Quarto and Amstram would all import.
 - the projection would leave astro-gram.
 
 **Disadvantages**:
-- gram#535 already makes step content that data; a parallel API would compete with it.
+- gram#535 proposes step content as that data; a parallel API would compete with it.
 
-**Disqualifying Factor**: superseded upstream by format 2; feedback goes to gram#535 instead.
+**Disqualifying Factor**: an open upstream RFC covers it; feedback goes to gram#535 instead.
 
 **Risk Assessment**:
 - **Technical Risk**: Low.
@@ -167,11 +170,12 @@ package that Astro, Quarto and Amstram would all import.
 - exact Gram semantics at any serving count.
 
 **Disadvantages**:
-- about 50 KiB gzip per function family (`results/bundle.md`);
+- about 50 KiB gzip for one function family built alone, 69.2 KiB for scaling, amounts and timers together (`results/bundle.md`; signals, not page increments);
 - conveys GPL-3.0-or-later JavaScript to every reader, which the output exceptions do not
   cover.
 
-**Disqualifying Factor**: not before the licensing and bundle conditions of Decision 4 are met.
+**Disqualifying Factor**: not before the conditions of Decision 4 for Gram runtime code are met.
+Controllers that do not import Gram are not concerned (Decision 4).
 
 **Risk Assessment**:
 - **Technical Risk**: Low.
@@ -207,17 +211,34 @@ package that Astro, Quarto and Amstram would all import.
    `@gram-lang/*` and astro-gram's own modules. View compositions are Astro components over the
    same projection and the same compiled input, with no second data model. Styles stay optional
    CSS in `@layer astro-gram`, themed through `--astro-gram-*`. Client controllers, when they
-   come, are separate opt-in entry points that enhance the static markup through data
-   attributes, with no framework and no global store; their state is #145's. A separate
-   package is extracted only when all of these hold: Gram's format 2 is frozen (2.0), a second
-   maintained consumer commits to depend on it, and Gram has declined the primitive.
+   come, are separate opt-in entry points that enhance the static markup, with no framework and
+   no global store; their state is #145's. A primitive is extracted into a package of its own
+   only on concrete evidence of all of these:
 
-4. **Client code.** None ships until the maintainer records, in a new ADR, (a) the license of
-   astro-gram's own client code (the output exception of ADR-0005 does not cover it) and
-   (b) how Gram's JavaScript may reach a browser: Gram's answer to an upstream question,
-   build-time precomputation that ships only Gram's output, or the sites accepting
-   GPL-3.0-or-later client bundles. A controller's bundle cost is measured with
-   `spikes/presentation-primitives/bundle.ts` before it ships.
+   - an evidenced need from several maintained consumers;
+   - a well-defined, generic responsibility with a sufficiently stable contract;
+   - a primitive that does not belong in Gram, or that Gram has declined.
+
+   Gram's format 2 is a relevant factor in that assessment (it may provide the primitive, or
+   change its inputs), not a prerequisite of it. Nothing is extracted by this record.
+
+4. **Client code, by what it runs.** Three cases, decided separately:
+
+   | Case | Examples | Condition before it ships |
+   |---|---|---|
+   | Static HTML and structured data computed by Gram at build time | the native components, `GramJsonLd`, static serving variants | none beyond today's rules; a static variant names the serving choices it supports |
+   | Generic opt-in controllers over that output, with no Gram import | copying a rendered list, checkboxes, step navigation and progress, a countdown over a duration Gram computed | an ADR on their license: a permissive license can be evaluated for independently written code where the project holds the rights |
+   | Code that runs Gram in the browser | dynamic scaling, replanning | the upstream terms and the obligations of conveying a combined work, recorded in a licensing ADR |
+
+   A controller never becomes a second culinary model or a duplicated scaler: a timer keeps
+   Gram's durations and their ambiguity (ranges, estimates) as Gram computed them, and only the
+   controls are the controller's. The licensing ADR records the notices and source obligations
+   that apply and a validated dependency boundary; it tells a combined work (GPLv3 section 5)
+   from separate works on one page or in one aggregate, and does not assume that loading a GPL
+   bundle puts a whole site under the GPL. This is not a legal opinion. A controller's bundle
+   is measured as it would ship, against a static Astro baseline (and a data-only variant where
+   one exists); the isolated figures of `spikes/presentation-primitives/results/bundle.md` are
+   signals, not budgets, and set no gate.
 
 5. **Temporary adapters and their removal criteria.**
 
@@ -225,16 +246,30 @@ package that Astro, Quarto and Amstram would all import.
    |---|---|
    | `kindOf` in `src/view.ts` | the floor reaches 1.7.0: `tokenKind(token, section)` (fixes the `@pan` / `#pan` case) |
    | `src/optional.ts` | #151: Gram's `modifiers`, which agree on every fixture at 1.6.4 and 1.7.x |
-   | `trimBeforeComments`, `hasSpaceAfter` | format 2 keeps whitespace as written (2.0); gram#436 meanwhile |
+   | `trimBeforeComments`, `hasSpaceAfter` | Gram keeps whitespace as written (proposed by format 2 for 2.0), or fixes gram#436 |
    | `fallbackMetricLabels.makes` | gram#407 ships a `makes` label (`cookTime` stays: `cook_time` is astro-gram's key) |
    | `recipeToJsonLd`'s Recipe building | #178, once gram#7 ships |
-   | `stepSections` on format 1 | the renderer reads format 2 (1.9): rebase the projection on it |
+   | `stepSections` on format 1 | Gram offers format 2 (or another typed step content): reconsider the projection's inputs then |
 
-6. **Contracts.** Every view takes the recipe and `lang` explicitly (`resolveLang`), gets its
-   ids from `componentIdPrefix` per page render, and keeps one numbering of steps
-   (`stepOrdinals`) shared with the structured data, so several recipes and instances never
-   collide. The implementation issues (#15 to #17, #20, #22, #144, #145) are scoped against
-   this record; none of it is a gate of 0.1.0.
+6. **Identities.** Four identities stay distinct:
+
+   | Identity | What it is | Today |
+   |---|---|---|
+   | Recipe | which recipe, at which revision | the entry id (`astroGram.id`); the revision is #145's to define |
+   | Interaction session | the portions, checked items, active step and timers a reader has (#145) | none; views may share one on purpose, independent recipes and instances never do |
+   | Component instance | the HTML ids of one rendered component | `componentIdPrefix`: per component type and page render, suffixed in render order; an explicit `idPrefix` is used as given and its uniqueness is the site's |
+   | Canonical steps instance | the `GramSteps` that `HowToStep.url` points to | the one whose `idPrefix` the site passes to `GramJsonLd` as `stepIdPrefix`, with the page `url` |
+
+   Sharing a session never means sharing DOM ids: two views of one session keep their own
+   prefixes. One numbering of steps (`stepOrdinals`) is shared by `GramSteps` and the structured
+   data, but shared ordinals alone guarantee neither unique ids on a page nor that the JSON-LD
+   points to the intended instance: that rests on the explicit `stepIdPrefix`, which stays the
+   contract. A preset (#144) renders no Recipe JSON-LD of its own, so a page has one per recipe.
+   Every view takes the recipe and `lang` explicitly (`resolveLang`). The implementation issues
+   (#15 to #17, #20, #22, #144, #145) scope their regression tests (rendered id uniqueness on
+   multi-view and multi-recipe pages, the JSON-LD's target instance, isolation between
+   instances), reusing the existing component and integration tests where they fit; none of it
+   is a gate of 0.1.0.
 
 ## Consequences
 
@@ -246,9 +281,11 @@ package that Astro, Quarto and Amstram would all import.
 
 ### Negative
 
-1. **#15 and #17 wait** for the client-code decision, or start as build-time variants. The
-   decision is the maintainer's; Decision 4 lists the choices.
-2. **Format 2 may slip**: the adapter then keeps format 1 longer, already tested.
+1. **Interactive features wait for their license decision**: #16, #17 and #22's controllers on a
+   permissive-license ADR, dynamic scaling (#15) on the Gram runtime one; static variants can
+   start before either.
+2. **Format 2 may slip or change**: the adapter keeps format 1, already tested; nothing in this
+   record waits on it.
 
 ### Neutral
 
@@ -257,10 +294,22 @@ package that Astro, Quarto and Amstram would all import.
 
 ## Decision Outcome
 
-Measured by the spike: step numbers and anchors match Gram's and the structured data on every
-fixture, the optional flags agree at the floor and the latest Gram, and the one kind mismatch
-has an upstream fix. Each later feature names its row of the matrix and its entry point before
-it is built.
+Measured by the spike, within its tested scope (three fixtures, one fixed prefix, entries
+compared by position; its README lists what it leaves out): step numbers and anchors match
+Gram's numbering and the structured data, the optional flags agree at the floor and the latest
+Gram, and the one kind mismatch has an upstream fix. Each later feature names its row of the
+matrix, its case of Decision 4 and its entry point before it is built.
+
+Follow-up order, after this record is accepted through #143:
+
+1. raise the Gram floor to 1.7.0 (with the floor and latest validation and the release checks),
+   replace `kindOf` with `tokenKind`, with a failing-then-passing regression test of the
+   ingredient and cookware sharing one id;
+2. #151: drop `optional.ts` once `GramIngredients` and `GramJsonLd` are checked at the floor and
+   the latest Gram (mixed mentions, alternatives, composites, modules, distinct preparations),
+   compared by identity where it applies, with targeted regression tests first;
+3. static presets (#144), the smallest state contract (#145), then the licensing ADRs of
+   Decision 4 before any interactive delivery. 0.1.0 gets no new gate.
 
 ## Related Decisions
 
@@ -297,6 +346,8 @@ it is built.
 | Spike recorded at Gram 1.6.4, 1.7.0, 1.7.1 | spikes/presentation-primitives/results/ | - | pending |
 | `kindOf` shows `@pan{1}` beside `#pan` as cookware | src/view.ts | - | pending |
 
-**Summary:** Proposed for #143 with the evidence of #180.
+**Summary:** Proposed for #143 with the evidence of #180; amended after the maintainer's review
+of PR #186 (extraction criteria, identities, scope of the evidence, three cases of client code,
+bundle figures as signals).
 
 **Action Required:** Approve or amend; then scope #15 to #17, #20, #22, #144 and #145 against it.

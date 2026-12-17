@@ -31,6 +31,10 @@ const entries = [
     code: "export { formatTimerDuration } from '@gram-lang/renderer';",
   },
   {
+    need: 'scaling, amounts and timers together (shared code counted once)',
+    code: "export { resolveScaleFactor, applyScale } from '@gram-lang/kitchen'; export { formatUsageQuantity, formatTimerDuration } from '@gram-lang/renderer';",
+  },
+  {
     need: "renderer's tooltip script (default view)",
     code: "export { TOOLTIP_SCRIPT } from '@gram-lang/renderer';",
   },
@@ -73,9 +77,13 @@ try {
       gzip += gzipSync(bytes).length;
     }
     const kb = (n: number) => `${(n / 1024).toFixed(1)} KiB`;
-    console.log(
-      `| ${entry.need} | \`${entry.code.replace(/^export /, '').replace(/;$/, '')}\` | ${kb(raw)} | ${kb(gzip)} |`,
-    );
+    const imports = entry.code
+      .split(';')
+      .map((part) => part.trim().replace(/^export /, ''))
+      .filter(Boolean)
+      .map((part) => `\`${part}\``)
+      .join(', ');
+    console.log(`| ${entry.need} | ${imports} | ${kb(raw)} | ${kb(gzip)} |`);
   }
 } finally {
   await rm(dir, { recursive: true, force: true });

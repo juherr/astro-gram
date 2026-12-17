@@ -9,13 +9,13 @@ No third-party code is copied here: Quarto's and Amstram's modules are imported 
 given on the command line.
 
 **Outcome.** Gram already ships most of what the three consumers rewrite by hand, and its
-format 2 ([gram#535], 1.8 opt-in, 2.0 default) will ship the rest as data. One real gap was
-found in astro-gram (`@pan{1}` beside `#pan` is shown as cookware), fixed by Gram's `tokenKind`
-from 1.7.0; the optional flags of #151 agree with Gram's own at the floor and at the latest
-version. The step projection of `src/view.ts` is already portable (a plain Node consumer writes
-text and Markdown from it, no DOM, no Astro, only `@gram-lang/*`), so nothing is extracted: it
-stays in the adapter and is rebased on format 2 when Gram ships it. Every candidate's
-disposition is in the table below.
+format 2 RFC ([gram#535], proposed for 1.8 opt-in and 2.0 by default, not a delivered schedule)
+would provide more of it as data. One real gap was found in astro-gram (`@pan{1}` beside `#pan`
+is shown as cookware), fixed by Gram's `tokenKind` from 1.7.0. On the tested fixtures, the
+optional flags of #151 agree with Gram's own at the floor and at the latest version (scope in
+finding 4). The step projection of `src/view.ts` is already portable (a plain Node consumer
+writes text and Markdown from it, no DOM, no Astro, only `@gram-lang/*`), so nothing is
+extracted: it stays in the adapter. Every candidate's disposition is in the table below.
 
 ## Run it
 
@@ -23,7 +23,7 @@ disposition is in the table below.
 bun install                       # at the repository root: the spike imports src/
 git clone https://github.com/antoinelucasfra/gram-quarto /tmp/gram-quarto
 git -C /tmp/gram-quarto checkout 5d6febe
-(cd /tmp/gram-quarto && npm install --ignore-scripts)   # its snippet imports @gram-lang/renderer
+(cd /tmp/gram-quarto && npm ci --ignore-scripts)       # its own lockfile: @gram-lang/renderer 1.2.1
 git clone https://github.com/almarzn/amstram /tmp/amstram
 git -C /tmp/amstram checkout 7df7d8b                    # format.ts imports nothing
 cd spikes/presentation-primitives
@@ -43,7 +43,7 @@ is committed. Both scripts take a few seconds.
 | `text-consumer.ts` | the second, non-Astro consumer: text and Markdown from `stepSections()` |
 | `run.ts` | the matrix: step text and numbering, token kinds, anchors, optional flags, third-party quantities, the import closure of `src/view.ts` |
 | `bundle.ts` | what each client need of the roadmap would ship to the browser through Vite |
-| `results/gram-1.6.4.md`, `gram-1.7.0.md`, `gram-1.7.1.md` | recorded runs at the floor, the lockfile and the latest Gram (Linux x64, Node 22.23.5, astro-gram c6b027d) |
+| `results/gram-1.6.4.md`, `gram-1.7.0.md`, `gram-1.7.1.md` | recorded runs at the floor, the lockfile and the latest Gram (Linux x64, Node 22.23.5, `src/` as of c6b027d; the floor and latest runs were made in a copy of `main` plus this folder, hence the commit their header shows) |
 | `results/bundle.md` | the recorded bundle sizes (Vite 8.4.1, Gram 1.7.0) |
 
 ### Method
@@ -60,8 +60,10 @@ is committed. Both scripts take a few seconds.
   aggregated section entries, anchors against `recipeToJsonLd()`'s `HowToStep.url`.
 - **A failure is a result.** A consumer that throws is recorded as throwing; its input is not
   changed to make it pass.
-- **Revisions.** gram-quarto 5d6febe (1.1.0, `@gram-lang/*` ^1.2.1, resolved to 1.7.1 here) and
-  Amstram 7df7d8b (0.1.0, `@gram-lang/*` ^1.3.0, GPL-3.0-or-later), the revisions #180 links.
+- **Revisions.** gram-quarto 5d6febe (1.1.0, `@gram-lang/*` ^1.2.1, installed from its own
+  `package-lock.json` with `npm ci`: renderer 1.2.1, of which the snippet imports only
+  `escapeHtml`) and Amstram 7df7d8b (0.1.0, GPL-3.0-or-later; `src/format.ts` imports nothing, so
+  no install), the revisions #180 links. Each recorded run prints them in its header.
 
 ## Findings
 
@@ -80,11 +82,17 @@ version line).
    looks the id up in the registry, which cannot tell the two apart when they share an id;
    kitchen's `tokenKind(token, section)` can, from 1.7.0 only. It does not touch the JSON-LD,
    whose instructions are text.
-4. **Optional flags (#151)**: astro-gram's computation and Gram's own output agree on every
-   shopping and section entry, at 1.6.4 and at 1.7.x, including an ingredient written once
-   `@?` and once required (required). `usageIds` exists from 1.7.0 only.
-5. **Anchors**: the `GramSteps` ordinals and the JSON-LD `HowToStep.url` fragments are the same
-   on every recipe; both read `stepOrdinals()`.
+4. **Optional flags (#151)**, in the scope tested: astro-gram's computation and Gram's own
+   `modifiers` agree on the non-alternative shopping entries and on the section entries of the
+   three fixtures, at 1.6.4 and at 1.7.x, including an ingredient written once `@?` and once
+   required (required). The comparison leaves out alternatives (and has no composite), pairs
+   section entries by position, not by identity, and does not read the public outputs
+   (`GramIngredients`, `GramJsonLd`). It is a signal for #151, not a proof of parity: #151 has to
+   check those outputs. `usageIds` exists from 1.7.0 only.
+5. **Anchors**, in the scope tested: with one fixed prefix, the step ordinals and the JSON-LD
+   `HowToStep.url` fragments are the same on every recipe; both read `stepOrdinals()`. It does
+   not check that rendered ids are unique on a page, nor which steps instance a page's JSON-LD
+   points to when several views show one recipe (ADR-0015, Decision 6).
 6. **Amstram's quantities** differ from `formatUsageQuantity` on 1 of 18 English and 5 of 13
    French mentions. Four are its own typography (decimals for fractions, `L` for `l`, an en dash
    in ranges) and ignore the language, since `format.ts` takes no locale. One loses the
@@ -107,8 +115,8 @@ version line).
 | Quantity text | `formatUsageQuantity` | raw `text`/`value` + unit | `formatQty`, `amountText` (finding 6) | `formatUsageQuantity`, `formatTimerDuration`, `formatTemperature` | **Reuse Gram** (already) |
 | Optional flag | `optional.ts` (`_usageIds`) | none | none | entry `modifiers` (1.6.4), `usageIds` (1.7.0) | **Reuse Gram**: drop `optional.ts` in #151 |
 | Step number | `stepSections` | none | none | `sectionSteps().number` | **Reuse Gram** (same numbers; finding 1) |
-| Ordinal across the recipe, step DOM id | `stepOrdinals`, `stepDomId`, `componentIdPrefix` | none | none | none; format 2 step ids (`s0.0`) | **Retain in the adapter** (instance ids are Astro's); feed back on #535 that step ids should be usable as anchors |
-| Step parts as data | `stepSections` | `textOf` | `inlineToken`, `stepContent` (DOM) | strings only: `formatElement`, `sectionSteps`; format 2 `content` is this data | **Retain in the adapter**, rebase on format 2 at 1.8/1.9; no shared package |
+| Ordinal across the recipe, step DOM id | `stepOrdinals`, `stepDomId`, `componentIdPrefix` | none | none | none; format 2 proposes step ids (`s0.0`) | **Retain in the adapter** (instance ids are Astro's); feedback to #535 that step ids should be usable as anchors |
+| Step parts as data | `stepSections` | `textOf` | `inlineToken`, `stepContent` (DOM) | strings only: `formatElement`, `sectionSteps`; format 2's `content` would be this data | **Retain in the adapter**; reconsider when format 2 is available; no shared package |
 | Ingredient grouping | `ingredientGroups` on `aggregateSectionIngredients` | per-action columns | `aggregateSectionIngredients` | `aggregateSectionIngredients`, `shopping_list`, `visitKit` | **Reuse Gram** (already) |
 | Metric labels | `metricLabels` (`cookTime`, `makes`) | none | `makesText` (English) | none for `makes` ([gram#407] open); `cookTime` is astro-gram's own `cook_time` | **Propose upstream** `makes` (#407 exists); **retain** `cookTime` |
 | Action columns, notes numbering | inline notes numbered across the recipe | action grouping | notes and yields lists | none | **Consumer composition**: layout, not a primitive |
@@ -119,17 +127,23 @@ asks for, a pure projection usable outside Astro, already exists in `src/view.ts
 
 ## Client code: bundle sizes and licensing
 
-[`results/bundle.md`](results/bundle.md): importing one Gram function into a browser bundle
-costs about 50 KiB gzip (`applyScale` 51.5 KiB, `formatUsageQuantity` 57.2 KiB,
-`formatTimerDuration` 53.1 KiB), because the unit and locale tables come with it; `getDictionary`
-alone is 14.6 KiB, `attachGanttInteractivity` 4.7 KiB, the tooltip script 6.2 KiB.
+[`results/bundle.md`](results/bundle.md) builds each import alone, in Vite's library mode:
+`applyScale` and `resolveScaleFactor` 51.5 KiB gzip, `formatUsageQuantity` 57.2 KiB,
+`formatTimerDuration` 53.1 KiB, the three together 69.2 KiB (they share the unit and locale
+tables, so the rows are not additive), `getDictionary` 14.6 KiB, `attachGanttInteractivity`
+4.7 KiB, the tooltip script 6.2 KiB. These are signals, not the increment of a real Astro page:
+a proposed controller is measured as it would ship, against a static Astro baseline (and a
+data-only variant where one exists). No budget or gate follows from them.
 
-Gram's output exception covers what Gram *produces* (HTML, JSON, text, labels copied into it)
-and its stylesheets are MIT, but not Gram's JavaScript itself: a client bundle that imports
-`@gram-lang/kitchen` conveys GPL-3.0-or-later object code. astro-gram's own exception
-(`LICENSE-EXCEPTIONS.md`) is worded the same way. This is a reading of the license texts, not
-legal advice; ADR-0015 leaves the choice to the maintainer and keeps client code out until it
-is made.
+They concern only code that runs Gram in the browser. A controller that copies a rendered list,
+ticks checkboxes, moves between steps or counts down a duration Gram computed at build time
+needs no Gram import. For code that does import Gram, GPL-3.0-or-later applies to the program
+conveyed (GPLv3 section 5 on a combined work, and its aggregate clause for separate works):
+Gram's output exception covers what Gram produces, not its JavaScript, and astro-gram's
+(`LICENSE-EXCEPTIONS.md`) is worded the same way. It does not follow that a whole site becomes
+GPL because a page loads such a bundle. This is a reading of the license texts, not legal
+advice; ADR-0015, Decision 4, separates the three cases and leaves the licensing decision to a
+later ADR.
 
 [gram#407]: https://git.gram-lang.org/gram-lang/gram/issues/407
 [gram#436]: https://git.gram-lang.org/gram-lang/gram/issues/436

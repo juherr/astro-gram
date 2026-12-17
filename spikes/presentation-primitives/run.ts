@@ -77,7 +77,19 @@ print(
     .map((p) => `${p} ${packageVersion(`@gram-lang/${p}`)}`)
     .join(', ')}`,
 );
-print(`- gram-quarto ${revision(option('--quarto'))}, amstram ${revision(option('--amstram'))}`);
+/** The version a checkout installed (its own lockfile), else `not installed`. */
+function installedVersion(dir: string | undefined, name: string): string {
+  if (!dir) return 'not run';
+  try {
+    return (JSON.parse(readFileSync(join(dir, 'node_modules', name, 'package.json'), 'utf8')) as { version: string })
+      .version;
+  } catch {
+    return 'not installed';
+  }
+}
+print(
+  `- gram-quarto ${revision(option('--quarto'))} (its \`@gram-lang/renderer\` ${installedVersion(option('--quarto'), '@gram-lang/renderer')}, from its lockfile), amstram ${revision(option('--amstram'))} (\`src/format.ts\` imports nothing)`,
+);
 print();
 
 const recipes: { lang: string; name: string; recipe: GramRecipeData }[] = [];
