@@ -1,0 +1,46 @@
+Third-party notices for astro-gram
+==================================
+
+astro-gram itself ships no icon or SVG asset. Its `GramRecipe` component and
+`render(entry)` write the HTML of `@gram-lang/renderer`, which inlines these
+icons into the pages a site serves: hourglass, timer, thermometer,
+caret-circle-right, arrow-right, arrow-u-down-left, arrow-elbow-down-right,
+warning, pencil-simple, minus, plus, clock, clock-counter-clockwise, fire,
+knife, scales, package and info.
+
+Their paths are those of the regular weight of Phosphor Icons 2.x
+(`@phosphor-icons/core`, https://github.com/phosphor-icons/core), checked one by
+one against `@gram-lang/renderer` 1.6.4 to 1.7.1 on 2026-12-17. Phosphor 2.x
+carries the 2023 copyright below; Gram's `LICENSE-EXCEPTIONS.md` gives 2020, the
+year of Phosphor 1.x.
+
+A site that serves `GramRecipe` or `render(entry)` output must keep this notice
+with it (README, Licensing). The native components (`GramMetrics`,
+`GramIngredients`, `GramSteps`) write no Phosphor icon.
+
+--------------------------------------------------------------------------------
+Phosphor Icons
+https://phosphoricons.com/
+--------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
