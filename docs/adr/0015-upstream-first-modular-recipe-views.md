@@ -8,7 +8,7 @@ tags:
   - rendering
   - views
   - upstream
-status: proposed
+status: accepted
 created: 2026-12-17
 updated: 2026-12-17
 author: Julien Herr
@@ -30,8 +30,8 @@ related:
 
 ## Status
 
-Proposed. Needs the maintainer's approval (#143). It refines ADR-0002 and ADR-0003 and
-supersedes neither.
+Accepted by the maintainer on 2026-12-17 (#143, after the review of PR #186). It refines
+ADR-0002 and ADR-0003 and supersedes neither.
 
 ## Context
 
@@ -351,3 +351,20 @@ of PR #186 (extraction criteria, identities, scope of the evidence, three cases 
 bundle figures as signals).
 
 **Action Required:** Approve or amend; then scope #15 to #17, #20, #22, #144 and #145 against it.
+
+### 2026-12-17
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Decision 3: one package, no extraction | package.json, src/view.ts | - | compliant |
+| Decision 4: no client code ships | src/components/ | - | compliant |
+| Decision 5: `kindOf` and `optional.ts` still in place | src/view.ts, src/optional.ts | - | pending |
+
+**Summary:** Accepted by the maintainer on 2026-12-17 after the amendments of PR #186. The
+follow-up order of the Decision Outcome starts with the Gram floor at 1.7.0 and `tokenKind`.
+
+**Action Required:** Raise the floor to 1.7.0 and replace `kindOf`; then #151 and #144.
