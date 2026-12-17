@@ -277,3 +277,18 @@ integration module and the upstream answer are pending.
 
 **Action Required:** Gather the Astro and Vite rules into one internal module without Gram;
 follow osdlc/osdlc#1330.
+
+### 2026-12-16
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| The Astro report of #149 answered (not a vulnerability) and #171 settled as documented behaviour | docs/adr/0012-confine-local-files-to-the-loader-base.md, docs/adr/0013-internal-confinement-adapter-and-path-guard.md | - | compliant |
+
+**Summary:** Neither finding needs to stay private: decision 2 now only means that nothing sent
+upstream links to the repository while it is private, and Option 4 is no longer blocked by a
+pending report (Astro will fix the URL parsing as a regular bug). The rest of this record holds.
+
