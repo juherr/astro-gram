@@ -401,6 +401,27 @@ describe('ingredientGroups optionality (#75)', () => {
 });
 
 describe('stepSections', () => {
+  it('tells an ingredient from a piece of cookware that shares its id, as Gram does', async () => {
+    // `@pan{1}` (bread) beside `#pan` (the tin): the registry cannot tell them apart, the section can.
+    const view = stepSections(await compile('same-id.gram'), { lang: 'en' });
+    const parts = view.sections[0]?.blocks.flatMap((block) => (block.kind === 'steps' ? block.steps : []))[0]?.parts;
+    const kinds = (parts ?? [])
+      .filter((part) => part.kind !== 'text')
+      .map((part) =>
+        part.kind === 'alternative'
+          ? `alternative(${part.options.map((option) => option.kind).join(', ')})`
+          : part.kind,
+      );
+
+    expect(kinds).toEqual([
+      'cookware',
+      'ingredient',
+      'alternative(cookware, cookware)',
+      'alternative(ingredient, ingredient)',
+    ]);
+    expect(parts).toContainEqual(expect.objectContaining({ kind: 'ingredient', name: 'pan', quantity: '1' }));
+  });
+
   it('splits each section into steps and standalone comments, numbered as the renderer numbers them', async () => {
     const view = stepSections(await compile('kitchen-sink.gram'), { lang: 'en' });
 

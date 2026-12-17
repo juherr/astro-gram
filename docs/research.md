@@ -208,7 +208,8 @@ each of the seven `@gram-lang/*` tarballs astro-gram installs ships `LICENSE` an
 a `/*! … */` MIT notice. The published exception names `@gram-lang/i18n` among the packages it
 covers, and the localized strings it provides among what may be copied into the output.
 astro-gram raises its `@gram-lang/*` floor to `^1.6.4`, so every version it accepts carries the
-exception; 1.7.0 ships the same `LICENSE-EXCEPTIONS.md`.
+exception; 1.7.0 ships the same `LICENSE-EXCEPTIONS.md`. On 2026-12-17 the floor moved to `^1.7.0` (ADR-0015:
+`tokenKind` and `usageId` exist from 1.7.0), which keeps the exception.
 
 astro-gram adopts the same model: a `LICENSE-EXCEPTIONS.md` with a Section 7 exception for the
 output it produces from `.gram` recipes (component and loader HTML, JSON-LD, stored entry data),

@@ -368,3 +368,19 @@ bundle figures as signals).
 follow-up order of the Decision Outcome starts with the Gram floor at 1.7.0 and `tokenKind`.
 
 **Action Required:** Raise the floor to 1.7.0 and replace `kindOf`; then #151 and #144.
+
+### 2026-12-17
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Gram floor raised to `^1.7.0`; `kindOf` reads `tokenKind()` | package.json, src/view.ts | - | compliant |
+| `@pan{1}` beside `#pan` covered by failing-then-passing tests | test/unit/view.test.ts, test/components/gram-steps.test.ts | - | compliant |
+| `optional.ts` still in place | src/optional.ts | - | pending (#151) |
+
+**Summary:** First step of the follow-up order done.
+
+**Action Required:** #151, then #144.

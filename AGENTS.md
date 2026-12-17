@@ -205,7 +205,7 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   (`test/corpus-check.ts`); `corpus-check.test.ts` runs it in CI on the hand-written corpus of
   `test/fixtures/corpus/`.
 - `packaged-build.test.ts` logs the `@gram-lang/*` versions each package manager resolved: pnpm
-  can resolve 1.6.4 where npm and Bun resolve the latest 1.x; that is expected, not a failure.
+  can resolve the floor (1.7.0) where npm and Bun resolve the latest 1.x; that is expected, not a failure.
 - Component tests (`test/components/`) render with the Astro container API and audit the HTML
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
