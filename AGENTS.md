@@ -45,6 +45,13 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   at `@osdlc/path-guard` once it meets ADR-0013's criteria. The Astro and Vite path rules
   belong to an Astro integration built on path-guard, proposed upstream (osdlc/osdlc#1330) and
   never optional; until then they stay in astro-gram as one internal module without Gram.
+- 0015: Gram owns the recipe semantics and their formatting; astro-gram stays the Astro adapter,
+  one package with independent entry points; a primitive is extracted only on evidence (several
+  maintained consumers, a stable generic contract, not Gram's); `src/view.ts` stays pure (no DOM,
+  no Astro at run time); client code in three cases (build-time output, controllers with no
+  Gram import, Gram in the browser), each needing its own decision before it ships; recipe,
+  session, component instance and canonical steps instance (`stepIdPrefix`) kept distinct;
+  temporary adapters removed by the criteria of its Decision 5.
 
 ## Commands
 

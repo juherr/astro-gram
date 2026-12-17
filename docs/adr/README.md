@@ -27,6 +27,7 @@ summarize the same decisions for daily work.
 | [0012](0012-confine-local-files-to-the-loader-base.md) | Confine the image files and the recipe discovery to the loader base | superseded |
 | [0013](0013-internal-confinement-adapter-and-path-guard.md) | Confine files through an internal adapter, aiming at @osdlc/path-guard, and refuse `..` in images | superseded |
 | [0014](0014-astro-integration-on-path-guard-proposed-upstream.md) | Move the Astro and Vite path rules to an Astro integration on @osdlc/path-guard, proposed upstream | accepted |
+| [0015](0015-upstream-first-modular-recipe-views.md) | Keep Gram upstream first and compose modular recipe views in one package | accepted |
 
 ## Status
 

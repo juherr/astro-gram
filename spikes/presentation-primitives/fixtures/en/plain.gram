@@ -1,0 +1,8 @@
+---
+title: Plain
+portions: 2
+language: en
+---
+[Whisk] @eggs:egg{3} with @milk{1/2 cup} and @?salt{1 pinch}.
+
+[Cook] in the #skillet{} with @butter{1 1/2 tbsp} for ~{4-5min}.
