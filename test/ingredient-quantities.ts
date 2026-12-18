@@ -239,21 +239,22 @@ export function jsonLdIngredients(
 }
 
 /**
- * The shopping entries the compiled model makes optional, with their
- * amounts: every mention an entry adds up (its `_usageIds`, resolved against
- * the usages of every section and module) is marked `@?`. Not the entry's own
- * `modifiers`, the union of its mentions; not every mention of the
- * ingredient either, since an ingredient bought in incompatible units has one
- * entry per unit, each adding up its own mentions. An entry without
- * `_usageIds` (a composite) or with an unknown one is required.
+ * The shopping entries whose mentions are all optional, with their amounts:
+ * every mention an entry adds up (its `usageIds`, resolved against the usages
+ * of every section and module) is marked `@?`. Worked out from the mentions on
+ * purpose, not read from the entry's `modifiers`, so that the pages, which show
+ * Gram's own flag (#151), are checked against the source; not every mention of
+ * the ingredient either, since an ingredient bought in incompatible units has
+ * one entry per unit, each adding up its own mentions. An entry without
+ * `usageIds` (a composite) or with an unknown one is required.
  */
 export function sourceOptionalEntries(recipe: GramRecipeData): OptionalEntry[] {
   const usages = new Map(
-    recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]),
+    recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage.usageId, usage]),
   );
-  return (recipe.shopping_list as (ShoppingItem & { _usageIds?: string[] })[])
+  return (recipe.shopping_list as (ShoppingItem & { usageIds?: string[] })[])
     .filter((item) => {
-      const mentions = (item._usageIds ?? []).map((id) => usages.get(id));
+      const mentions = (item.usageIds ?? []).map((id) => usages.get(id));
       return mentions.length > 0 && mentions.every(isOptional);
     })
     .map((item) => ({ name: nameOf(item), amounts: amountsOfItem(item).sort(byKey) }))

@@ -36,7 +36,7 @@ import type { GramRecipeData } from './compile.ts';
 import { GramRenderError } from './diagnostics.ts';
 import type { RecipeJsonLdOptions } from './json-ld.ts';
 import { recipeMetadata } from './meta.ts';
-import { entryMentions, everyMentionOptional, usagesById } from './optional.ts';
+import { isOptional } from './optional.ts';
 
 export interface IngredientView {
   kind: 'ingredient' | 'reference' | 'alternative';
@@ -179,27 +179,19 @@ export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPr
 export function ingredientGroups(recipe: GramRecipeData, options: IngredientGroupsOptions): IngredientGroupView[] {
   const strings = rendererStrings(options.lang);
   if (options.group === 'recipe') {
-    const usages = usagesById(recipe);
-    const items = list(recipe.shopping_list).map((item) => {
-      const view = ingredientView(recipe, item, options.lang, strings.or, true);
-      // An alternative's options are mentions of their own: each keeps its own marker.
-      return view.kind === 'alternative'
-        ? view
-        : { ...view, optional: everyMentionOptional(entryMentions(item, usages)) };
-    });
+    // An alternative's options are mentions of their own: each keeps its own marker.
+    const items = list(recipe.shopping_list).map((item) =>
+      ingredientView(recipe, item, options.lang, strings.or, true),
+    );
     return items.length > 0 ? [{ items }] : [];
   }
   return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
-    const usages = list(section.ingredients);
     const items = safely<AggregatedIngredient[]>(
       recipe,
       'aggregateSectionIngredients',
-      () => aggregateSectionIngredients(usages),
+      () => aggregateSectionIngredients(list(section.ingredients)),
       [],
-    ).map((agg) => ({
-      ...ingredientView(recipe, sectionItem(agg), options.lang, strings.or, false),
-      optional: isOptionalInSection(agg, usages),
-    }));
+    ).map((agg) => ingredientView(recipe, sectionItem(agg), options.lang, strings.or, false));
     if (items.length === 0) return [];
     const group: IngredientGroupView = { items };
     if (section.title) group.title = section.title;
@@ -239,7 +231,7 @@ function ingredientView(
     kind: item.type === 'reference' ? 'reference' : 'ingredient',
     name: ingredientName(recipe, item),
     quantity: safely(recipe, 'formatUsageQuantity', () => formatUsageQuantity(item, { lang, buying }), ''),
-    optional: everyMentionOptional([asMention(item)]),
+    optional: isOptional(item),
   };
   if (typeof item.preparation === 'string' && item.preparation) view.preparation = item.preparation;
   return view;
@@ -269,21 +261,6 @@ export function ingredientName(recipe: GramRecipeData, item: Item): string {
   const entry = id ? ownEntry(recipe.registry?.ingredients, id) : undefined;
   const name = entry?.name ?? item.name ?? id;
   return typeof name === 'string' ? name : String(name);
-}
-
-/**
- * Gram's section aggregation drops the modifiers: an entry is optional when
- * every mention it groups (same id and preparation) is marked `@?`.
- */
-function isOptionalInSection(agg: AggregatedIngredient, usages: Usage[]): boolean {
-  return everyMentionOptional(
-    usages.filter((u) => u.id === agg.id && (u.preparation ?? null) === (agg.preparation ?? null)),
-  );
-}
-
-/** An item of unknown shape read as one mention: its `modifiers` only when it is a list. */
-function asMention(item: Item): { modifiers?: string[] } {
-  return Array.isArray(item.modifiers) ? { modifiers: item.modifiers } : {};
 }
 
 function list<T>(value: readonly T[] | undefined | null): T[] {
