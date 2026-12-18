@@ -408,7 +408,7 @@ path or another scheme.
 | `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `description?` and `author?` (a name or a list of names; default: the `description` and `author` frontmatter keys), `stepIdPrefix?` (the `idPrefix` of the page's `GramSteps`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `section?` (index of one section), `idPrefix?` |
-| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `section?` (index of one section), `idPrefix?` |
+| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `section?` (index of one section), `linkedSections?` (with `section`, the other sections on the page), `idPrefix?` |
 
 The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
@@ -589,15 +589,25 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   links to. The steps keep their recipe-wide numbers in their ids, and a section's notes are
   numbered within it (`<idPrefix>-steps-<n>-note-1`). Instances of different sections of one
   recipe share the default prefix, so `GramJsonLd`'s `stepIdPrefix` still finds every step;
-  a second copy of a section, or the whole recipe on the same page, gets the next prefix. An
-  index outside the recipe fails the build, and so does `section` with `group="recipe"`.
+  a second copy of a section, the whole recipe on the same page, or a section of another
+  recipe whose id gives the same prefix gets the next prefix. A reference to another section
+  links only to a section listed in `GramSteps`' `linkedSections` (the other sections the page
+  shows, by index), and is plain text otherwise, since its target may not be on the page. An
+  index outside the recipe, in `section` or `linkedSections`, fails the build, and so does
+  `section` with `group="recipe"`.
 
   ```astro
   {recipe.data.sections.map((part, n) => (
     <section>
       <h2>{part.title}</h2>
       <GramIngredients recipe={recipe.data} section={n} headingLevel={3} />
-      <GramSteps recipe={recipe.data} section={n} headingLevel={3} quantities="none" />
+      <GramSteps
+        recipe={recipe.data}
+        section={n}
+        linkedSections={recipe.data.sections.map((_, i) => i)}
+        headingLevel={3}
+        quantities="none"
+      />
     </section>
   ))}
   ```

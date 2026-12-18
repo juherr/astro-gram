@@ -10,7 +10,8 @@ All notable changes to astro-gram are documented in this file, in the
 - Add the `section` prop of `GramIngredients` and `GramSteps` (and option of
   `ingredientGroups()` and `stepSections()`): one section of a recipe, titled by the page, its
   steps keeping their recipe-wide ids, its notes numbered within it; instances of different
-  sections of one recipe share the default id prefix (#144)
+  sections of one recipe share the default id prefix, never those of two recipes; a reference
+  to another section links only to the sections listed in `GramSteps`' `linkedSections` (#144)
 - Add the `description`, `author` and `stepIdPrefix` props to `GramJsonLd` (and options to
   `recipeToJsonLd()`): a summary and author names the site supplies over the frontmatter keys,
   and with `url` a `url` per `HowToStep` pointing to its step on the page, which `GramSteps` now

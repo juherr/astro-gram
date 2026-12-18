@@ -151,6 +151,25 @@ export function stepDomId(prefix: string, n: number): string {
   return domId(prefix, 'step', n);
 }
 
+/**
+ * The ids a reference to each section of `recipe` links to, by section index
+ * (`<prefix>-steps-<n>`), for the steps of section `section` alone: that
+ * section and the `linked` ones, which the page shows too; no link to any
+ * other, which may not be on the page. An index outside the recipe throws a
+ * `RangeError`.
+ */
+export function sectionLinkIds(
+  recipe: GramRecipeData,
+  prefix: string,
+  section: number,
+  linked: readonly number[] = [],
+): (string | undefined)[] {
+  const sections = list(recipe.sections);
+  const shown = new Set([section, ...linked]);
+  for (const index of shown) oneSection(sections, index);
+  return sections.map((_, index) => (shown.has(index) ? domId(prefix, 'steps', index) : undefined));
+}
+
 export interface ComponentIdPrefixOptions {
   /** The component type: prefixes are allocated per type, so one recipe's components share a prefix. */
   component: string;
@@ -162,13 +181,19 @@ export interface ComponentIdPrefixOptions {
    * The `section` prop: the instance shows only this section. Instances of
    * different sections of a recipe share a prefix, so their step ids are the
    * ones of the whole recipe; a second copy of a section, or the whole recipe
-   * next to one of its sections, gets the next prefix.
+   * next to one of its sections, gets the next prefix. Only sections of the
+   * same recipe share one: another recipe whose id gives the same prefix gets
+   * the next.
    */
   section?: number | undefined;
 }
 
-/** Per page render (`Astro.locals`), the prefixes already handed out, keyed by component type and prefix. */
-const allocatedByRender = new WeakMap<object, Set<string>>();
+/**
+ * Per page render (`Astro.locals`), the prefixes already handed out, keyed by
+ * component type and prefix, each with the recipe that took it: its entry id,
+ * else its object.
+ */
+const allocatedByRender = new WeakMap<object, Map<string, unknown>>();
 
 /**
  * The prefix of a component's HTML ids. Without `idPrefix`: `astro-gram-`
@@ -183,18 +208,23 @@ const allocatedByRender = new WeakMap<object, Set<string>>();
 export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPrefixOptions): string {
   let allocated = allocatedByRender.get(options.locals);
   if (!allocated) {
-    allocated = new Set();
+    allocated = new Map();
     allocatedByRender.set(options.locals, allocated);
   }
   const { component, section } = options;
+  const owner: unknown = recipe.astroGram?.id ?? recipe;
   const key = (prefix: string, part = '') => `${component}${part} ${prefix}`;
   // The whole recipe takes `<component>`; section n takes `<component>#n`, and
-  // `<component>#` records that some section took the prefix.
-  const taken = (prefix: string) =>
-    allocated.has(key(prefix)) || allocated.has(key(prefix, section === undefined ? '#' : `#${section}`));
+  // `<component>#` records which recipe's sections took the prefix.
+  const taken = (prefix: string) => {
+    if (allocated.has(key(prefix))) return true;
+    if (section === undefined) return allocated.has(key(prefix, '#'));
+    const sections = key(prefix, '#');
+    return allocated.has(key(prefix, `#${section}`)) || (allocated.has(sections) && allocated.get(sections) !== owner);
+  };
   const take = (prefix: string) => {
-    if (section === undefined) allocated.add(key(prefix));
-    else allocated.add(key(prefix, `#${section}`)).add(key(prefix, '#'));
+    if (section === undefined) allocated.set(key(prefix), owner);
+    else allocated.set(key(prefix, `#${section}`), owner).set(key(prefix, '#'), owner);
   };
   if (options.idPrefix !== undefined) {
     take(options.idPrefix);

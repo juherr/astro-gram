@@ -156,6 +156,29 @@ describe('componentIdPrefix', () => {
     expect(steps()).toBe('astro-gram-pain-3');
   });
 
+  it('never shares a prefix between sections of different recipes whose ids give the same prefix', () => {
+    const locals = {};
+    const first = componentIdPrefix(recipe('pain/blanc'), { component: 'steps', locals, section: 0 });
+    const second = componentIdPrefix(recipe('pain blanc'), { component: 'steps', locals, section: 1 });
+    const third = componentIdPrefix(recipe('pain/blanc'), { component: 'steps', locals, section: 1 });
+
+    expect([first, second, third]).toEqual([
+      'astro-gram-pain-blanc',
+      'astro-gram-pain-blanc-2',
+      'astro-gram-pain-blanc',
+    ]);
+  });
+
+  it('tells recipes without an entry id apart by their object', () => {
+    const locals = {};
+    const a = recipe(undefined, 'pain');
+    const b = recipe(undefined, 'pain');
+
+    expect(componentIdPrefix(a, { component: 'steps', locals, section: 0 })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(b, { component: 'steps', locals, section: 1 })).toBe('astro-gram-pain-2');
+    expect(componentIdPrefix(a, { component: 'steps', locals, section: 1 })).toBe('astro-gram-pain');
+  });
+
   it('suffixes a section shown after the whole recipe', () => {
     const locals = {};
     const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
