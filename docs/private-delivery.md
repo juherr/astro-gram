@@ -54,7 +54,7 @@ Record next to the tarball:
 - the commit on `main`: `git rev-parse HEAD`;
 - the lockfile: `shasum -a 256 bun.lock`;
 - the Gram versions the lockfile resolves: `bun pm ls | grep @gram-lang`. A site resolves the
-  `^1.6.4` ranges itself, so also record what the consumer installed (below);
+  `^1.7.0` ranges itself, so also record what the consumer installed (below);
 - the SHA-256 of the tarball, in `astro-gram-0.1.0.tgz.sha256`.
 
 ## Installing in a site

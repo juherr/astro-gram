@@ -401,6 +401,27 @@ describe('ingredientGroups optionality (#75)', () => {
 });
 
 describe('stepSections', () => {
+  it('tells an ingredient from a piece of cookware that shares its id, as Gram does', async () => {
+    // `@pan{1}` (bread) beside `#pan` (the tin): the registry cannot tell them apart, the section can.
+    const view = stepSections(await compile('same-id.gram'), { lang: 'en' });
+    const parts = view.sections[0]?.blocks.flatMap((block) => (block.kind === 'steps' ? block.steps : []))[0]?.parts;
+    const kinds = (parts ?? [])
+      .filter((part) => part.kind !== 'text')
+      .map((part) =>
+        part.kind === 'alternative'
+          ? `alternative(${part.options.map((option) => option.kind).join(', ')})`
+          : part.kind,
+      );
+
+    expect(kinds).toEqual([
+      'cookware',
+      'ingredient',
+      'alternative(cookware, cookware)',
+      'alternative(ingredient, ingredient)',
+    ]);
+    expect(parts).toContainEqual(expect.objectContaining({ kind: 'ingredient', name: 'pan', quantity: '1' }));
+  });
+
   it('splits each section into steps and standalone comments, numbered as the renderer numbers them', async () => {
     const view = stepSections(await compile('kitchen-sink.gram'), { lang: 'en' });
 
@@ -683,6 +704,39 @@ describe('a Gram function that throws', () => {
     });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/Bread.*formatUsageQuantity|formatUsageQuantity.*Bread/);
+  });
+});
+
+describe('tokenKind failing on a malformed section', () => {
+  // Gram 1.7.0's `tokenKind` throws `items is not iterable` on a cookware alternative without options.
+  const recipe = () => {
+    const data = { ...synthetic([{ id: 'flour', qty: 500, unit: 'g' }]), title: 'Bread' } as GramRecipeData;
+    (data.sections[0] as unknown as { cookware: unknown[] }).cookware = [{ type: 'alternative', id: 'pan' }];
+    return data;
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('fails the build with a GramRenderError naming tokenKind', () => {
+    vi.stubEnv('DEV', false);
+
+    expect(() => stepSections(recipe(), { lang: 'en' })).toThrow(
+      expect.objectContaining({ code: 'ASTRO_GRAM_RENDER_ERROR', recipe: 'Bread', gramFunction: 'tokenKind' }),
+    );
+  });
+
+  it('warns in dev and shows the token as text', () => {
+    vi.stubEnv('DEV', true);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const block = stepSections(recipe(), { lang: 'en' }).sections[0]?.blocks[0];
+
+    expect(block?.kind === 'steps' && block.steps[0]?.parts[0]?.kind).toBe('text');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/tokenKind.*Bread/);
   });
 });
 

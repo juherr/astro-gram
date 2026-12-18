@@ -16,6 +16,8 @@ All notable changes to astro-gram are documented in this file, in the
 
 ### Changed
 
+- **Breaking:** require `@gram-lang/*` `^1.7.0` (was `^1.6.4`): the native steps read Gram's
+  `tokenKind()`, which 1.7.0 introduced (ADR-0015)
 - **Breaking:** fail the load with an `ASTRO_GRAM_BASE_UNAVAILABLE` error when the loader's `base`
   does not exist, is not a directory, cannot be resolved or cannot be listed, instead of comparing
   it as written or loading no recipe; nothing is listed or compiled, and `astro dev` reloads everything once a file
@@ -31,6 +33,9 @@ All notable changes to astro-gram are documented in this file, in the
 
 ### Fixed
 
+- Show an ingredient that shares its id with a piece of cookware (`@pan{1}` beside `#pan`) as an
+  ingredient in `GramSteps`, as Gram does, instead of as cookware: the kind is read from the
+  step's section with `tokenKind()`, no longer from the registry
 - Refuse a `@use`d module that is not a regular file (a FIFO, a directory) with an
   `ASTRO_GRAM_PATH_NOT_FILE` error, and a `.gram/config.yaml` that is not one with
   `ASTRO_GRAM_CONFIG_INVALID`, instead of hanging the build on a FIFO; one that cannot be checked

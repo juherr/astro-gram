@@ -16,6 +16,7 @@ import { getDictionary } from '@gram-lang/i18n';
 import {
   aggregateSectionIngredients,
   intermediateLabel,
+  tokenKind,
   type AggregatedIngredient,
   type StepToken,
   type Usage,
@@ -452,6 +453,8 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
   const ordinals = stepOrdinals(recipe);
   const view = sections.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
+    // One array per section: `tokenKind` caches its cookware index by the array itself.
+    const cookware = list(section.cookware);
     let number = 0;
     for (const raw of list(section.steps)) {
       const block = asItem(raw);
@@ -462,7 +465,10 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
         let run = blocks.at(-1);
         if (run?.kind !== 'steps') blocks.push((run = { kind: 'steps', start: number, steps: [] }));
         const ordinal = stepOrdinal(ordinals, raw);
-        run.steps.push({ ...stepView(recipe, block, number, { lang: options.lang, notes, outputs }), ordinal });
+        run.steps.push({
+          ...stepView(recipe, block, number, { lang: options.lang, notes, outputs, cookware }),
+          ordinal,
+        });
       }
     }
     const result: StepSectionView = { blocks };
@@ -485,6 +491,8 @@ export function stepSections(recipe: GramRecipeData, options: { lang: string }):
 
 interface StepContext {
   lang: string;
+  /** The cookware of the step's section: it tells an ingredient from a piece of cookware (`tokenKind`). */
+  cookware: readonly Usage[];
   notes: string[];
   outputs: (string | undefined)[];
 }
@@ -511,7 +519,7 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
   if (typeof token === 'string') return { kind: 'text', text: token };
   const item = asItem(token);
   const { lang } = context;
-  switch (kindOf(recipe, item)) {
+  switch (kindOf(recipe, item, context.cookware)) {
     case 'ingredient': {
       const view: PartOf<'ingredient'> = {
         kind: 'ingredient',
@@ -591,14 +599,23 @@ function partView(recipe: GramRecipeData, token: unknown, context: StepContext):
   }
 }
 
-/** The token kinds the renderer knows; ingredients and cookware carry no `type` and are told apart by the registry. */
-function kindOf(recipe: GramRecipeData, item: Item): string {
-  const type = text(item.type);
-  if (type === 'group') return 'alternative';
-  if (type === 'text') return 'text';
-  if (type) return type;
-  if (typeof item.id !== 'string') return 'unknown';
-  return ownEntry(recipe.registry?.cookware, item.id) ? 'cookware' : 'ingredient';
+/**
+ * The kind of a token, by Gram's `tokenKind`: ingredients and cookware carry no
+ * `type`, and only the section's cookware list tells them apart when they share
+ * an id (`@pan{1}` beside `#pan`). A token with neither a type nor an id is
+ * `unknown` (shown as text), as is any kind this module does not know, and,
+ * in dev, a token `tokenKind` throws on (see `safely`).
+ */
+function kindOf(recipe: GramRecipeData, item: Item, cookware: readonly Usage[]): string {
+  if (!text(item.type) && typeof item.id !== 'string') return 'unknown';
+  // The view reads tokens as untyped JSON; `tokenKind` takes Gram's `StepToken`.
+  const kind: string = safely(
+    recipe,
+    'tokenKind',
+    () => tokenKind(item as unknown as StepToken, { cookware }),
+    'unknown',
+  );
+  return kind === 'group' ? 'alternative' : kind;
 }
 
 /** The renderer's "Taken from" value of a composite: the parent's amount (as a step reads it) and name. */

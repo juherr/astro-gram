@@ -190,6 +190,13 @@ describe('GramSteps', () => {
     expect(texts(html, 'astro-gram-step-checkpoint-note')).toEqual(['(a skewer comes out clean)']);
   });
 
+  it('marks up an ingredient sharing its id with a piece of cookware as an ingredient', async () => {
+    const html = await render(GramSteps, { recipe: await compile('same-id.gram') });
+
+    expect(texts(html, 'astro-gram-step-ingredient-name')).toEqual(['pan', 'pan', 'pot']);
+    expect(texts(html, 'astro-gram-step-cookware')).toEqual(['pan', 'pan (×2)', 'pot']);
+  });
+
   it('loses no word of the official rendering', async () => {
     for (const file of ['kitchen-sink.gram', 'modular.gram', 'details.gram']) {
       const recipe = await compile(file);
