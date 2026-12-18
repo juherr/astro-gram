@@ -26,3 +26,11 @@ export async function astroGramMitText(): Promise<string> {
     template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2026 Julien Herr'),
   );
 }
+
+/** The MIT text of the Phosphor icons the renderer inlines (`LICENSES/MIT.txt`, Phosphor's 2023 copyright line), whitespace normalized. */
+export async function phosphorMitText(): Promise<string> {
+  const template = await readFile(join(repoRoot, 'LICENSES/MIT.txt'), 'utf-8');
+  return normalizeWhitespace(
+    template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2023 Phosphor Icons'),
+  );
+}

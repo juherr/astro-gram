@@ -1258,11 +1258,20 @@ What a site built with astro-gram distributes:
 - The icons of that output are inline `<svg>` elements the renderer writes into the HTML (eight
   on the crêpes page of `examples/basic`, through `GramRecipe` as through `render(entry)`; none
   on its native-component page). Gram's `LICENSE-EXCEPTIONS.md` states that their paths derive
-  from Phosphor Icons, Copyright (c) 2020 Phosphor Icons, under the MIT License; it attributes
-  them and grants no other license, and the renderer package ships no Phosphor license text.
-  astro-gram itself ships no icon or SVG asset, and no Phosphor notice reaches the built HTML or
-  CSS. A site that serves `GramRecipe` or `render(entry)` output is responsible for Phosphor's
-  MIT notice; no upstream alternative was found.
+  from Phosphor Icons under the MIT License; it attributes them and grants no other license, and
+  the renderer package ships no Phosphor license text. astro-gram itself ships no icon or SVG
+  asset, but it ships Phosphor's complete MIT notice in
+  [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt): the paths of the eighteen icons of
+  `@gram-lang/renderer` 1.6.4 to 1.7.1 are identical to the regular weight of Phosphor 2.x
+  (`@phosphor-icons/core` 2.1.1), whose license reads Copyright (c) 2023 Phosphor Icons, while
+  Gram's file attributes them with a 2020 copyright; which Phosphor release Gram took them from
+  is not established, so the file keeps Phosphor 2.x's notice and records Gram's attribution
+  too. No Phosphor notice reaches the built HTML or CSS: a site
+  that serves `GramRecipe` or `render(entry)` output distributes
+  `node_modules/astro-gram/THIRD-PARTY-NOTICES.txt` with it, for instance by copying it into
+  `public/` (served as `/THIRD-PARTY-NOTICES.txt`) or into its own licenses page; nothing does it
+  automatically yet (#160). A site that uses only the native components serves no Phosphor icon
+  and needs none.
 - The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup,
   covered by astro-gram's output exception; their text (amounts, durations, labels) comes from
   Gram's helpers and the dictionaries of `@gram-lang/i18n` at build time, which Gram's exception
