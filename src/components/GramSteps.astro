@@ -21,6 +21,8 @@ import {
   localeLowerCase,
   rendererStrings,
   resolveLang,
+  sectionLinkIds,
+  shownSections,
   stepDomId,
   stepSections,
 } from '../view.ts';
@@ -48,14 +50,38 @@ export interface Props {
   quantities?: 'inline' | 'none';
   /** Whether a timer shows its kind (`(passive)`) after its duration (default `true`). */
   timerKind?: boolean;
+  /**
+   * Show only the section at this index of `recipe.sections` (from 0), with
+   * its notes. The page titles the section: the block heading takes the id a
+   * reference to the section links to (`<idPrefix>-steps-<index>`), and the
+   * steps keep their recipe-wide numbers in their ids (`<idPrefix>-step-<n>`),
+   * so `GramJsonLd`'s `stepIdPrefix` still finds them. Instances of different
+   * sections of one recipe share the default prefix.
+   */
+  section?: number;
+  /**
+   * With `section`, the other sections (indexes of `recipe.sections`) the page
+   * shows too, whose block headings a reference may link to. A reference to
+   * any other section is plain text, since its target may not be on the page.
+   */
+  linkedSections?: readonly number[];
 }
 
-const { recipe, headingLevel = 2, quantities = 'inline', timerKind = true } = Astro.props;
+const { recipe, headingLevel = 2, quantities = 'inline', timerKind = true, section, linkedSections } = Astro.props;
 const show = { quantities: quantities !== 'none', timerKind };
 const lang = resolveLang(recipe, Astro.props.lang);
 const strings = rendererStrings(lang);
-const prefix = componentIdPrefix(recipe, { component: 'steps', locals: Astro.locals, idPrefix: Astro.props.idPrefix });
-const { sections, notes } = stepSections(recipe, { lang });
+// Validated before an id prefix is taken, so an invalid section (or linked section) reserves none.
+const { sections, notes } = stepSections(recipe, { lang, section });
+if (linkedSections !== undefined && section === undefined)
+  throw new TypeError('astro-gram: the linkedSections prop of GramSteps applies with section only.');
+const shown = section === undefined ? undefined : shownSections(recipe, section, linkedSections);
+const prefix = componentIdPrefix(recipe, {
+  component: 'steps',
+  locals: Astro.locals,
+  idPrefix: Astro.props.idPrefix,
+  section,
+});
 const labels = {
   optional: `(${localeLowerCase(strings.optional, lang)})`,
   passive: `(${strings.passive})`,
@@ -65,9 +91,17 @@ const labels = {
 };
 const Heading = `h${headingLevel}` as HTMLTag;
 const SectionHeading = `h${Math.min(headingLevel + 1, 6)}` as HTMLTag;
-const titleId = domId(prefix, 'steps');
-const notesId = domId(prefix, 'notes');
-const sectionIds = sections.map((section, index) => (section.title ? domId(prefix, 'steps', index) : undefined));
+const titleId = section === undefined ? domId(prefix, 'steps') : domId(prefix, 'steps', section);
+// The notes of one section are numbered in that section: their ids carry it.
+const notesPrefix = section === undefined ? prefix : domId(prefix, 'steps', section);
+const notesId = domId(notesPrefix, 'notes');
+// A reference links to a titled section's heading or, one section at a time, to the block heading of a section
+// the page shows (this one and `linkedSections`).
+const sectionIds =
+  shown === undefined
+    ? sections.map((s, index) => (s.title ? domId(prefix, 'steps', index) : undefined))
+    : sectionLinkIds(recipe, prefix, shown);
+const showSectionTitles = section === undefined;
 ---
 
 <section class="astro-gram-steps">
@@ -76,7 +110,7 @@ const sectionIds = sections.map((section, index) => (section.title ? domId(prefi
   </Heading>
   {sections.map((section, index) => (
     <section class="astro-gram-steps-section">
-      {section.title && (
+      {showSectionTitles && section.title && (
         <SectionHeading id={sectionIds[index]} class="astro-gram-steps-section-title">
           {section.title}
           {section.origin && (
@@ -107,7 +141,7 @@ const sectionIds = sections.map((section, index) => (section.title ? domId(prefi
                   </Fragment>
                 )}
                 {step.parts.map((part) => (
-                  <StepPart part={part} prefix={prefix} labels={labels} sectionIds={sectionIds} show={show} />
+                  <StepPart part={part} prefix={notesPrefix} labels={labels} sectionIds={sectionIds} show={show} />
                 ))}
                 {step.results.length > 0 && (
                   <Fragment>
@@ -129,9 +163,9 @@ const sectionIds = sections.map((section, index) => (section.title ? domId(prefi
       </SectionHeading>
       <ol class="astro-gram-steps-notes-list">
         {notes.map((note, i) => (
-          <li id={domId(prefix, 'note', i + 1)}>
+          <li id={domId(notesPrefix, 'note', i + 1)}>
             {note}{' '}
-            <a href={`#${domId(prefix, 'note-ref', i + 1)}`} aria-label={strings.returnToStep}>
+            <a href={`#${domId(notesPrefix, 'note-ref', i + 1)}`} aria-label={strings.returnToStep}>
               ↩
             </a>
           </li>

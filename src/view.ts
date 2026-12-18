@@ -61,6 +61,22 @@ export interface IngredientGroupsOptions {
   /** `section`: one group per section; `recipe`: the recipe-wide shopping list. */
   group: 'section' | 'recipe';
   lang: string;
+  /** With `group: 'section'`, only the section at this index of `recipe.sections`. */
+  section?: number | undefined;
+}
+
+/**
+ * The section at `index` of `sections`, for the `section` option of the views:
+ * an index outside the recipe is a mistake of the page, reported as such.
+ */
+function oneSection<T>(sections: readonly T[], index: number): T {
+  const section = Number.isInteger(index) ? sections[index] : undefined;
+  if (section === undefined) {
+    throw new RangeError(
+      `astro-gram: section ${index} does not exist; the recipe has ${sections.length} sections, numbered from 0.`,
+    );
+  }
+  return section;
 }
 
 type Item = Record<string, unknown>;
@@ -135,6 +151,32 @@ export function stepDomId(prefix: string, n: number): string {
   return domId(prefix, 'step', n);
 }
 
+/**
+ * The sections whose steps the page shows beside section `section` shown
+ * alone: that section and the `linked` ones. An index outside the recipe
+ * throws a `RangeError`; call it before taking an id prefix, so an invalid
+ * index reserves none.
+ */
+export function shownSections(recipe: GramRecipeData, section: number, linked: readonly number[] = []): Set<number> {
+  const sections = list(recipe.sections);
+  const shown = new Set([section, ...linked]);
+  for (const index of shown) oneSection(sections, index);
+  return shown;
+}
+
+/**
+ * The ids a reference to each section of `recipe` links to, by section index
+ * (`<prefix>-steps-<n>`), for the `shown` sections (from `shownSections()`);
+ * no link to any other, which may not be on the page.
+ */
+export function sectionLinkIds(
+  recipe: GramRecipeData,
+  prefix: string,
+  shown: ReadonlySet<number>,
+): (string | undefined)[] {
+  return list(recipe.sections).map((_, index) => (shown.has(index) ? domId(prefix, 'steps', index) : undefined));
+}
+
 export interface ComponentIdPrefixOptions {
   /** The component type: prefixes are allocated per type, so one recipe's components share a prefix. */
   component: string;
@@ -142,10 +184,23 @@ export interface ComponentIdPrefixOptions {
   locals: object;
   /** The `idPrefix` prop: used as given, never suffixed; a later default prefix avoids it. */
   idPrefix?: string | undefined;
+  /**
+   * The `section` prop: the instance shows only this section. Instances of
+   * different sections of a recipe share a prefix, so their step ids are the
+   * ones of the whole recipe; a second copy of a section, or the whole recipe
+   * next to one of its sections, gets the next prefix. Only sections of the
+   * same recipe share one: another recipe whose id gives the same prefix gets
+   * the next.
+   */
+  section?: number | undefined;
 }
 
-/** Per page render (`Astro.locals`), the prefixes already handed out, keyed by component type and prefix. */
-const allocatedByRender = new WeakMap<object, Set<string>>();
+/**
+ * Per page render (`Astro.locals`), the prefixes already handed out, keyed by
+ * component type and prefix, each with the recipe that took it: its entry id,
+ * else its object.
+ */
+const allocatedByRender = new WeakMap<object, Map<string, unknown>>();
 
 /**
  * The prefix of a component's HTML ids. Without `idPrefix`: `astro-gram-`
@@ -160,32 +215,50 @@ const allocatedByRender = new WeakMap<object, Set<string>>();
 export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPrefixOptions): string {
   let allocated = allocatedByRender.get(options.locals);
   if (!allocated) {
-    allocated = new Set();
+    allocated = new Map();
     allocatedByRender.set(options.locals, allocated);
   }
-  const key = (prefix: string) => `${options.component} ${prefix}`;
+  const { component, section } = options;
+  const owner: unknown = recipe.astroGram?.id ?? recipe;
+  const key = (prefix: string, part = '') => `${component}${part} ${prefix}`;
+  // The whole recipe takes `<component>`; section n takes `<component>#n`, and
+  // `<component>#` records which recipe's sections took the prefix.
+  const taken = (prefix: string) => {
+    if (allocated.has(key(prefix))) return true;
+    if (section === undefined) return allocated.has(key(prefix, '#'));
+    const sections = key(prefix, '#');
+    return allocated.has(key(prefix, `#${section}`)) || (allocated.has(sections) && allocated.get(sections) !== owner);
+  };
+  const take = (prefix: string) => {
+    if (section === undefined) allocated.set(key(prefix), owner);
+    else allocated.set(key(prefix, `#${section}`), owner).set(key(prefix, '#'), owner);
+  };
   if (options.idPrefix !== undefined) {
-    allocated.add(key(options.idPrefix));
+    take(options.idPrefix);
     return options.idPrefix;
   }
   const entryId = recipe.astroGram?.id;
   const base = `astro-gram-${entryId === undefined ? (recipe.slug ?? 'recipe') : entryId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
   let prefix = base;
-  for (let n = 2; allocated.has(key(prefix)); n++) prefix = `${base}-${n}`;
-  allocated.add(key(prefix));
+  for (let n = 2; taken(prefix); n++) prefix = `${base}-${n}`;
+  take(prefix);
   return prefix;
 }
 
 export function ingredientGroups(recipe: GramRecipeData, options: IngredientGroupsOptions): IngredientGroupView[] {
   const strings = rendererStrings(options.lang);
   if (options.group === 'recipe') {
+    if (options.section !== undefined)
+      throw new TypeError('astro-gram: the section option applies to group "section" only.');
     // An alternative's options are mentions of their own: each keeps its own marker.
     const items = list(recipe.shopping_list).map((item) =>
       ingredientView(recipe, item, options.lang, strings.or, true),
     );
     return items.length > 0 ? [{ items }] : [];
   }
-  return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
+  const sections = list(recipe.sections);
+  const selected = options.section === undefined ? sections : [oneSection(sections, options.section)];
+  return selected.flatMap((section): IngredientGroupView[] => {
     const items = safely<AggregatedIngredient[]>(
       recipe,
       'aggregateSectionIngredients',
@@ -423,12 +496,23 @@ export function stepOrdinal(ordinals: ReadonlyMap<unknown, number>, step: unknow
 }
 
 /** The steps of a recipe, token by token, with the text the renderer shows or hides in tooltips. */
-export function stepSections(recipe: GramRecipeData, options: { lang: string }): StepsView {
+export interface StepSectionsOptions {
+  lang: string;
+  /**
+   * Only the section at this index of `recipe.sections`, with its notes; its
+   * steps keep their recipe-wide ordinals (`stepOrdinals`), so their ids and
+   * the structured data's step URLs stay the same.
+   */
+  section?: number | undefined;
+}
+
+export function stepSections(recipe: GramRecipeData, options: StepSectionsOptions): StepsView {
   const notes: string[] = [];
   const sections = list(recipe.sections);
   const outputs = sections.map((section) => section.intermediate_preparation);
   const ordinals = stepOrdinals(recipe);
-  const view = sections.map((section): StepSectionView => {
+  const selected = options.section === undefined ? sections : [oneSection(sections, options.section)];
+  const view = selected.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
     // One array per section: `tokenKind` caches its cookware index by the array itself.
     const cookware = list(section.cookware);

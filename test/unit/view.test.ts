@@ -146,6 +146,46 @@ describe('componentIdPrefix', () => {
     expect(componentIdPrefix(recipe('brioche'), { component: 'steps', locals })).toBe('astro-gram-brioche');
   });
 
+  it('shares a prefix between the instances of different sections of one recipe', () => {
+    const locals = {};
+    const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
+
+    expect([steps(0), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain']);
+    // A second copy of a section, or the whole recipe after a section, gets the next prefix.
+    expect(steps(0)).toBe('astro-gram-pain-2');
+    expect(steps()).toBe('astro-gram-pain-3');
+  });
+
+  it('never shares a prefix between sections of different recipes whose ids give the same prefix', () => {
+    const locals = {};
+    const first = componentIdPrefix(recipe('pain/blanc'), { component: 'steps', locals, section: 0 });
+    const second = componentIdPrefix(recipe('pain blanc'), { component: 'steps', locals, section: 1 });
+    const third = componentIdPrefix(recipe('pain/blanc'), { component: 'steps', locals, section: 1 });
+
+    expect([first, second, third]).toEqual([
+      'astro-gram-pain-blanc',
+      'astro-gram-pain-blanc-2',
+      'astro-gram-pain-blanc',
+    ]);
+  });
+
+  it('tells recipes without an entry id apart by their object', () => {
+    const locals = {};
+    const a = recipe(undefined, 'pain');
+    const b = recipe(undefined, 'pain');
+
+    expect(componentIdPrefix(a, { component: 'steps', locals, section: 0 })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(b, { component: 'steps', locals, section: 1 })).toBe('astro-gram-pain-2');
+    expect(componentIdPrefix(a, { component: 'steps', locals, section: 1 })).toBe('astro-gram-pain');
+  });
+
+  it('suffixes a section shown after the whole recipe', () => {
+    const locals = {};
+    const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
+
+    expect([steps(), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain-2']);
+  });
+
   it('keeps an explicit idPrefix as given, never suffixed', () => {
     const locals = {};
     const first = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
@@ -200,6 +240,39 @@ describe('componentIdPrefix', () => {
 });
 
 describe('ingredientGroups', () => {
+  describe('of one section', () => {
+    it('lists only that section, matched by its index in the recipe', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+
+      const groups = ingredientGroups(recipe, { group: 'section', lang: 'en', section: 1 });
+
+      expect(groups).toEqual([
+        { title: 'Bake', items: [{ kind: 'reference', name: 'dough', quantity: '', optional: false }] },
+      ]);
+    });
+
+    it('counts a composed section among the sections', async () => {
+      const recipe = await compile('modular.gram');
+
+      expect(ingredientGroups(recipe, { group: 'section', lang: 'en', section: 0 }).map((g) => g.title)).toEqual([
+        'Sauce',
+      ]);
+      expect(ingredientGroups(recipe, { group: 'section', lang: 'en', section: 1 }).map((g) => g.title)).toEqual([
+        'Pasta',
+      ]);
+    });
+
+    it('refuses an index outside the recipe and a section of the shopping list', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+
+      expect(() => ingredientGroups(recipe, { group: 'section', lang: 'en', section: 2 })).toThrow(
+        /section 2.*2 sections/,
+      );
+      expect(() => ingredientGroups(recipe, { group: 'section', lang: 'en', section: -1 })).toThrow(/section -1/);
+      expect(() => ingredientGroups(recipe, { group: 'recipe', lang: 'en', section: 0 })).toThrow(/group "section"/);
+    });
+  });
+
   it('lists the ingredients of each section, aggregated by Gram, with registry names', async () => {
     const recipe = await compile('kitchen-sink.gram');
 
@@ -760,6 +833,36 @@ describe('a Gram function that throws', () => {
     });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/Bread.*formatUsageQuantity|formatUsageQuantity.*Bread/);
+  });
+});
+
+describe('stepSections of one section', () => {
+  it('keeps the recipe-wide ordinals and the section-local numbers', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const all = stepSections(recipe, { lang: 'en' });
+
+    const { sections } = stepSections(recipe, { lang: 'en', section: 1 });
+
+    expect(sections).toEqual([all.sections[1]]);
+    const block = sections[0]?.blocks.find((b) => b.kind === 'steps');
+    expect(block?.kind === 'steps' && block.steps.map((step) => [step.number, step.ordinal])).toEqual([
+      [1, 4],
+      [2, 5],
+    ]);
+  });
+
+  it('collects the notes of that section only', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(stepSections(recipe, { lang: 'en', section: 0 }).notes).toEqual(['an inline note']);
+    expect(stepSections(recipe, { lang: 'en', section: 1 }).notes).toEqual([]);
+  });
+
+  it('refuses an index outside the recipe', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(() => stepSections(recipe, { lang: 'en', section: 2 })).toThrow(/section 2.*2 sections/);
+    expect(() => stepSections(recipe, { lang: 'en', section: 0.5 })).toThrow(/section 0.5/);
   });
 });
 

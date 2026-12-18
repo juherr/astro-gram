@@ -137,6 +137,51 @@ function officialNumbers(recipe: GramRecipeData): number[][] {
 }
 
 describe('GramSteps', () => {
+  it('shows one section without its title, its steps keeping their recipe-wide ids', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    const [dough, bake] = await Promise.all(
+      [0, 1].map((section) => render(GramSteps, { recipe, idPrefix: 'ks', section })),
+    );
+
+    expect(bake).toMatch(/<h2 id="ks-steps-1" class="astro-gram-steps-title">/);
+    expect(texts(bake ?? '', 'astro-gram-steps-section-title')).toEqual([]);
+    expect([...(bake ?? '').matchAll(/<li id="(ks-step-\d+)"/g)].map((m) => m[1])).toEqual(['ks-step-4', 'ks-step-5']);
+    // Shown alone, the reference to the dough links nowhere: section 0 may not be on the page.
+    expect(bake).toContain('<span class="astro-gram-step-reference">dough</span>');
+    expect(bake).not.toContain('href="#ks-steps-0"');
+    expect(dough).toMatch(/<h2 id="ks-steps-0" /);
+    // Notes belong to their section, numbered there.
+    expect(dough).toContain('id="ks-steps-0-note-1"');
+    expect(bake).not.toContain('astro-gram-steps-notes');
+  });
+
+  it('links a reference to another section only when linkedSections says it is on the page', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    const bake = await render(GramSteps, { recipe, idPrefix: 'ks', section: 1, linkedSections: [0] });
+
+    expect(bake).toContain('<a class="astro-gram-step-reference" href="#ks-steps-0">dough</a>');
+    await expect(render(GramSteps, { recipe, idPrefix: 'ks', section: 1, linkedSections: [7] })).rejects.toThrow(
+      /section 7 does not exist/,
+    );
+    await expect(render(GramSteps, { recipe, linkedSections: [0] })).rejects.toThrow(/applies with section only/);
+  });
+
+  it('validates the section before it takes an id prefix', async () => {
+    const recipe = { ...(await compile('kitchen-sink.gram')), astroGram: { lang: 'en', id: 'ks' } } as GramRecipeData;
+    const locals = {};
+
+    await expect(render(GramSteps, { recipe, section: 9 }, { locals })).rejects.toThrow(RangeError);
+    await expect(render(GramIngredients, { recipe, section: 9 }, { locals })).rejects.toThrow(RangeError);
+    await expect(render(GramSteps, { recipe, section: 1, linkedSections: [9] }, { locals })).rejects.toThrow(
+      RangeError,
+    );
+
+    expect(await render(GramSteps, { recipe }, { locals })).toContain('id="astro-gram-ks-steps"');
+    expect(await render(GramIngredients, { recipe }, { locals })).toContain('id="astro-gram-ks-ingredients"');
+  });
+
   it('lists each section under a localized block heading, with no script', async () => {
     const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
 
