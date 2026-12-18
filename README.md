@@ -4,9 +4,9 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: private release candidate (0.1.0).** It becomes the 0.1.0 private release once a
-> commit on `main` dates its `CHANGELOG.md` heading and a tarball packed from that commit has
-> passed the checks of [docs/private-delivery.md](docs/private-delivery.md). Not published to
+> **Status: private release (0.2.0).** A release is a commit on `main` that dates its
+> `CHANGELOG.md` heading, with a tarball packed from that commit that passed the checks of
+> [docs/private-delivery.md](docs/private-delivery.md). Not published to
 > npm: sites install a tarball built from a known commit (see [Installation](#installation)). Licensed under GPL-3.0-or-later
 > (see [Licensing](#licensing)).
 
@@ -85,17 +85,17 @@ Update policy:
 
 ## Installation
 
-**Today (0.1.0, private release candidate):** install the `npm pack` tarball you were given, after checking its
+**Today (0.2.0, private release):** install the `npm pack` tarball you were given, after checking its
 SHA-256, by path with npm, Bun or pnpm. [docs/private-delivery.md](docs/private-delivery.md)
 describes how the tarball is built and verified, and the other delivery options:
 
 ```bash
-(cd vendor && shasum -a 256 -c astro-gram-0.1.0.tgz.sha256)
+(cd vendor && shasum -a 256 -c astro-gram-0.2.0.tgz.sha256)
 
 # Then one of these, with the site's package manager:
-npm install ./vendor/astro-gram-0.1.0.tgz   # npm
-bun add ./vendor/astro-gram-0.1.0.tgz       # Bun
-pnpm add ./vendor/astro-gram-0.1.0.tgz      # pnpm
+npm install ./vendor/astro-gram-0.2.0.tgz   # npm
+bun add ./vendor/astro-gram-0.2.0.tgz       # Bun
+pnpm add ./vendor/astro-gram-0.2.0.tgz      # pnpm
 ```
 
 **After the public release** ([#149](https://github.com/juherr/astro-gram/issues/149)), from
@@ -1117,8 +1117,8 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 
 ### Releasing
 
-The private 0.1.0 release does not involve npm publication, Git tags, or a change in repository
-visibility. Its delivery procedure is documented in
+The private releases (0.1.0, 0.2.0) do not involve npm publication, `v*` tags, or a change in
+repository visibility. Its delivery procedure is documented in
 [Private delivery](docs/private-delivery.md).
 
 The first public npm release, whatever its version, is tracked in

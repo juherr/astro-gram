@@ -242,7 +242,7 @@ ASTRO_GRAM_FLOOR=1 mise exec -- bunx vitest run test/integration/packaged-build.
   dotfile, config file, lockfile, credential or local absolute path is; and every import reachable
   from an export resolves to a packed file or a declared dependency, type-only imports included.
   CI runs it in the `verify` job and in the release workflow's `build` job. Given a path
-  (`bun run check:package dist/astro-gram-0.1.0.tgz`), it checks that tarball instead of packing
+  (`bun run check:package dist/astro-gram-0.2.0.tgz`), it checks that tarball instead of packing
   one: the release `build` job checks the exact tarball it uploads and `publish` sends to npm.
 - The packaged-build test installs the tarball into a temporary Astro site with npm, Bun and pnpm.
   For each, it checks that astro-gram and its dependencies resolve inside the site's own
