@@ -8,11 +8,14 @@ caret-circle-right, arrow-right, arrow-u-down-left, arrow-elbow-down-right,
 warning, pencil-simple, minus, plus, clock, clock-counter-clockwise, fire,
 knife, scales, package and info.
 
-Their paths are those of the regular weight of Phosphor Icons 2.x
-(`@phosphor-icons/core`, https://github.com/phosphor-icons/core), checked one by
-one against `@gram-lang/renderer` 1.6.4 to 1.7.1 on 2026-12-17. Phosphor 2.x
-carries the 2023 copyright below; Gram's `LICENSE-EXCEPTIONS.md` gives 2020, the
-year of Phosphor 1.x.
+Their paths are identical, one by one, to those of the regular weight of
+Phosphor Icons 2.x (`@phosphor-icons/core` 2.1.1,
+https://github.com/phosphor-icons/core), in `@gram-lang/renderer` 1.6.4 to 1.7.1
+(compared on 2026-12-17). The notice below is that release's license, which
+reads 2023. Gram's `LICENSE-EXCEPTIONS.md` attributes the same icons with
+"Copyright (c) 2020 Phosphor Icons". Identical paths do not establish which
+Phosphor release Gram took them from; until Gram clarifies it, read both
+notices as applying.
 
 A site that serves `GramRecipe` or `render(entry)` output must keep this notice
 with it (README, Licensing). The native components (`GramMetrics`,
