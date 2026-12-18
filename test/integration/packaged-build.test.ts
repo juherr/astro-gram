@@ -10,7 +10,7 @@ import { dirname, join, sep } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recipesDir, repoRoot } from '../helpers.ts';
-import { astroGramMitText, normalizeWhitespace, preservedComments } from '../license-notices.ts';
+import { astroGramMitText, normalizeWhitespace, phosphorMitText, preservedComments } from '../license-notices.ts';
 
 const run = promisify(execFile);
 
@@ -563,7 +563,15 @@ describe('packaged library', () => {
       files.filter(
         (f) =>
           !f.startsWith('src/') &&
-          !['README.md', 'CHANGELOG.md', 'package.json', 'LICENSE', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT'].includes(f),
+          ![
+            'README.md',
+            'CHANGELOG.md',
+            'package.json',
+            'LICENSE',
+            'LICENSE-EXCEPTIONS.md',
+            'LICENSE-MIT',
+            'THIRD-PARTY-NOTICES.txt',
+          ].includes(f),
       ),
     ).toEqual([]);
   });
@@ -718,6 +726,17 @@ describe('packaged library', () => {
       const template = await readFile(join(repoRoot, 'LICENSES/MIT.txt'), 'utf-8');
       expect(mit).toContain('Copyright (c) 2026 Julien Herr');
       expect(mit).toBe(template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2026 Julien Herr'));
+    });
+
+    // #165: the renderer inlines Phosphor icons into the pages of `GramRecipe`
+    // and `render(entry)`; their MIT notice has to travel with the package.
+    it('ships the complete MIT notice of the Phosphor icons the renderer inlines', async () => {
+      const installed = join(projectDir, 'node_modules/astro-gram');
+
+      expect(packed.files.map((f) => f.path)).toContain('THIRD-PARTY-NOTICES.txt');
+      const notices = normalizeWhitespace(await readFile(join(installed, 'THIRD-PARTY-NOTICES.txt'), 'utf-8'));
+      expect(notices).toContain('@gram-lang/renderer');
+      expect(notices).toContain(await phosphorMitText());
     });
 
     it('ships the GPL-3.0-or-later text and declares that license', async () => {

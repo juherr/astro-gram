@@ -7,6 +7,10 @@ All notable changes to astro-gram are documented in this file, in the
 
 ### Added
 
+- Ship `THIRD-PARTY-NOTICES.txt`, the complete MIT notice of the Phosphor icons that
+  `@gram-lang/renderer` inlines into `GramRecipe` and `render(entry)` pages (Phosphor 2.x,
+  Copyright (c) 2023 Phosphor Icons), and document how a site distributes it (README
+  *Licensing*) (#165).
 - Add the `description`, `author` and `stepIdPrefix` props to `GramJsonLd` (and options to
   `recipeToJsonLd()`): a summary and author names the site supplies over the frontmatter keys,
   and with `url` a `url` per `HowToStep` pointing to its step on the page, which `GramSteps` now

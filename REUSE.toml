@@ -49,3 +49,11 @@ SPDX-License-Identifier = "CC0-1.0"
 path = "spikes/presentation-primitives/fixtures/**"
 SPDX-FileCopyrightText = "2026 Julien Herr"
 SPDX-License-Identifier = "CC0-1.0"
+
+# The notice of the Phosphor icons that @gram-lang/renderer inlines: an
+# introduction by astro-gram, then Phosphor's MIT license verbatim.
+[[annotations]]
+path = "THIRD-PARTY-NOTICES.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2023 Phosphor Icons", "2026 Julien Herr"]
+SPDX-License-Identifier = "MIT"
