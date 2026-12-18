@@ -200,6 +200,39 @@ describe('componentIdPrefix', () => {
 });
 
 describe('ingredientGroups', () => {
+  describe('of one section', () => {
+    it('lists only that section, matched by its index in the recipe', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+
+      const groups = ingredientGroups(recipe, { group: 'section', lang: 'en', section: 1 });
+
+      expect(groups).toEqual([
+        { title: 'Bake', items: [{ kind: 'reference', name: 'dough', quantity: '', optional: false }] },
+      ]);
+    });
+
+    it('counts a composed section among the sections', async () => {
+      const recipe = await compile('modular.gram');
+
+      expect(ingredientGroups(recipe, { group: 'section', lang: 'en', section: 0 }).map((g) => g.title)).toEqual([
+        'Sauce',
+      ]);
+      expect(ingredientGroups(recipe, { group: 'section', lang: 'en', section: 1 }).map((g) => g.title)).toEqual([
+        'Pasta',
+      ]);
+    });
+
+    it('refuses an index outside the recipe and a section of the shopping list', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+
+      expect(() => ingredientGroups(recipe, { group: 'section', lang: 'en', section: 2 })).toThrow(
+        /section 2.*2 sections/,
+      );
+      expect(() => ingredientGroups(recipe, { group: 'section', lang: 'en', section: -1 })).toThrow(/section -1/);
+      expect(() => ingredientGroups(recipe, { group: 'recipe', lang: 'en', section: 0 })).toThrow(/group "section"/);
+    });
+  });
+
   it('lists the ingredients of each section, aggregated by Gram, with registry names', async () => {
     const recipe = await compile('kitchen-sink.gram');
 
@@ -760,6 +793,36 @@ describe('a Gram function that throws', () => {
     });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/Bread.*formatUsageQuantity|formatUsageQuantity.*Bread/);
+  });
+});
+
+describe('stepSections of one section', () => {
+  it('keeps the recipe-wide ordinals and the section-local numbers', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const all = stepSections(recipe, { lang: 'en' });
+
+    const { sections } = stepSections(recipe, { lang: 'en', section: 1 });
+
+    expect(sections).toEqual([all.sections[1]]);
+    const block = sections[0]?.blocks.find((b) => b.kind === 'steps');
+    expect(block?.kind === 'steps' && block.steps.map((step) => [step.number, step.ordinal])).toEqual([
+      [1, 4],
+      [2, 5],
+    ]);
+  });
+
+  it('collects the notes of that section only', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(stepSections(recipe, { lang: 'en', section: 0 }).notes).toEqual(['an inline note']);
+    expect(stepSections(recipe, { lang: 'en', section: 1 }).notes).toEqual([]);
+  });
+
+  it('refuses an index outside the recipe', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(() => stepSections(recipe, { lang: 'en', section: 2 })).toThrow(/section 2.*2 sections/);
+    expect(() => stepSections(recipe, { lang: 'en', section: 0.5 })).toThrow(/section 0.5/);
   });
 });
 

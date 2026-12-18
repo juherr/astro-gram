@@ -61,6 +61,22 @@ export interface IngredientGroupsOptions {
   /** `section`: one group per section; `recipe`: the recipe-wide shopping list. */
   group: 'section' | 'recipe';
   lang: string;
+  /** With `group: 'section'`, only the section at this index of `recipe.sections`. */
+  section?: number | undefined;
+}
+
+/**
+ * The section at `index` of `sections`, for the `section` option of the views:
+ * an index outside the recipe is a mistake of the page, reported as such.
+ */
+function oneSection<T>(sections: readonly T[], index: number): T {
+  const section = Number.isInteger(index) ? sections[index] : undefined;
+  if (section === undefined) {
+    throw new RangeError(
+      `astro-gram: section ${index} does not exist; the recipe has ${sections.length} sections, numbered from 0.`,
+    );
+  }
+  return section;
 }
 
 type Item = Record<string, unknown>;
@@ -179,13 +195,17 @@ export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPr
 export function ingredientGroups(recipe: GramRecipeData, options: IngredientGroupsOptions): IngredientGroupView[] {
   const strings = rendererStrings(options.lang);
   if (options.group === 'recipe') {
+    if (options.section !== undefined)
+      throw new TypeError('astro-gram: the section option applies to group "section" only.');
     // An alternative's options are mentions of their own: each keeps its own marker.
     const items = list(recipe.shopping_list).map((item) =>
       ingredientView(recipe, item, options.lang, strings.or, true),
     );
     return items.length > 0 ? [{ items }] : [];
   }
-  return list(recipe.sections).flatMap((section): IngredientGroupView[] => {
+  const sections = list(recipe.sections);
+  const selected = options.section === undefined ? sections : [oneSection(sections, options.section)];
+  return selected.flatMap((section): IngredientGroupView[] => {
     const items = safely<AggregatedIngredient[]>(
       recipe,
       'aggregateSectionIngredients',
@@ -423,12 +443,23 @@ export function stepOrdinal(ordinals: ReadonlyMap<unknown, number>, step: unknow
 }
 
 /** The steps of a recipe, token by token, with the text the renderer shows or hides in tooltips. */
-export function stepSections(recipe: GramRecipeData, options: { lang: string }): StepsView {
+export interface StepSectionsOptions {
+  lang: string;
+  /**
+   * Only the section at this index of `recipe.sections`, with its notes; its
+   * steps keep their recipe-wide ordinals (`stepOrdinals`), so their ids and
+   * the structured data's step URLs stay the same.
+   */
+  section?: number | undefined;
+}
+
+export function stepSections(recipe: GramRecipeData, options: StepSectionsOptions): StepsView {
   const notes: string[] = [];
   const sections = list(recipe.sections);
   const outputs = sections.map((section) => section.intermediate_preparation);
   const ordinals = stepOrdinals(recipe);
-  const view = sections.map((section): StepSectionView => {
+  const selected = options.section === undefined ? sections : [oneSection(sections, options.section)];
+  const view = selected.map((section): StepSectionView => {
     const blocks: StepBlockView[] = [];
     // One array per section: `tokenKind` caches its cookware index by the array itself.
     const cookware = list(section.cookware);
