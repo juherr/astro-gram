@@ -16,6 +16,8 @@ playwright-report/
 .serena/
 .remember/
 .context/
+# Git worktrees of coding agents
+.claude/worktrees/
 # Sites the integration tests build in a temporary directory
 test/fixtures/.schema-cache-*/
 test/fixtures/.image-escape-*/
