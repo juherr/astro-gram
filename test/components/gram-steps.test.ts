@@ -137,6 +137,24 @@ function officialNumbers(recipe: GramRecipeData): number[][] {
 }
 
 describe('GramSteps', () => {
+  it('shows one section without its title, its steps keeping their recipe-wide ids', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    const [dough, bake] = await Promise.all(
+      [0, 1].map((section) => render(GramSteps, { recipe, idPrefix: 'ks', section })),
+    );
+
+    expect(bake).toMatch(/<h2 id="ks-steps-1" class="astro-gram-steps-title">/);
+    expect(texts(bake ?? '', 'astro-gram-steps-section-title')).toEqual([]);
+    expect([...(bake ?? '').matchAll(/<li id="(ks-step-\d+)"/g)].map((m) => m[1])).toEqual(['ks-step-4', 'ks-step-5']);
+    // The reference to the dough links to the block heading of section 0.
+    expect(bake).toContain('href="#ks-steps-0"');
+    expect(dough).toMatch(/<h2 id="ks-steps-0" /);
+    // Notes belong to their section, numbered there.
+    expect(dough).toContain('id="ks-steps-0-note-1"');
+    expect(bake).not.toContain('astro-gram-steps-notes');
+  });
+
   it('lists each section under a localized block heading, with no script', async () => {
     const html = await render(GramSteps, { recipe: await compile('kitchen-sink.gram'), idPrefix: 'ks' });
 

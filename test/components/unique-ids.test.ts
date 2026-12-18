@@ -99,3 +99,36 @@ describe('default ids of the native components', () => {
     expect(ids(again)).toContain('ks-steps');
   });
 });
+
+describe('ids of the native components shown one section at a time', () => {
+  /** Ingredients then steps of each section of `recipe`, in one page render. */
+  async function bySection(recipe: GramRecipeData, locals: object): Promise<string[]> {
+    const html: string[] = [];
+    for (const section of recipe.sections.keys()) {
+      html.push(await render(GramIngredients, { recipe, section }, { locals }));
+      html.push(await render(GramSteps, { recipe, section }, { locals }));
+    }
+    return html;
+  }
+
+  it('do not collide, and keep the step ids of the whole recipe', async () => {
+    const recipe = await entry('kitchen-sink');
+    const whole = await render(GramSteps, { recipe }, { locals: {} });
+
+    const html = (await bySection(recipe, {})).join('\n');
+
+    expect(duplicates(ids(html))).toEqual([]);
+    const stepIds = (text: string) => ids(text).filter((id) => /-step-\d+$/.test(id));
+    expect(stepIds(html)).toEqual(stepIds(whole));
+  });
+
+  it('point a reference and a note at an element of the same page', async () => {
+    const recipe = await entry('kitchen-sink');
+
+    const html = (await bySection(recipe, {})).join('\n');
+
+    const fragments = [...html.matchAll(/href="#([^"]+)"/g)].map((match) => match[1] ?? '');
+    expect(fragments).toContain('astro-gram-kitchen-sink-steps-0');
+    expect(fragments.filter((id) => !ids(html).includes(id))).toEqual([]);
+  });
+});

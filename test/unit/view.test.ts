@@ -146,6 +146,23 @@ describe('componentIdPrefix', () => {
     expect(componentIdPrefix(recipe('brioche'), { component: 'steps', locals })).toBe('astro-gram-brioche');
   });
 
+  it('shares a prefix between the instances of different sections of one recipe', () => {
+    const locals = {};
+    const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
+
+    expect([steps(0), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain']);
+    // A second copy of a section, or the whole recipe after a section, gets the next prefix.
+    expect(steps(0)).toBe('astro-gram-pain-2');
+    expect(steps()).toBe('astro-gram-pain-3');
+  });
+
+  it('suffixes a section shown after the whole recipe', () => {
+    const locals = {};
+    const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
+
+    expect([steps(), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain-2']);
+  });
+
   it('keeps an explicit idPrefix as given, never suffixed', () => {
     const locals = {};
     const first = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });

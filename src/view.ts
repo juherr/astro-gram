@@ -158,6 +158,13 @@ export interface ComponentIdPrefixOptions {
   locals: object;
   /** The `idPrefix` prop: used as given, never suffixed; a later default prefix avoids it. */
   idPrefix?: string | undefined;
+  /**
+   * The `section` prop: the instance shows only this section. Instances of
+   * different sections of a recipe share a prefix, so their step ids are the
+   * ones of the whole recipe; a second copy of a section, or the whole recipe
+   * next to one of its sections, gets the next prefix.
+   */
+  section?: number | undefined;
 }
 
 /** Per page render (`Astro.locals`), the prefixes already handed out, keyed by component type and prefix. */
@@ -179,16 +186,25 @@ export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPr
     allocated = new Set();
     allocatedByRender.set(options.locals, allocated);
   }
-  const key = (prefix: string) => `${options.component} ${prefix}`;
+  const { component, section } = options;
+  const key = (prefix: string, part = '') => `${component}${part} ${prefix}`;
+  // The whole recipe takes `<component>`; section n takes `<component>#n`, and
+  // `<component>#` records that some section took the prefix.
+  const taken = (prefix: string) =>
+    allocated.has(key(prefix)) || allocated.has(key(prefix, section === undefined ? '#' : `#${section}`));
+  const take = (prefix: string) => {
+    if (section === undefined) allocated.add(key(prefix));
+    else allocated.add(key(prefix, `#${section}`)).add(key(prefix, '#'));
+  };
   if (options.idPrefix !== undefined) {
-    allocated.add(key(options.idPrefix));
+    take(options.idPrefix);
     return options.idPrefix;
   }
   const entryId = recipe.astroGram?.id;
   const base = `astro-gram-${entryId === undefined ? (recipe.slug ?? 'recipe') : entryId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
   let prefix = base;
-  for (let n = 2; allocated.has(key(prefix)); n++) prefix = `${base}-${n}`;
-  allocated.add(key(prefix));
+  for (let n = 2; taken(prefix); n++) prefix = `${base}-${n}`;
+  take(prefix);
   return prefix;
 }
 

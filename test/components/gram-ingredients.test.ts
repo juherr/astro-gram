@@ -58,6 +58,16 @@ describe('GramIngredients', () => {
     expect(texts(byRecipe, 'astro-gram-ingredient-name')).toEqual(['sugar', 'lemon']);
   });
 
+  it('lists one section without its title, under a block heading that names the section by id', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    const html = await render(GramIngredients, { recipe, idPrefix: 'ks', section: 1 });
+
+    expect(html).toMatch(/<h2 id="ks-ingredients-1" class="astro-gram-ingredients-title">Ingredients<\/h2>/);
+    expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual([]);
+    expect(texts(html, 'astro-gram-ingredient-name')).toEqual(['dough']);
+  });
+
   it('prints the quantities the official renderer prints in its section lists', async () => {
     const recipe = await compile('kitchen-sink.gram');
     const sections = toHTML(recipe, { lang: 'en' }).match(/<div class="section-ingredients">[\s\S]*?<\/div>/g) ?? [];
