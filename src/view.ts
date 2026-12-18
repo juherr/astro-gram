@@ -363,6 +363,9 @@ function isDev(): boolean {
   return import.meta.env?.DEV === true;
 }
 
+/** The layouts of `GramRecipeView`, static compositions of the native components. */
+export type GramRecipeLayout = 'classic' | 'compact' | 'inline' | 'preparations';
+
 export type MetricName = 'portions' | 'makes' | 'prepTime' | 'cookTime' | 'totalTime' | 'activeTime' | 'idleTime';
 
 export interface MetricView {

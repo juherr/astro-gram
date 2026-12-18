@@ -7,6 +7,9 @@ All notable changes to astro-gram are documented in this file, in the
 
 ### Added
 
+- Add `GramRecipeView`, a whole recipe view composed from the native components, with a
+  `layout` prop (`classic`, `compact`, `inline`, `preparations`), `header`, `aside` and
+  `footer` slots, and the layout rules of `astro-gram/components.css` (#144)
 - Add the `section` prop of `GramIngredients` and `GramSteps` (and option of
   `ingredientGroups()` and `stepSections()`): one section of a recipe, titled by the page, its
   steps keeping their recipe-wide ids, its notes numbered within it; instances of different

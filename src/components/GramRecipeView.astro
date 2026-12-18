@@ -1,0 +1,125 @@
+---
+// SPDX-FileCopyrightText: 2026 Julien Herr
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// See LICENSE-EXCEPTIONS.md for the additional permissions
+// granted under Section 7 of the GPLv3.
+
+/**
+ * A whole recipe view composed from the native components, with no markup of
+ * its own beyond a wrapper and, for `preparations`, one section per recipe
+ * section: `classic` (shopping list, then steps), `compact` (the same, side
+ * by side on a wide screen), `inline` (steps with their amounts, no list) and
+ * `preparations` (each section's ingredients beside its steps). It reads the
+ * same compiled model through the same Gram helpers as the components, emits
+ * no structured data (the page keeps one `GramJsonLd` per recipe) and no
+ * client-side JavaScript; `astro-gram/components.css` lays it out.
+ */
+import type { HTMLTag } from 'astro/types';
+import type { GramRecipeData } from '../compile.ts';
+import { ingredientGroups, moduleLabel, resolveLang, type GramRecipeLayout } from '../view.ts';
+import GramIngredients from './GramIngredients.astro';
+import GramMetrics from './GramMetrics.astro';
+import type { Props as MetricsProps } from './GramMetrics.astro';
+import GramSteps from './GramSteps.astro';
+import type { Props as StepsProps } from './GramSteps.astro';
+
+export interface Props {
+  /** The entry's `data`, as returned by `getEntry()` or `getCollection()`. */
+  recipe: GramRecipeData;
+  /**
+   * `classic` (default): the recipe-wide shopping list, then the steps without
+   * amounts. `compact`: the same, side by side on a wide screen. `inline`: the
+   * steps with their amounts, and no list. `preparations`: for each section,
+   * its title, its ingredients and its steps.
+   */
+  layout?: GramRecipeLayout;
+  /** UI language, passed to every component. Defaults as theirs do. */
+  lang?: string;
+  /** Level of the block headings (default 2); in `preparations`, of the section titles, the blocks one level below. */
+  headingLevel?: 1 | 2 | 3 | 4;
+  /**
+   * Prefix of the HTML ids of every component of the view, used as given (the
+   * site then keeps it unique). Without it, each component takes its default
+   * prefix, which is the same for the components of one view.
+   */
+  idPrefix?: string;
+  /** `GramMetrics`' `durations` and `labels`; `false` leaves the metrics out. */
+  metrics?: Pick<MetricsProps, 'durations' | 'labels'> | false;
+  /** Overrides the layout's choice of `GramSteps`' `quantities`, and its `timerKind`. */
+  steps?: Pick<StepsProps, 'quantities' | 'timerKind'>;
+}
+
+const { recipe, layout = 'classic', headingLevel = 2, idPrefix, metrics = {}, steps = {} } = Astro.props;
+const lang = resolveLang(recipe, Astro.props.lang);
+const common = { recipe, lang, ...(idPrefix === undefined ? {} : { idPrefix }) };
+const stepProps = {
+  quantities: layout === 'inline' ? 'inline' : 'none',
+  ...steps,
+} as const;
+const sections =
+  layout === 'preparations'
+    ? recipe.sections.map((section, index) => ({
+        index,
+        title: section.title ?? undefined,
+        origin: moduleLabel(section.module),
+        hasIngredients: ingredientGroups(recipe, { group: 'section', lang, section: index }).length > 0,
+      }))
+    : [];
+// Every section's steps are on the page, so a reference may link to any of them.
+const linked = sections.map((section) => section.index);
+const SectionHeading = `h${headingLevel}` as HTMLTag;
+---
+
+<div class={`astro-gram-view astro-gram-view-${layout}`}>
+  <slot name="header" />
+  {metrics !== false && <GramMetrics {...common} {...metrics} />}
+  {layout === 'compact' ? (
+    <div class="astro-gram-view-columns">
+      <div class="astro-gram-view-side">
+        <GramIngredients {...common} group="recipe" headingLevel={headingLevel} />
+        <slot name="aside" />
+      </div>
+      <div class="astro-gram-view-main">
+        <GramSteps {...common} {...stepProps} headingLevel={headingLevel} />
+      </div>
+    </div>
+  ) : layout === 'preparations' ? (
+    <Fragment>
+      <slot name="aside" />
+      {sections.map((section) => {
+        const level = section.title ? (Math.min(headingLevel + 1, 5) as 2 | 3 | 4 | 5) : headingLevel;
+        return (
+          <section class="astro-gram-view-preparation">
+            {section.title && (
+              <SectionHeading class="astro-gram-view-preparation-title">
+                {section.title}
+                {section.origin && (
+                  <Fragment>
+                    {' '}
+                    <span class="astro-gram-view-preparation-origin">({section.origin})</span>
+                  </Fragment>
+                )}
+              </SectionHeading>
+            )}
+            {section.hasIngredients && <GramIngredients {...common} section={section.index} headingLevel={level} />}
+            <GramSteps
+              {...common}
+              {...stepProps}
+              section={section.index}
+              linkedSections={linked}
+              headingLevel={level}
+            />
+          </section>
+        );
+      })}
+    </Fragment>
+  ) : (
+    <Fragment>
+      {layout === 'classic' && <GramIngredients {...common} group="recipe" headingLevel={headingLevel} />}
+      <slot name="aside" />
+      <GramSteps {...common} {...stepProps} headingLevel={headingLevel} />
+    </Fragment>
+  )}
+  <slot name="footer" />
+</div>

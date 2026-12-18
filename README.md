@@ -409,6 +409,7 @@ path or another scheme.
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `section?` (index of one section), `idPrefix?` |
 | `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `section?` (index of one section), `linkedSections?` (with `section`, the other sections on the page), `idPrefix?` |
+| `GramRecipeView` | `recipe`, `layout?` (`'classic'`, default, `'compact'`, `'inline'` or `'preparations'`), `lang?`, `headingLevel?` (1–4, default 2), `idPrefix?`, `metrics?` (`durations` and `labels` of `GramMetrics`, or `false`), `steps?` (`quantities` and `timerKind` of `GramSteps`); slots `header`, `aside`, `footer` |
 
 The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
@@ -612,6 +613,27 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   ))}
   ```
 
+- `GramRecipeView` composes them into a whole recipe view, with no markup of its own beyond a
+  `<div class="astro-gram-view astro-gram-view-<layout>">` wrapper. `layout` picks one of four
+  static compositions: `classic` (default: `GramMetrics`, the recipe-wide shopping list, then
+  the steps without amounts), `compact` (the same, list and steps side by side on a wide
+  screen, stacked on a narrow one), `inline` (the steps with their amounts, no list) and
+  `preparations` (for each recipe section, a `<section class="astro-gram-view-preparation">`
+  titled at `headingLevel`, with that section's ingredients and steps one level below). The
+  `header`, `aside` and `footer` slots take the site's own content (a photo, notes, a source);
+  `metrics={false}` leaves the metrics out, `metrics` otherwise passes `durations` and
+  `labels`, and `steps` overrides `quantities` and `timerKind`. Every component of one view
+  shares one id prefix (`idPrefix` when given), so passing that prefix to `GramJsonLd`'s
+  `stepIdPrefix` links every step; a second view of the same recipe gets the next default
+  prefix. The view emits no structured data: the page keeps one `GramJsonLd` per recipe.
+
+  ```astro
+  <GramRecipeView recipe={recipe.data} layout="preparations" idPrefix="recipe">
+    <p slot="footer">Adapted from my grandmother's notebook.</p>
+  </GramRecipeView>
+  <GramJsonLd recipe={recipe.data} url={Astro.url.href} stepIdPrefix="recipe" />
+  ```
+
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
 
 When an official Gram helper throws on a compiled recipe (which an incompatible Gram release
@@ -677,6 +699,8 @@ on any ancestor of a recipe.
 | `--astro-gram-gap-small` | `0.5rem` | Space after each heading, between steps, after a step list, a standalone comment or an intermediate result line, between wrapped lines of metrics and inside their rules, and between the rule above the notes and their title. | — |
 | `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. | — |
 | `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. | — |
+| `--astro-gram-view-side-width` | `16rem` | Width the shopping list of `GramRecipeView`'s `compact` layout takes beside the steps. | — |
+| `--astro-gram-view-main-min-width` | `50%` | Smallest share of the row the steps of the `compact` layout keep before the list moves above them. | — |
 | `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. | — |
 
 `test/unit/styles-css.test.ts` checks the last column against `astro-gram/styles.css`.
