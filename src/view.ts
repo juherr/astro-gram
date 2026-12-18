@@ -152,22 +152,29 @@ export function stepDomId(prefix: string, n: number): string {
 }
 
 /**
+ * The sections whose steps the page shows beside section `section` shown
+ * alone: that section and the `linked` ones. An index outside the recipe
+ * throws a `RangeError`; call it before taking an id prefix, so an invalid
+ * index reserves none.
+ */
+export function shownSections(recipe: GramRecipeData, section: number, linked: readonly number[] = []): Set<number> {
+  const sections = list(recipe.sections);
+  const shown = new Set([section, ...linked]);
+  for (const index of shown) oneSection(sections, index);
+  return shown;
+}
+
+/**
  * The ids a reference to each section of `recipe` links to, by section index
- * (`<prefix>-steps-<n>`), for the steps of section `section` alone: that
- * section and the `linked` ones, which the page shows too; no link to any
- * other, which may not be on the page. An index outside the recipe throws a
- * `RangeError`.
+ * (`<prefix>-steps-<n>`), for the `shown` sections (from `shownSections()`);
+ * no link to any other, which may not be on the page.
  */
 export function sectionLinkIds(
   recipe: GramRecipeData,
   prefix: string,
-  section: number,
-  linked: readonly number[] = [],
+  shown: ReadonlySet<number>,
 ): (string | undefined)[] {
-  const sections = list(recipe.sections);
-  const shown = new Set([section, ...linked]);
-  for (const index of shown) oneSection(sections, index);
-  return sections.map((_, index) => (shown.has(index) ? domId(prefix, 'steps', index) : undefined));
+  return list(recipe.sections).map((_, index) => (shown.has(index) ? domId(prefix, 'steps', index) : undefined));
 }
 
 export interface ComponentIdPrefixOptions {

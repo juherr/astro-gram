@@ -174,6 +174,9 @@ describe('GramSteps', () => {
 
     await expect(render(GramSteps, { recipe, section: 9 }, { locals })).rejects.toThrow(RangeError);
     await expect(render(GramIngredients, { recipe, section: 9 }, { locals })).rejects.toThrow(RangeError);
+    await expect(render(GramSteps, { recipe, section: 1, linkedSections: [9] }, { locals })).rejects.toThrow(
+      RangeError,
+    );
 
     expect(await render(GramSteps, { recipe }, { locals })).toContain('id="astro-gram-ks-steps"');
     expect(await render(GramIngredients, { recipe }, { locals })).toContain('id="astro-gram-ks-ingredients"');
