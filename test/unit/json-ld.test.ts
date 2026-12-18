@@ -248,6 +248,10 @@ describe('recipeToJsonLd optional ingredients', () => {
     ]);
   });
 
+  it('buys the parent of an optional composite as GramIngredients does, without a marker', async () => {
+    expect(recipeToJsonLd(await load(dir, 'composite.gram')).recipeIngredient).toEqual(['50 g sugar', '3 lemon']);
+  });
+
   it("labels in the loader's default language a recipe without a language of its own", async () => {
     const recipe = await load(dir, 'untagged.gram');
 

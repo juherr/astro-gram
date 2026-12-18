@@ -403,6 +403,31 @@ describe('ingredientGroups optionality (#75)', () => {
     ]);
   });
 
+  it('marks a composite optional in every section where each of its mentions is, and buys its parent', async () => {
+    const recipe = await compileOptional('composite.gram');
+
+    // Each section lists the zest it takes from the lemon, optional as written,
+    // the unmeasured `@?zest{}` as an entry of its own.
+    expect(rows(recipe, 'section')).toEqual([
+      [
+        ['zest', '1 tsp', true],
+        ['sugar', '50 g', false],
+      ],
+      [
+        ['zest', '2 tsp', true],
+        ['zest', '', true],
+      ],
+    ]);
+    // The shopping list buys the parent, once per composite mention. Gram keeps
+    // no marker on a parent (its `<@lemon{1}` takes no `?`), so the lemon is required.
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['sugar', '50 g', false],
+        ['lemon', '3', false],
+      ],
+    ]);
+  });
+
   it('keeps the per-section lists as they were', async () => {
     expect(rows(await compileOptional('sections.gram'), 'section')).toEqual([
       [

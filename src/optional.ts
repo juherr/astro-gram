@@ -14,7 +14,14 @@
  * (#151).
  */
 
-/** Whether Gram marked `item` (a mention, a shopping or a section entry) optional. */
+/**
+ * Whether Gram marked `item` (a mention, a shopping or a section entry)
+ * optional. It reads untyped JSON, as the stored entries are: a `modifiers`
+ * of another shape reads as required, so a change of Gram's contract would go
+ * unnoticed here; the quantity tests (`test/ingredient-quantities.ts`), which
+ * work it out from the mentions, would catch it. A type shared with Gram
+ * replaces this once Gram exposes a stable one.
+ */
 export function isOptional(item: unknown): boolean {
   if (typeof item !== 'object' || item === null) return false;
   const { modifiers } = item as { modifiers?: unknown };
