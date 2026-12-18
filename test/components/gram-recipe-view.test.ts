@@ -22,6 +22,10 @@ function ids(html: string): string[] {
   return [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1] ?? '');
 }
 
+function duplicates(values: string[]): string[] {
+  return values.filter((value, i) => values.indexOf(value) !== i);
+}
+
 function plain(html: string): string {
   return html
     .replace(/<[^>]+>/g, ' ')
@@ -79,10 +83,9 @@ describe('GramRecipeView', () => {
     const html = await render(GramRecipeView, { recipe, layout: 'preparations' });
 
     const sections = html.split('<section class="astro-gram-view-preparation">').slice(1);
-    expect(sections.map((part) => part.match(/<h2 class="astro-gram-view-preparation-title">([^<]*)/)?.[1])).toEqual([
-      'Dough',
-      'Bake',
-    ]);
+    expect(
+      sections.map((part) => part.match(/<h2 id="[^"]+" class="astro-gram-view-preparation-title">([^<]*)/)?.[1]),
+    ).toEqual(['Dough', 'Bake']);
     expect(sections.map((part) => ingredientLines(part).length)).toEqual([6, 1]);
     // Same steps, same text and same ids as the whole recipe.
     const whole = await render(GramSteps, { recipe, quantities: 'none' });
@@ -100,6 +103,10 @@ describe('GramRecipeView', () => {
 
     expect(html).toContain('<a class="astro-gram-step-reference" href="#ks-steps-0">dough</a>');
     expect(fragments.filter((id) => !ids(html).includes(id))).toEqual([]);
+    // The link leads to the start of the preparation, its title, ahead of its ingredients.
+    expect(html).toMatch(/<h2 id="ks-steps-0" class="astro-gram-view-preparation-title">Dough/);
+    expect(html).toMatch(/<h3 class="astro-gram-steps-title">/);
+    expect(duplicates(ids(html))).toEqual([]);
   });
 
   it('keeps the module a composed section comes from in its title', async () => {

@@ -171,6 +171,13 @@
     padding-inline-start: var(--astro-gram-list-indent, 1.25em);
   }
 
+  /* A word longer than the line (an ingredient name, a long compound) breaks
+     instead of pushing the component past its container, and does not widen
+     a column of GramRecipeView's compact view either. */
+  :where(.astro-gram-metrics, .astro-gram-ingredients, .astro-gram-steps) {
+    overflow-wrap: anywhere;
+  }
+
   /* ─── GramRecipeView ──────────────────────────────────────────────────── */
 
   /* compact: the shopping list beside the steps, stacked once the steps would

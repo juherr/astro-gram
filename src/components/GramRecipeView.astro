@@ -17,7 +17,14 @@
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
-import { componentIdPrefix, ingredientGroups, moduleLabel, resolveLang, type GramRecipeLayout } from '../view.ts';
+import {
+  componentIdPrefix,
+  domId,
+  ingredientGroups,
+  moduleLabel,
+  resolveLang,
+  type GramRecipeLayout,
+} from '../view.ts';
 import GramIngredients from './GramIngredients.astro';
 import GramMetrics from './GramMetrics.astro';
 import type { Props as MetricsProps } from './GramMetrics.astro';
@@ -100,7 +107,7 @@ const SectionHeading = `h${headingLevel}` as HTMLTag;
         return (
           <section class="astro-gram-view-preparation">
             {section.title && (
-              <SectionHeading class="astro-gram-view-preparation-title">
+              <SectionHeading id={domId(prefix, 'steps', section.index)} class="astro-gram-view-preparation-title">
                 {section.title}
                 {section.origin && (
                   <Fragment>
@@ -116,6 +123,7 @@ const SectionHeading = `h${headingLevel}` as HTMLTag;
               {...stepProps}
               section={section.index}
               linkedSections={linked}
+              anchor={section.title ? 'page' : 'heading'}
               headingLevel={level}
             />
           </section>

@@ -9,7 +9,12 @@ All notable changes to astro-gram are documented in this file, in the
 
 - Add `GramRecipeView`, a whole recipe view composed from the native components, with a
   `layout` prop (`classic`, `compact`, `inline`, `preparations`), `header`, `aside` and
-  `footer` slots, and the layout rules of `astro-gram/components.css` (#144)
+  `footer` slots, and the layout rules of `astro-gram/components.css`; its preparation titles
+  are the targets of references between sections, through the new `anchor` prop of
+  `GramSteps` (#144)
+- Break a word longer than the line in `GramMetrics`, `GramIngredients` and `GramSteps`
+  (`overflow-wrap: anywhere` in `astro-gram/components.css`), so a long ingredient name no
+  longer overflows a narrow container nor widens a column (#144)
 - Add the `section` prop of `GramIngredients` and `GramSteps` (and option of
   `ingredientGroups()` and `stepSections()`): one section of a recipe, titled by the page, its
   steps keeping their recipe-wide ids, its notes numbered within it; instances of different

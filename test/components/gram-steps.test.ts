@@ -168,6 +168,17 @@ describe('GramSteps', () => {
     await expect(render(GramSteps, { recipe, linkedSections: [0] })).rejects.toThrow(/applies with section only/);
   });
 
+  it('leaves the section anchor to the page with anchor="page"', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    const bake = await render(GramSteps, { recipe, idPrefix: 'ks', section: 1, anchor: 'page' });
+
+    expect(bake).toMatch(/<h2 class="astro-gram-steps-title">/);
+    expect(bake).not.toContain('id="ks-steps-1"');
+    expect(bake).toContain('id="ks-step-4"');
+    await expect(render(GramSteps, { recipe, anchor: 'page' })).rejects.toThrow(/applies with section only/);
+  });
+
   it('validates the section before it takes an id prefix', async () => {
     const recipe = { ...(await compile('kitchen-sink.gram')), astroGram: { lang: 'en', id: 'ks' } } as GramRecipeData;
     const locals = {};

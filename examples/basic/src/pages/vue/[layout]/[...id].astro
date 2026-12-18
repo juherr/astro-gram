@@ -1,0 +1,35 @@
+---
+// SPDX-FileCopyrightText: 2026 Julien Herr
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'astro-gram/components.css';
+import { getCollection, type CollectionEntry } from 'astro:content';
+import { GramRecipeView, type GramRecipeLayout } from 'astro-gram/components';
+import Base from '../../../layouts/Base.astro';
+
+export async function getStaticPaths() {
+  // getStaticPaths() runs on its own: it reads nothing from the page's scope.
+  const layouts: GramRecipeLayout[] = ['classic', 'compact', 'inline', 'preparations'];
+  const recipes = await getCollection('recipes');
+  return layouts.flatMap((layout) =>
+    recipes.map((recipe) => ({ params: { layout, id: recipe.id }, props: { layout, recipe } })),
+  );
+}
+
+interface Props {
+  layout: GramRecipeLayout;
+  recipe: CollectionEntry<'recipes'>;
+}
+
+const { layout, recipe } = Astro.props;
+const title = recipe.data.title ?? recipe.id;
+// The entry id keeps the HTML ids unique, whatever the recipe's title. The
+// recipe's structured data stays on its /recettes/ page.
+const idPrefix = recipe.id;
+---
+
+<Base title={title}>
+  <GramRecipeView recipe={recipe.data} layout={layout} idPrefix={idPrefix}>
+    <h1 slot="header">{title}</h1>
+  </GramRecipeView>
+</Base>
