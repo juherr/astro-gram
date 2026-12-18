@@ -623,9 +623,12 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   `header`, `aside` and `footer` slots take the site's own content (a photo, notes, a source);
   `metrics={false}` leaves the metrics out, `metrics` otherwise passes `durations` and
   `labels`, and `steps` overrides `quantities` and `timerKind`. Every component of one view
-  shares one id prefix (`idPrefix` when given), so passing that prefix to `GramJsonLd`'s
-  `stepIdPrefix` links every step; a second view of the same recipe gets the next default
-  prefix. The view emits no structured data: the page keeps one `GramJsonLd` per recipe.
+  shares one id prefix, which the view allocates and passes to each of them: `idPrefix` when
+  given, else `astro-gram-<entry id>` or the first `-2`, `-3`… free for every component type
+  it shows (a component of the recipe or another view already on the page takes the earlier
+  one). Ingredients, steps, references and notes of a view always agree, and passing that
+  prefix to `GramJsonLd`'s `stepIdPrefix` links every step; set `idPrefix` to know it in
+  advance. The view emits no structured data: the page keeps one `GramJsonLd` per recipe.
 
   ```astro
   <GramRecipeView recipe={recipe.data} layout="preparations" idPrefix="recipe">

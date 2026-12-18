@@ -17,7 +17,7 @@
  */
 import type { HTMLTag } from 'astro/types';
 import type { GramRecipeData } from '../compile.ts';
-import { ingredientGroups, moduleLabel, resolveLang, type GramRecipeLayout } from '../view.ts';
+import { componentIdPrefix, ingredientGroups, moduleLabel, resolveLang, type GramRecipeLayout } from '../view.ts';
 import GramIngredients from './GramIngredients.astro';
 import GramMetrics from './GramMetrics.astro';
 import type { Props as MetricsProps } from './GramMetrics.astro';
@@ -40,8 +40,9 @@ export interface Props {
   headingLevel?: 1 | 2 | 3 | 4;
   /**
    * Prefix of the HTML ids of every component of the view, used as given (the
-   * site then keeps it unique). Without it, each component takes its default
-   * prefix, which is the same for the components of one view.
+   * site then keeps it unique). Without it, the view takes one default prefix
+   * (`astro-gram-<entry id>`, then `-2`…) free for all its component types,
+   * and passes it to each of them.
    */
   idPrefix?: string;
   /** `GramMetrics`' `durations` and `labels`; `false` leaves the metrics out. */
@@ -52,7 +53,6 @@ export interface Props {
 
 const { recipe, layout = 'classic', headingLevel = 2, idPrefix, metrics = {}, steps = {} } = Astro.props;
 const lang = resolveLang(recipe, Astro.props.lang);
-const common = { recipe, lang, ...(idPrefix === undefined ? {} : { idPrefix }) };
 const stepProps = {
   quantities: layout === 'inline' ? 'inline' : 'none',
   ...steps,
@@ -66,6 +66,14 @@ const sections =
         hasIngredients: ingredientGroups(recipe, { group: 'section', lang, section: index }).length > 0,
       }))
     : [];
+// One prefix per view, free for every component type it shows, passed to each of them: ingredients, steps,
+// references and notes of the view then always agree, and so does a GramJsonLd given it as stepIdPrefix.
+const prefix = componentIdPrefix(recipe, {
+  component: ['metrics', 'ingredients', 'steps'],
+  locals: Astro.locals,
+  idPrefix,
+});
+const common = { recipe, lang, idPrefix: prefix };
 // Every section's steps are on the page, so a reference may link to any of them.
 const linked = sections.map((section) => section.index);
 const SectionHeading = `h${headingLevel}` as HTMLTag;

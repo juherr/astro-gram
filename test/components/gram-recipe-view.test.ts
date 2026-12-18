@@ -186,6 +186,20 @@ describe('GramRecipeView', () => {
     }
   });
 
+  it('takes one prefix free for all its components, after a standalone component of the recipe', async () => {
+    const recipe = { ...(await compile('kitchen-sink')), astroGram: { lang: 'en', id: 'ks' } } as GramRecipeData;
+    const locals = {};
+
+    const steps = await render(GramSteps, { recipe, section: 0 }, { locals });
+    const view = await render(GramRecipeView, { recipe, layout: 'preparations' }, { locals });
+    const json = await render(GramJsonLd, { recipe, url: 'https://example.org/r/', stepIdPrefix: 'astro-gram-ks-2' });
+    const urls = [...json.matchAll(/"url":"https:\/\/example\.org\/r\/#([^"]+)"/g)].map((m) => m[1] ?? '');
+
+    expect(ids(steps).every((id) => /^astro-gram-ks-(?!2-)/.test(id))).toBe(true);
+    expect(ids(view).every((id) => id.startsWith('astro-gram-ks-2-'))).toBe(true);
+    expect(urls.filter((id) => !ids(view).includes(id))).toEqual([]);
+  });
+
   for (const layout of layouts) {
     for (const fixture of fixtures) {
       it(`${layout} on ${fixture} has no axe or html-validate finding`, async () => {
