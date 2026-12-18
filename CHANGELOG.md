@@ -188,5 +188,5 @@ and the output exception that covers what they produce.
   from the tagged commit's own workflow, so the release boundary remains the tag ruleset and the
   required reviewer of the `npm` environment (#126)
 
-[0.2.0]: https://github.com/juherr/astro-gram/releases/tag/v0.2.0
-[0.1.0]: https://github.com/juherr/astro-gram/releases/tag/v0.1.0
+[0.2.0]: https://github.com/juherr/astro-gram/compare/private-0.1.0...private-0.2.0
+[0.1.0]: https://github.com/juherr/astro-gram/tree/private-0.1.0

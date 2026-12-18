@@ -6,10 +6,11 @@ tarball built from a known commit. Publication on npm is future work, tracked in
 release & OSS activation* milestone ([#149]).
 
 A version is released once a commit on `main` dates its `CHANGELOG.md` heading and a tarball
-packed from that commit (or a later one on `main`) has passed the checks below, with its
-SHA-256, commit and lockfile recorded. The maintainer records them in an annotated
-`private-<version>` tag on the release commit (`private-0.1.0` holds those of 0.1.0); such a tag
-runs no workflow, unlike `v*`.
+packed from the release commit (below) has passed the checks below, with its SHA-256, commit and
+lockfile recorded. The maintainer records them in an annotated `private-<version>` tag on that
+same commit (`private-0.1.0` holds those of 0.1.0); such a tag runs no workflow, unlike `v*`.
+The tarball is packed, validated and tagged from one exact SHA; any exception (a tarball packed
+from another commit) is recorded with its reason next to the release evidence (#11).
 
 ## Delivery options
 
@@ -32,7 +33,8 @@ Before packing, set `version` in `package.json` and date its heading in `CHANGEL
 (`test/unit/package-metadata.test.ts` keeps the two equal). That commit, or a later one on
 `main`, is the release commit.
 
-From a clean checkout of the release commit, with `mise` installed:
+From a clean checkout of the release commit, with `mise` installed (the file names below are
+those of 0.2.0: replace `0.2.0` with the version released):
 
 ```bash
 git clone git@github.com:juherr/astro-gram.git astro-gram-release
@@ -63,6 +65,8 @@ Record next to the tarball:
 - the SHA-256 of the tarball, in `astro-gram-0.2.0.tgz.sha256`.
 
 ## Installing in a site
+
+The commands use 0.2.0's file names; replace the version with the one delivered.
 
 Copy the tarball and its `.sha256` file into the site (for example `vendor/`), check the
 checksum, then install it by path:
