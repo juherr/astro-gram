@@ -258,5 +258,5 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   `proposed` until the maintainer approves it.
 - **Know what a push runs**: a push to `main` runs CI, Security and Pages (Pages deploys only
   on `workflow_dispatch`); a `v*` tag runs `release.yml`; other tags run nothing. Until the
-  public release (#149), push no `v*` tag; the private 0.1.0 is packed from `main` as
+  public release (#149), push no `v*` tag; the private releases are packed from `main` as
   `docs/private-delivery.md` describes.

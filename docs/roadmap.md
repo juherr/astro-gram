@@ -11,7 +11,7 @@ After M0, licensing was planned first, because it decided whether M2 would build
 renderer and `gram.css` or on astro-gram's own markup. M2 shipped both (`GramRecipe` and the
 native components), and the license is now decided: GPL-3.0-or-later ([#1]).
 
-M1 (0.1.0) is a private, production-ready integration: the package stays `"private": true` and
+M1 (0.1.0, completed by 0.2.0) is a private, production-ready integration: the package stays `"private": true` and
 is delivered as a checksummed tarball (`docs/private-delivery.md`). M2 and the later milestones
 are functional development, independent of publication. Making the project public is its own
 milestone, *Public release & OSS activation* ([#149]), which none of them waits on.
@@ -20,7 +20,7 @@ milestone, *Public release & OSS activation* ([#149]), which none of them waits 
 
 Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
-## M1 — Production-ready integration (0.1.0, private)
+## M1 — Production-ready integration (0.1.0 and 0.2.0, private)
 
 | Priority | Issue | Body |
 |---|---|---|
@@ -66,7 +66,7 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
 ## Public release & OSS activation
 
-Turns the private 0.1.0 into a public release. Gated by the maintainer's go/no-go and by
+Turns the private releases into a public one. Gated by the maintainer's go/no-go and by
 publication readiness: CI running again, the repository made
 public, its rulesets and security features, the npm environment and trusted publisher. See
 [#149] for the checklist.
@@ -138,7 +138,7 @@ checks, diagnostic order, and store writes deterministic.
 
 ## Upstream proposals (Gram)
 
-Ongoing P2 work in [#8] is non-blocking for 0.1.0. The release licensing conditions are tracked
+Ongoing P2 work in [#8] is non-blocking for the private releases. The release licensing conditions are tracked
 in [#11]. The Gram proposals below were filed upstream on 2026-12-06 as [gram#399] to [gram#409].
 
 | Proposal | Why |

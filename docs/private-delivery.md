@@ -1,20 +1,24 @@
-# Private delivery (0.1.0)
+# Private delivery
 
-0.1.0 is a private release: `package.json` keeps `"private": true`, nothing is published to a
-registry, and a site installs the package from a tarball built from a known commit. Publication
-on npm is future work, tracked in the *Public release & OSS activation* milestone ([#149]).
+The private releases (0.1.0 on 2026-12-12, 0.2.0 on 2026-12-18) keep `"private": true` in
+`package.json`: nothing is published to a registry, and a site installs the package from a
+tarball built from a known commit. Publication on npm is future work, tracked in the *Public
+release & OSS activation* milestone ([#149]).
 
-0.1.0 stays a release candidate until both exist: it is released once a commit on `main` dates its
-`CHANGELOG.md` heading and a tarball packed from that commit (or a later one on `main`) has
-passed the checks below, with its SHA-256, commit and lockfile recorded.
+A version is released once a commit on `main` dates its `CHANGELOG.md` heading and a tarball
+packed from that commit (or a later one on `main`) has passed the checks below, with its
+SHA-256, commit and lockfile recorded. The maintainer records them in an annotated
+`private-<version>` tag on the release commit (`private-0.1.0` holds those of 0.1.0); such a tag
+runs no workflow, unlike `v*`.
 
 ## Delivery options
 
-| Option | Status for 0.1.0 | Notes |
+| Option | Status for the private releases | Notes |
 |---|---|---|
 | Tarball built locally with `npm pack` | **Recommended** | Installs exactly the published file set (`files` of `package.json`), with npm, Bun and pnpm alike. `bun.lock` is not in the tarball. Packing the same tree twice with npm 11.20.0 gave the same SHA-256; other npm versions were not compared. |
 | Private GitHub Actions artifact | Not usable now | The `npm-package` artifact of `release.yml` needs a workflow run, and Actions jobs do not start on this repository at the moment. Downloading it also needs repository access. |
-| Private registry (GitHub Packages, Verdaccio…) | None exists | Not provisioned for 0.1.0. |
+| Private registry (GitHub Packages, Verdaccio…) | None exists | Not provisioned. |
+| Git submodule pinned to the release commit, installed as `file:./vendor/astro-gram` | Used by the reference consumer until the npm release ([#149]) | Carnet de Saveurs installs astro-gram this way (maintainer decision, 2026-12-17, #11): its own `bun.lock` resolves astro-gram's dependencies. Needs read access to the repository. |
 | Git dependency pinned to a commit (`git+ssh://…#<sha>`) | Works, not recommended | Needs read access to the repository on every machine that installs. Probed with a `git+file://` URL: npm and pnpm pack the clone and install only the `files` set; Bun installs the whole repository tree (tests, fixtures, workflows). `"private": true` blocks none of them (it only refuses `npm publish`). Authentication over `git+ssh` was not probed. |
 
 ## Building the tarball
@@ -23,9 +27,10 @@ The release commit is a commit on `main`, taken once the release pull requests h
 never a temporary integration or merge branch: its SHA is recorded with the tarball (below), so
 anyone can check out what was packed.
 
-Before packing, date the 0.1.0 heading of `CHANGELOG.md` in a commit on `main`: replace the
-"Not released yet; the date is set at release." line with the date, as `## [0.1.0] - YYYY-MM-DD`
-(Common Changelog). That commit, or a later one on `main`, is the release commit.
+Before packing, set `version` in `package.json` and date its heading in `CHANGELOG.md`, as
+`## [X.Y.Z] - YYYY-MM-DD` (Common Changelog), in a commit on `main`
+(`test/unit/package-metadata.test.ts` keeps the two equal). That commit, or a later one on
+`main`, is the release commit.
 
 From a clean checkout of the release commit, with `mise` installed:
 
@@ -42,8 +47,8 @@ GH_TOKEN=$(gh auth token) mise exec -- bun run security:check
 
 mkdir -p ../astro-gram-dist
 npm pack --pack-destination ../astro-gram-dist
-bun run check:package ../astro-gram-dist/astro-gram-0.1.0.tgz
-(cd ../astro-gram-dist && shasum -a 256 astro-gram-0.1.0.tgz > astro-gram-0.1.0.tgz.sha256)
+bun run check:package ../astro-gram-dist/astro-gram-0.2.0.tgz
+(cd ../astro-gram-dist && shasum -a 256 astro-gram-0.2.0.tgz > astro-gram-0.2.0.tgz.sha256)
 ```
 
 `check:package <tarball>` checks that tarball as is: the `exports` targets, the required and
@@ -55,7 +60,7 @@ Record next to the tarball:
 - the lockfile: `shasum -a 256 bun.lock`;
 - the Gram versions the lockfile resolves: `bun pm ls | grep @gram-lang`. A site resolves the
   `^1.7.0` ranges itself, so also record what the consumer installed (below);
-- the SHA-256 of the tarball, in `astro-gram-0.1.0.tgz.sha256`.
+- the SHA-256 of the tarball, in `astro-gram-0.2.0.tgz.sha256`.
 
 ## Installing in a site
 
@@ -63,17 +68,17 @@ Copy the tarball and its `.sha256` file into the site (for example `vendor/`), c
 checksum, then install it by path:
 
 ```bash
-(cd vendor && shasum -a 256 -c astro-gram-0.1.0.tgz.sha256)
+(cd vendor && shasum -a 256 -c astro-gram-0.2.0.tgz.sha256)
 
 # Then one of these, with the site's package manager:
-npm install ./vendor/astro-gram-0.1.0.tgz   # npm
-bun add ./vendor/astro-gram-0.1.0.tgz       # Bun
-pnpm add ./vendor/astro-gram-0.1.0.tgz      # pnpm
+npm install ./vendor/astro-gram-0.2.0.tgz   # npm
+bun add ./vendor/astro-gram-0.2.0.tgz       # Bun
+pnpm add ./vendor/astro-gram-0.2.0.tgz      # pnpm
 ```
 
 The three install commands are alternatives: run the one of the site's package manager. Each
 writes a `file:` dependency on the tarball path in `package.json`, which can also be
-written by hand (`"astro-gram": "file:./vendor/astro-gram-0.1.0.tgz"`). npm also records the
+written by hand (`"astro-gram": "file:./vendor/astro-gram-0.2.0.tgz"`). npm also records the
 tarball's `integrity` (SHA-512) in `package-lock.json`. `astro` stays a peer dependency (`^7.4`). Check what the site resolved with
 `npm ls astro astro-gram '@gram-lang/kitchen' '@gram-lang/renderer'` (or the Bun and pnpm
 equivalents), then run `astro check` and `astro build`. When the site root resolves any

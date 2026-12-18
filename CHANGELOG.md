@@ -3,7 +3,12 @@
 All notable changes to astro-gram are documented in this file, in the
 [Common Changelog](https://common-changelog.org) format.
 
-## Unreleased
+## [0.2.0] - 2026-12-18
+
+0.2.0 is a private release, like 0.1.0: the package stays `"private": true` and is delivered as
+an `npm pack` tarball with its SHA-256, or as a Git checkout of the release commit
+(`docs/private-delivery.md`). It completes the private production-ready integration of M1
+(#11). Publication on npm is future work, tracked in #149.
 
 ### Added
 
@@ -183,4 +188,5 @@ and the output exception that covers what they produce.
   from the tagged commit's own workflow, so the release boundary remains the tag ruleset and the
   required reviewer of the `npm` environment (#126)
 
+[0.2.0]: https://github.com/juherr/astro-gram/releases/tag/v0.2.0
 [0.1.0]: https://github.com/juherr/astro-gram/releases/tag/v0.1.0
