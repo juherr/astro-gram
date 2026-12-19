@@ -21,8 +21,8 @@ interface Manifest {
 const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8')) as Manifest;
 
 describe('package.json metadata', () => {
-  it('stays private until the licensing boxes of the first release are ticked', () => {
-    expect(manifest.private).toBe(true);
+  it('is publishable: not private since the first public release (#149)', () => {
+    expect(manifest.private).toBeUndefined();
   });
 
   it('points at the GitHub repository with the exact URL npm provenance checks', () => {
