@@ -181,8 +181,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   `_` are importable modules, not recipes.
 - astro-gram is GPL-3.0-or-later (like Gram), with a GPLv3 Section 7 output exception
   (`LICENSE-EXCEPTIONS.md`); `src/styles.css` and `src/components.css` are MIT, with a `/*! … */`
-  notice the build keeps. The package stays `private` until the first public release (#11)
-  (README *Licensing*, `docs/research.md` §4).
+  notice the build keeps (README *Licensing*, `docs/research.md` §4). The package is public
+  since 0.3.0 (#149): never put `"private": true` back.
 - REUSE 3.3: every new file gets an SPDX header (copyright line and
   `GPL-3.0-or-later`) or a `REUSE.toml` entry. `reuse annotate` skips
   `.astro` files: write their header by hand as two `//` lines right after the opening `---`.
@@ -266,6 +266,5 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - **Follow accepted ADRs**; a change against one needs a new ADR that supersedes it, left
   `proposed` until the maintainer approves it.
 - **Know what a push runs**: a push to `main` runs CI, Security and Pages (Pages deploys only
-  on `workflow_dispatch`); a `v*` tag runs `release.yml`; other tags run nothing. Until the
-  public release (#149), push no `v*` tag; the private releases are packed from `main` as
-  `docs/private-delivery.md` describes.
+  on `workflow_dispatch`); a `v*` tag runs `release.yml`, which publishes to npm; other tags run
+  nothing. Never push a `v*` tag: the tag ruleset reserves them to the maintainer.

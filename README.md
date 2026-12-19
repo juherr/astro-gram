@@ -4,11 +4,8 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: private release (0.2.0).** A release is a commit on `main` that dates its
-> `CHANGELOG.md` heading, with a tarball packed from that commit that passed the checks of
-> [docs/private-delivery.md](docs/private-delivery.md). Not published to
-> npm: sites install a tarball built from a known commit (see [Installation](#installation)). Licensed under GPL-3.0-or-later
-> (see [Licensing](#licensing)).
+> **Status: public release (0.3.0)**, published on npm with provenance (see
+> [Installation](#installation)). Licensed under GPL-3.0-or-later (see [Licensing](#licensing)).
 
 ## Features
 
@@ -85,28 +82,17 @@ Update policy:
 
 ## Installation
 
-**Today (0.2.0, private release):** install the `npm pack` tarball you were given, after checking its
-SHA-256, by path with npm, Bun or pnpm. [docs/private-delivery.md](docs/private-delivery.md)
-describes how the tarball is built and verified, and the other delivery options:
+Install it from npm with the site's package manager:
 
 ```bash
-(cd vendor && shasum -a 256 -c astro-gram-0.2.0.tgz.sha256)
-
-# Then one of these, with the site's package manager:
-npm install ./vendor/astro-gram-0.2.0.tgz   # npm
-bun add ./vendor/astro-gram-0.2.0.tgz       # Bun
-pnpm add ./vendor/astro-gram-0.2.0.tgz      # pnpm
-```
-
-**After the public release** ([#149](https://github.com/juherr/astro-gram/issues/149)), from
-npm:
-
-```bash
-# One of these, with the site's package manager:
+# One of these:
 npm install astro-gram   # npm
 bun add astro-gram       # Bun
 pnpm add astro-gram      # pnpm
 ```
+
+The private releases 0.1.0 and 0.2.0 were never published: they were delivered as checksummed
+tarballs ([docs/private-delivery.md](docs/private-delivery.md)).
 
 `astro` is a peer dependency (`^7.4`): an Astro site already has it, otherwise install it
 alongside. Node.js ≥ 22.23.4 (see [Requirements](#requirements)). pnpm needs no hoisting setting:
@@ -1149,14 +1135,11 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 
 ### Releasing
 
-The private releases (0.1.0, 0.2.0) do not involve npm publication, `v*` tags, or a change in
-repository visibility. Its delivery procedure is documented in
-[Private delivery](docs/private-delivery.md).
-
-The first public npm release, whatever its version, is tracked in
-[#149](https://github.com/juherr/astro-gram/issues/149) and requires the maintainer's explicit
-go/no-go and successful release gate evidence on `main`. The rest of this section describes how
-that publication, and every later one, works.
+The private releases (0.1.0, 0.2.0) did not involve npm publication, `v*` tags, or a change in
+repository visibility; their delivery procedure is documented in
+[Private delivery](docs/private-delivery.md). Since 0.3.0, the first public release
+([#149](https://github.com/juherr/astro-gram/issues/149)), every release is published on npm as
+this section describes, and needs successful release gate evidence on `main`.
 
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
 is pushed. A `build` job, with read access only, first checks the gate evidence (below), then
@@ -1188,11 +1171,7 @@ listed below: the tag ruleset decides who can push a `v*` tag, and the required 
    `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps
    the version equal to the latest `CHANGELOG.md` heading, so the tag the workflow checks
    matches both.
-2. Only once the licensing boxes of issue #11 are ticked and the maintainer has given the
-   go/no-go of #149, remove `"private": true` from `package.json` and update
-   `test/unit/package-metadata.test.ts`, which asserts it. Until then the workflow refuses any
-   real publication.
-3. Commit, tag `vX.Y.Z` on that commit and push the tag.
+2. Commit, tag `vX.Y.Z` on that commit and push the tag.
 
 Before the first public publication, and in this order, the repository settings must have:
 
@@ -1321,6 +1300,4 @@ What a site built with astro-gram distributes:
 
 Your recipes and your site's own code are yours: astro-gram claims no rights over them.
 
-This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. The package
-stays private and unpublished until its first public release
-([#149](https://github.com/juherr/astro-gram/issues/149)).
+This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4.
