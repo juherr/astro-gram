@@ -1,7 +1,6 @@
 {
   "name": "astro-gram",
-  "version": "0.2.0",
-  "private": true,
+  "version": "0.3.0",
   "description": "Load, compile and render Gram recipes (.gram) in Astro content collections.",
   "license": "GPL-3.0-or-later",
   "author": "Julien Herr",
@@ -83,11 +82,11 @@
     "astro": "^7.4.0"
   },
   "dependencies": {
-    "@gram-lang/i18n": "^1.7.0",
-    "@gram-lang/kitchen": "^1.7.0",
-    "@gram-lang/modules": "^1.7.0",
-    "@gram-lang/parser": "^1.7.0",
-    "@gram-lang/renderer": "^1.7.0",
+    "@gram-lang/i18n": "^1.7.1",
+    "@gram-lang/kitchen": "^1.7.1",
+    "@gram-lang/modules": "^1.7.1",
+    "@gram-lang/parser": "^1.7.1",
+    "@gram-lang/renderer": "^1.7.1",
     "tinyglobby": "^0.2.17",
     "yaml": "^2.9.1"
   },
@@ -100,7 +99,7 @@
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
-    "astro": "^7.4.14",
+    "astro": "^7.5.2",
     "axe-core": "^4.14.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
@@ -112,7 +111,7 @@
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   },
   "overrides": {

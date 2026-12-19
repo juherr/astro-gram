@@ -36,15 +36,6 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
 - 0011: consolidate the mandatory CI checks into one aggregate gate per workflow
   (`quality-gate`, `security-gate`), failing closed; CODEOWNERS stays advisory until a ruleset
   requires review.
-- 0014: confine the files a recipe reaches to the loader base (it supersedes 0013, which
-  superseded 0012; their rules carry over): non-http `image` values keep to a grammar, carry no `..` segment and must be
-  existing files inside `base` (or, for `/…`, the public directory or the project), symbolic
-  links resolved; no Vite aliases or package specifiers; the recipe glob does not follow
-  symbolic links. Filesystem confinement goes through an internal adapter with its own contract
-  (lexical validation, canonical-path confinement, verified read; never claimed atomic), aiming
-  at `@osdlc/path-guard` once it meets ADR-0013's criteria. The Astro and Vite path rules
-  belong to an Astro integration built on path-guard, proposed upstream (osdlc/osdlc#1330) and
-  never optional; until then they stay in astro-gram as one internal module without Gram.
 - 0015: Gram owns the recipe semantics and their formatting; astro-gram stays the Astro adapter,
   one package with independent entry points; a primitive is extracted only on evidence (several
   maintained consumers, a stable generic contract, not Gram's); `src/view.ts` stays pure (no DOM,
@@ -52,6 +43,17 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   Gram import, Gram in the browser), each needing its own decision before it ships; recipe,
   session, component instance and canonical steps instance (`stepIdPrefix`) kept distinct;
   temporary adapters removed by the criteria of its Decision 5.
+- 0017: confine the files a recipe reaches to the loader base (it supersedes 0014, 0013 and
+  0012; their rules carry over): non-http `image` values keep to a grammar, carry no `..` segment and must be
+  existing files inside `base` (or, for `/…`, the public directory or the project), symbolic
+  links resolved; no Vite aliases or package specifiers; the recipe glob does not follow
+  symbolic links. Filesystem confinement goes through astro-gram's own core with its own
+  contract (lexical validation, canonical-path confinement, verified read; never atomic, not a
+  sandbox, hard links and concurrent writers out of scope); no switch to `@osdlc/path-guard`.
+  The Astro and Vite path rules go to an Astro-aware library of ours on that core (plain
+  functions, no lifecycle hooks, no Gram import, structured refusals mapped to `ASTRO_GRAM_*`
+  by astro-gram), never optional, with a test on the dependency boundaries; both stay in
+  astro-gram until a new ADR meets ADR-0015's extraction evidence.
 
 ## Commands
 
@@ -137,9 +139,16 @@ The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro
   `readFile()` reads a regular file from a verified handle; refusals are structured
   (`outside-lexical`, `outside-real`, `missing`, `not-file`…) and the callers map them to
   `ASTRO_GRAM_*` codes. `test/confinement-contract.ts` holds its contract tests, which any
-  implementation behind it (later `@osdlc/path-guard`) must pass unchanged.
-- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` resolves the
-  `image` frontmatter key; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
+  implementation behind it must pass unchanged (ADR-0017).
+- `astro-paths.ts` is the Astro-aware path library of ADR-0017, on that core (no Gram import, no
+  `ASTRO_GRAM_*` code, no lifecycle hook): `resolveImageValue()` holds the image rules (grammar,
+  no `..`, `/@` refused, `publicDir` then `root`, relative or bare values inside `base`, regular
+  files only) and returns structured refusals; `astroFindsFilePath()`, `DISCOVERY_OPTIONS` and
+  `watchedPathInside()` carry the filePath round trip, the non-following discovery and the
+  watcher paths. Its contract tests are `test/unit/astro-paths.test.ts`, and
+  `test/unit/module-boundaries.test.ts` checks both modules' imports, transitively.
+- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` reads the
+  `image` frontmatter key and maps the library's refusals to `ASTRO_GRAM_IMAGE_*` diagnostics; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
   collection schemas.
 - `json-ld.ts` builds Schema.org `Recipe` data; `meta.ts` (`recipeMetadata()`) is a typed,
   non-mutating reading of frontmatter that reports unreadable values in `issues`.
@@ -172,8 +181,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   `_` are importable modules, not recipes.
 - astro-gram is GPL-3.0-or-later (like Gram), with a GPLv3 Section 7 output exception
   (`LICENSE-EXCEPTIONS.md`); `src/styles.css` and `src/components.css` are MIT, with a `/*! … */`
-  notice the build keeps. The package stays `private` until the first public release (#11)
-  (README *Licensing*, `docs/research.md` §4).
+  notice the build keeps (README *Licensing*, `docs/research.md` §4). The package is public
+  since 0.3.0 (#149): never put `"private": true` back.
 - REUSE 3.3: every new file gets an SPDX header (copyright line and
   `GPL-3.0-or-later`) or a `REUSE.toml` entry. `reuse annotate` skips
   `.astro` files: write their header by hand as two `//` lines right after the opening `---`.
@@ -205,7 +214,7 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   (`test/corpus-check.ts`); `corpus-check.test.ts` runs it in CI on the hand-written corpus of
   `test/fixtures/corpus/`.
 - `packaged-build.test.ts` logs the `@gram-lang/*` versions each package manager resolved: pnpm
-  can resolve the floor (1.7.0) where npm and Bun resolve the latest 1.x; that is expected, not a failure.
+  can resolve the floor (1.7.1) where npm and Bun resolve the latest 1.x; that is expected, not a failure.
 - Component tests (`test/components/`) render with the Astro container API and audit the HTML
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
@@ -257,6 +266,5 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - **Follow accepted ADRs**; a change against one needs a new ADR that supersedes it, left
   `proposed` until the maintainer approves it.
 - **Know what a push runs**: a push to `main` runs CI, Security and Pages (Pages deploys only
-  on `workflow_dispatch`); a `v*` tag runs `release.yml`; other tags run nothing. Until the
-  public release (#149), push no `v*` tag; the private releases are packed from `main` as
-  `docs/private-delivery.md` describes.
+  on `workflow_dispatch`); a `v*` tag runs `release.yml`, which publishes to npm; other tags run
+  nothing. Never push a `v*` tag: the tag ruleset reserves them to the maintainer.
