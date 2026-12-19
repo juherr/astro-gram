@@ -21,6 +21,9 @@ with provenance (`npm install astro-gram`), from the `release.yml` workflow (#14
 
 ### Changed
 
+- **Breaking:** require `@gram-lang/*` `^1.7.1` (was `^1.7.0`): Gram now resolves a `paths:`
+  alias by own property only, so astro-gram no longer copies `paths` into an object without a
+  prototype; `@toString/` stays undeclared (#112)
 - Move the Astro and Vite path rules of images, recipe paths and watched paths into an
   Astro-aware library on the confinement core, with structured refusals mapped to the same
   `ASTRO_GRAM_*` codes; no diagnostic changes (#201, ADR-0017)
