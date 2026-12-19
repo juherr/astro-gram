@@ -14,7 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -234,10 +234,38 @@ describe('resolveImageValue: refusals of what lies there', () => {
     },
   );
 
-  it('refuses an existing absolute path outside the project, and a missing public path', async () => {
-    expect(await resolveImageValue(join(dir, 'outside/secret.png'), entry, dirs)).toMatchObject({
-      reason: 'outside-project',
-    });
+  // An absolute path of the platform: on POSIX a `/…` value, looked up as a public path; on
+  // Windows a drive-qualified path, which the grammar refuses before any probe.
+  it.skipIf(process.platform === 'win32')(
+    'refuses an existing POSIX absolute path outside the project as outside it',
+    async () => {
+      expect(await resolveImageValue(join(dir, 'outside/secret.png'), entry, dirs)).toEqual({
+        kind: 'refused',
+        reason: 'outside-project',
+        form: 'public',
+      });
+    },
+  );
+
+  it.each([
+    ['backslashes', 'C:\\outside\\secret.png'],
+    ['slashes', 'C:/outside/secret.png'],
+  ])('refuses a Windows drive path with %s as an unsupported URL, on every platform', async (_, src) => {
+    const result = await resolveImageValue(src, entry, dirs);
+    expect(result).toEqual({ kind: 'refused', reason: 'unsupported-url' });
+  });
+
+  it.runIf(process.platform === 'win32')(
+    "refuses this platform's own absolute path to an existing file as an unsupported URL",
+    async () => {
+      expect(await resolveImageValue(join(dir, 'outside/secret.png'), entry, dirs)).toEqual({
+        kind: 'refused',
+        reason: 'unsupported-url',
+      });
+    },
+  );
+
+  it('refuses a missing public path as not found', async () => {
     expect(await resolveImageValue('/img/none.png', entry, dirs)).toEqual({
       kind: 'refused',
       reason: 'not-found',
@@ -283,8 +311,8 @@ describe('discovery and watcher paths', () => {
     const config = { root: pathToFileURL(`${dirs.root}/`), publicDir: pathToFileURL(`${dirs.publicDir}/`) };
     expect(astroDirectories(config, dirs.base)).toEqual({
       base: dirs.base,
-      root: `${dirs.root}/`,
-      publicDir: `${dirs.publicDir}/`,
+      root: `${dirs.root}${sep}`,
+      publicDir: `${dirs.publicDir}${sep}`,
     });
   });
 });
