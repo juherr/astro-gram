@@ -4,9 +4,12 @@
 
 // Contract tests of the Astro-aware path library (ADR-0017), runnable without Gram: structured
 // results only, no diagnostic. The corpus is built at runtime in a fresh temporary directory, so
-// no symbolic link or FIFO is committed. The FIFO case needs `mkfifo` (POSIX), skipped on Windows,
-// and symbolic links need a platform and user that may create them; macOS and Windows runs are
-// the ADR's P2 follow-up.
+// no symbolic link or FIFO is committed. The FIFO case needs `mkfifo` (POSIX), skipped on Windows.
+// Symbolic links need a platform and user that may create them (on Windows, Developer Mode or the
+// SeCreateSymbolicLinkPrivilege): a probe tries one file link and one directory link first, and
+// when the platform refuses them (EPERM, EACCES, ENOSYS, ENOTSUP) only the link cases are skipped,
+// with a warning naming the code; every other case still runs, and any other error fails. macOS
+// and Windows runs are the ADR's P2 follow-up.
 
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -26,6 +29,34 @@ import { RootUnavailableError } from '../../src/confinement.ts';
 
 const HAS_MKFIFO = process.platform !== 'win32';
 
+/** The error codes by which a platform or user refuses to create symbolic links. */
+const NO_SYMLINK_CODES = new Set(['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP']);
+
+/**
+ * The code by which this platform refuses symbolic links, to a file or to a directory, or
+ * `undefined` when it creates both; any other failure is a defect of the test environment and throws.
+ */
+async function probeSymlinks(): Promise<string | undefined> {
+  const probe = await mkdtemp(join(tmpdir(), 'astro-gram-symlink-probe-'));
+  try {
+    await writeFile(join(probe, 'file'), '');
+    await mkdir(join(probe, 'dir'));
+    await symlink(join(probe, 'file'), join(probe, 'file-link'), 'file');
+    await symlink(join(probe, 'dir'), join(probe, 'dir-link'), 'dir');
+    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === undefined || !NO_SYMLINK_CODES.has(code)) throw error;
+    return code;
+  } finally {
+    await rm(probe, { recursive: true, force: true });
+  }
+}
+
+/** The code by which this platform refuses symbolic links, if it does. */
+const NO_SYMLINKS = await probeSymlinks();
+const HAS_SYMLINKS = NO_SYMLINKS === undefined;
+
 // <dir>/site is the project root, <dir>/site/public its public directory, <dir>/site/content the
 // loader base, <dir>/site/content-evil a sibling sharing its prefix, <dir>/outside elsewhere.
 let dir: string;
@@ -33,6 +64,11 @@ let dirs: AstroDirectories;
 let entry: string;
 
 beforeAll(async () => {
+  if (!HAS_SYMLINKS) {
+    console.warn(
+      `astro-paths contract: symbolic links unavailable (${NO_SYMLINKS}); the symbolic link cases are skipped.`,
+    );
+  }
   // Resolved, since on macOS os.tmpdir() lies under /var, a symbolic link to /private/var.
   dir = await realpath(await mkdtemp(join(tmpdir(), 'astro-gram-astro-paths-')));
   const site = join(dir, 'site');
@@ -52,12 +88,14 @@ beforeAll(async () => {
     await writeFile(join(site, file), 'png');
   }
   await writeFile(join(dir, 'outside/secret.png'), 'SECRET');
-  await symlink(join(dirs.base, 'shared/b.png'), join(dirs.base, 'post/images/in.png'));
-  await symlink(join(dir, 'outside/secret.png'), join(dirs.base, 'post/images/out.png'));
-  await symlink(join(dir, 'outside'), join(dirs.base, 'post/outdir'));
-  await symlink(join(dir, 'outside/secret.png'), join(dirs.publicDir, 'img/out.png'));
-  await symlink('loop2.png', join(dirs.base, 'post/images/loop1.png'));
-  await symlink('loop1.png', join(dirs.base, 'post/images/loop2.png'));
+  if (HAS_SYMLINKS) {
+    await symlink(join(dirs.base, 'shared/b.png'), join(dirs.base, 'post/images/in.png'), 'file');
+    await symlink(join(dir, 'outside/secret.png'), join(dirs.base, 'post/images/out.png'), 'file');
+    await symlink(join(dir, 'outside'), join(dirs.base, 'post/outdir'), 'dir');
+    await symlink(join(dir, 'outside/secret.png'), join(dirs.publicDir, 'img/out.png'), 'file');
+    await symlink('loop2.png', join(dirs.base, 'post/images/loop1.png'), 'file');
+    await symlink('loop1.png', join(dirs.base, 'post/images/loop2.png'), 'file');
+  }
   await mkdir(join(dirs.base, 'post/images/dir.png'));
   if (HAS_MKFIFO) execFileSync('mkfifo', [join(dirs.base, 'post/images/fifo.png')]);
 });
@@ -77,19 +115,21 @@ describe('resolveImageValue: accepted values', () => {
   it.each([
     ['a relative path', './images/a.png', 'relative', './images/a.png', 'post/images/a.png'],
     ['a bare path, imported as ./', 'images/a.png', 'bare', './images/a.png', 'post/images/a.png'],
-    [
-      'a link resolving inside the base, as the link',
-      './images/in.png',
-      'relative',
-      './images/in.png',
-      'post/images/in.png',
-    ],
   ])('accepts %s inside the base', async (_, src, form, value, file) => {
     expect(await resolveImageValue(src, entry, dirs)).toEqual({
       kind: 'local',
       form,
       src: value,
       file: join(dirs.base, file),
+    });
+  });
+
+  it.skipIf(!HAS_SYMLINKS)('accepts a link resolving inside the base, as the link', async () => {
+    expect(await resolveImageValue('./images/in.png', entry, dirs)).toEqual({
+      kind: 'local',
+      form: 'relative',
+      src: './images/in.png',
+      file: join(dirs.base, 'post/images/in.png'),
     });
   });
 
@@ -134,7 +174,7 @@ describe('resolveImageValue: refusals, before any probe', () => {
 });
 
 describe('resolveImageValue: refusals of what lies there', () => {
-  it.each([
+  it.skipIf(!HAS_SYMLINKS).each([
     ['a link leading outside the base', './images/out.png'],
     ['a directory link leading outside the base', './outdir/secret.png'],
   ])('refuses %s, naming no file to watch', async (_, src) => {
@@ -154,35 +194,45 @@ describe('resolveImageValue: refusals of what lies there', () => {
     });
   });
 
-  it.each([
-    ['a directory', './images/dir.png', true],
-    ['a FIFO, without opening it', './images/fifo.png', HAS_MKFIFO],
-  ])('refuses %s inside the base as not a regular file', async (_, src, runs) => {
-    if (!runs) return;
-    expect(await resolveImageValue(src, entry, dirs)).toMatchObject({
+  it('refuses a directory inside the base as not a regular file', async () => {
+    expect(await resolveImageValue('./images/dir.png', entry, dirs)).toMatchObject({
       kind: 'refused',
       reason: 'not-file',
       file: expect.any(String),
     });
   });
 
-  it('refuses a place it cannot check (a link loop) as unreadable, with the error code only', async () => {
-    expect(await resolveImageValue('./images/loop1.png', entry, dirs)).toEqual({
+  it.skipIf(!HAS_MKFIFO)('refuses a FIFO inside the base as not a regular file, without opening it', async () => {
+    expect(await resolveImageValue('./images/fifo.png', entry, dirs)).toMatchObject({
       kind: 'refused',
-      reason: 'unreadable',
-      form: 'relative',
-      file: join(dirs.base, 'post/images/loop1.png'),
-      code: 'ELOOP',
+      reason: 'not-file',
+      file: expect.any(String),
     });
   });
 
-  it('refuses a public link leading out of the public directory, without falling back to the root', async () => {
-    expect(await resolveImageValue('/img/out.png', entry, dirs)).toEqual({
-      kind: 'refused',
-      reason: 'outside-project',
-      form: 'public',
-    });
-  });
+  it.skipIf(!HAS_SYMLINKS)(
+    'refuses a place it cannot check (a link loop) as unreadable, with the error code only',
+    async () => {
+      expect(await resolveImageValue('./images/loop1.png', entry, dirs)).toEqual({
+        kind: 'refused',
+        reason: 'unreadable',
+        form: 'relative',
+        file: join(dirs.base, 'post/images/loop1.png'),
+        code: 'ELOOP',
+      });
+    },
+  );
+
+  it.skipIf(!HAS_SYMLINKS)(
+    'refuses a public link leading out of the public directory, without falling back to the root',
+    async () => {
+      expect(await resolveImageValue('/img/out.png', entry, dirs)).toEqual({
+        kind: 'refused',
+        reason: 'outside-project',
+        form: 'public',
+      });
+    },
+  );
 
   it('refuses an existing absolute path outside the project, and a missing public path', async () => {
     expect(await resolveImageValue(join(dir, 'outside/secret.png'), entry, dirs)).toMatchObject({

@@ -10,6 +10,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../helpers.ts';
 
@@ -25,16 +26,48 @@ interface Import {
   typeOnly: boolean;
 }
 
-/** The static imports and re-exports of a module (`import … from`, `export … from`, `import '…'`, `import(…)`). */
-function importsOf(source: string): Import[] {
+/**
+ * Every module a source reaches, read from the TypeScript syntax tree (so comments and strings
+ * are never read as imports): `import` and `export … from` declarations, `import x = require(…)`,
+ * `import(…)`, `require(…)` and `import('…')` types. Only a whole-clause `import type` /
+ * `export type` or an import type counts as type-only: `import { type A }` still loads its module
+ * under `verbatimModuleSyntax`. A specifier that is not a string literal cannot be checked, so it
+ * throws rather than being skipped.
+ */
+function importsOf(source: string, fileName = 'module.ts'): Import[] {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const found: Import[] = [];
-  const statement = /^\s*(import|export)\s+(type\s+)?(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm;
-  for (const match of source.matchAll(statement)) {
-    found.push({ specifier: match[3]!, typeOnly: match[2] !== undefined });
-  }
-  for (const match of source.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-    found.push({ specifier: match[1]!, typeOnly: false });
-  }
+  const literal = (node: ts.Node | undefined, where: ts.Node): string => {
+    if (node !== undefined && ts.isStringLiteralLike(node)) return node.text;
+    const { line } = file.getLineAndCharacterOfPosition(where.getStart(file));
+    throw new Error(`${fileName}:${line + 1}: a module specifier that is not a string literal`);
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      found.push({
+        specifier: literal(node.moduleSpecifier, node),
+        typeOnly: node.importClause?.isTypeOnly ?? false,
+      });
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined) {
+      found.push({ specifier: literal(node.moduleSpecifier, node), typeOnly: node.isTypeOnly });
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      found.push({ specifier: literal(node.moduleReference.expression, node), typeOnly: node.isTypeOnly });
+    } else if (ts.isImportTypeNode(node)) {
+      const argument = node.argument;
+      found.push({
+        specifier: literal(ts.isLiteralTypeNode(argument) ? argument.literal : undefined, node),
+        typeOnly: true,
+      });
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+    ) {
+      found.push({ specifier: literal(node.arguments[0], node), typeOnly: false });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return found;
 }
 
@@ -56,7 +89,7 @@ async function closureOf(entry: string): Promise<Closure> {
     closure.modules.add(module);
     const source = await readFile(join(repoRoot, module), 'utf8');
     closure.sources.set(module, source);
-    for (const { specifier, typeOnly } of importsOf(source)) {
+    for (const { specifier, typeOnly } of importsOf(source, module)) {
       if (specifier.startsWith('.')) {
         pending.push(
           relative(repoRoot, resolve(repoRoot, dirname(module), specifier))
@@ -72,26 +105,65 @@ async function closureOf(entry: string): Promise<Closure> {
 }
 
 describe('ADR-0017 dependency boundaries', () => {
-  it('reads every kind of import statement', () => {
+  it('reads every kind of import, from the syntax tree', () => {
     expect(
       importsOf(
         [
           "import { a } from './a.ts';",
           "import type { B } from 'astro';",
-          "export { c } from './c.ts';",
+          "import {\n  type C,\n} from '@gram-lang/kitchen';",
+          "import type {\n  D,\n  E,\n} from 'astro/loaders';",
+          "export { f } from './f.ts';",
+          "export * from './g.ts';",
+          "export type { H } from './h.ts';",
           "import './side-effect.ts';",
-          "const d = await import('@gram-lang/kitchen');",
-          'import {\n  e,\n  f,\n} from "node:path";',
+          "import i = require('./i.ts');",
+          "const j = await import('./j.ts');",
+          'const k = await import(`./k.ts`);',
+          "const l = require('./l.ts');",
+          "type M = typeof import('./m.ts');",
+          'import n, {\n  o,\n} from "node:path";',
         ].join('\n'),
       ),
     ).toEqual([
       { specifier: './a.ts', typeOnly: false },
       { specifier: 'astro', typeOnly: true },
-      { specifier: './c.ts', typeOnly: false },
-      { specifier: './side-effect.ts', typeOnly: false },
-      { specifier: 'node:path', typeOnly: false },
       { specifier: '@gram-lang/kitchen', typeOnly: false },
+      { specifier: 'astro/loaders', typeOnly: true },
+      { specifier: './f.ts', typeOnly: false },
+      { specifier: './g.ts', typeOnly: false },
+      { specifier: './h.ts', typeOnly: true },
+      { specifier: './side-effect.ts', typeOnly: false },
+      { specifier: './i.ts', typeOnly: false },
+      { specifier: './j.ts', typeOnly: false },
+      { specifier: './k.ts', typeOnly: false },
+      { specifier: './l.ts', typeOnly: false },
+      { specifier: './m.ts', typeOnly: true },
+      { specifier: 'node:path', typeOnly: false },
     ]);
+  });
+
+  it('reads no import from comments or strings', () => {
+    expect(
+      importsOf(
+        [
+          "// import { x } from '@gram-lang/kitchen';",
+          "/* export * from './diagnostics.ts'; */",
+          'const text = "import { y } from \'./loader.ts\'";',
+          "const template = `\nimport { z } from './image.ts';\n`;",
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['a computed import()', "const name = 'x';\nawait import(name);"],
+    ['an import() of a template with a placeholder', 'await import(`./${name}.ts`);'],
+    ['a computed require()', 'require(name);'],
+  ])('refuses %s, which it could not check', (_, source) => {
+    expect(() => importsOf(source, 'evasive.ts')).toThrow(
+      /evasive\.ts:\d+: a module specifier that is not a string literal/,
+    );
   });
 
   it('keeps the core to node: modules, alone', async () => {
