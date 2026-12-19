@@ -879,7 +879,7 @@ describe('stepSections of one section', () => {
 });
 
 describe('tokenKind failing on a malformed section', () => {
-  // Gram 1.7.0's `tokenKind` throws `items is not iterable` on a cookware alternative without options.
+  // Gram's `tokenKind` (1.7.0 and 1.7.1) throws `items is not iterable` on a cookware alternative without options.
   const recipe = () => {
     const data = { ...synthetic([{ id: 'flour', qty: 500, unit: 'g' }]), title: 'Bread' } as GramRecipeData;
     (data.sections[0] as unknown as { cookware: unknown[] }).cookware = [{ type: 'alternative', id: 'pan' }];
