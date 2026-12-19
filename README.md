@@ -408,7 +408,8 @@ path or another scheme.
 | `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `description?` and `author?` (a name or a list of names; default: the `description` and `author` frontmatter keys), `stepIdPrefix?` (the `idPrefix` of the page's `GramSteps`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
 | `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `section?` (index of one section), `idPrefix?` |
-| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `section?` (index of one section), `linkedSections?` (with `section`, the other sections on the page), `idPrefix?` |
+| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `section?` (index of one section), `linkedSections?` (with `section`, the other sections on the page), `anchor?` (with `section`, `'heading'`, default, or `'page'`), `idPrefix?` |
+| `GramRecipeView` | `recipe`, `layout?` (`'classic'`, default, `'compact'`, `'inline'` or `'preparations'`), `lang?`, `headingLevel?` (1–4, default 2), `idPrefix?`, `metrics?` (`durations` and `labels` of `GramMetrics`, or `false`), `steps?` (`quantities` and `timerKind` of `GramSteps`); slots `header`, `aside`, `footer` |
 
 The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
@@ -592,7 +593,9 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   a second copy of a section, the whole recipe on the same page, or a section of another
   recipe whose id gives the same prefix gets the next prefix. A reference to another section
   links only to a section listed in `GramSteps`' `linkedSections` (the other sections the page
-  shows, by index), and is plain text otherwise, since its target may not be on the page. An
+  shows, by index), and is plain text otherwise, since its target may not be on the page.
+  `anchor="page"` takes that id off the block heading, for a page that gives it to its own
+  title of the section, so a reference leads to the start of the preparation. An
   index outside the recipe, in `section` or `linkedSections`, fails the build, and so does
   `section` with `group="recipe"`.
 
@@ -610,6 +613,31 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
       />
     </section>
   ))}
+  ```
+
+- `GramRecipeView` composes them into a whole recipe view, with no markup of its own beyond a
+  `<div class="astro-gram-view astro-gram-view-<layout>">` wrapper. `layout` picks one of four
+  static compositions: `classic` (default: `GramMetrics`, the recipe-wide shopping list, then
+  the steps without amounts), `compact` (the same, list and steps side by side on a wide
+  screen, stacked on a narrow one), `inline` (the steps with their amounts, no list) and
+  `preparations` (for each recipe section, a `<section class="astro-gram-view-preparation">`
+  titled at `headingLevel`, with that section's ingredients and steps one level below; the
+  title carries the id `<idPrefix>-steps-<n>`, so a reference to the section leads to it). The
+  `header`, `aside` and `footer` slots take the site's own content (a photo, notes, a source);
+  `metrics={false}` leaves the metrics out, `metrics` otherwise passes `durations` and
+  `labels`, and `steps` overrides `quantities` and `timerKind`. Every component of one view
+  shares one id prefix, which the view allocates and passes to each of them: `idPrefix` when
+  given, else `astro-gram-<entry id>` or the first `-2`, `-3`… free for every component type
+  it shows (a component of the recipe or another view already on the page takes the earlier
+  one). Ingredients, steps, references and notes of a view always agree, and passing that
+  prefix to `GramJsonLd`'s `stepIdPrefix` links every step; set `idPrefix` to know it in
+  advance. The view emits no structured data: the page keeps one `GramJsonLd` per recipe.
+
+  ```astro
+  <GramRecipeView recipe={recipe.data} layout="preparations" idPrefix="recipe">
+    <p slot="footer">Adapted from my grandmother's notebook.</p>
+  </GramRecipeView>
+  <GramJsonLd recipe={recipe.data} url={Astro.url.href} stepIdPrefix="recipe" />
   ```
 
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
@@ -677,6 +705,8 @@ on any ancestor of a recipe.
 | `--astro-gram-gap-small` | `0.5rem` | Space after each heading, between steps, after a step list, a standalone comment or an intermediate result line, between wrapped lines of metrics and inside their rules, and between the rule above the notes and their title. | — |
 | `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. | — |
 | `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. | — |
+| `--astro-gram-view-side-width` | `16rem` | Width the shopping list of `GramRecipeView`'s `compact` layout takes beside the steps. | — |
+| `--astro-gram-view-main-min-width` | `50%` | Smallest share of the row the steps of the `compact` layout keep before the list moves above them. | — |
 | `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. | — |
 
 `test/unit/styles-css.test.ts` checks the last column against `astro-gram/styles.css`.
@@ -927,10 +957,11 @@ bun run example:build
 
 `examples/basic` holds four original recipes in French: a simple one (`crepes`), a modular one
 built from two `_preparations/` modules (`brookie`), one with temperatures, timers and rests
-(`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has three
-pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`) and
+(`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has
+these pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`),
 `/natif/<id>/` (`GramMetrics`, `GramIngredients` and `GramSteps`, with the entry id as
-`idPrefix`, styled by `astro-gram/components.css`). `/deux-fois/` shows `brookie` twice with
+`idPrefix`, styled by `astro-gram/components.css`) and `/vue/<layout>/<id>/` (`GramRecipeView`
+in each of its four layouts, with the same styles). `/deux-fois/` shows `brookie` twice with
 the default ids.
 
 Images: `crepes.jpg` is an original image generated for the example. `salade-minute` points at

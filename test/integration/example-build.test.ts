@@ -120,6 +120,9 @@ const rendererFindings: Record<string, string> = {
 /** The rule id of an axe (`rule: …`) or html-validate (`line:column rule: …`) finding. */
 const ruleOf = (finding: string) => finding.match(/^(?:\d+:\d+ )?([\w-]+):/)?.[1] ?? finding;
 
+/** The `GramRecipeView` layouts the example site shows, one page each per recipe (`vue/<layout>/<id>`). */
+const viewLayouts = ['classic', 'compact', 'inline', 'preparations'] as const;
+
 describe('example site build', () => {
   beforeAll(async () => {
     await rm(dist, { recursive: true, force: true });
@@ -133,6 +136,7 @@ describe('example site build', () => {
       expect(files).toContain(`recettes/${id}/index.html`);
       expect(files).toContain(`rendu/${id}/index.html`);
       expect(files).toContain(`natif/${id}/index.html`);
+      for (const layout of viewLayouts) expect(files).toContain(`vue/${layout}/${id}/index.html`);
     }
     expect(files.some((f) => f.includes('_preparations'))).toBe(false);
   });
@@ -460,7 +464,11 @@ describe('example site build', () => {
   );
 
   it('keeps recipe pages structurally accessible', async () => {
-    for (const id of recipeIds.flatMap((recipe) => [`recettes/${recipe}`, `natif/${recipe}`])) {
+    for (const id of recipeIds.flatMap((recipe) => [
+      `recettes/${recipe}`,
+      `natif/${recipe}`,
+      ...viewLayouts.map((layout) => `vue/${layout}/${recipe}`),
+    ])) {
       const html = await page(`${id}/index.html`);
 
       expect(html.match(/<h1\b/g), id).toHaveLength(1);

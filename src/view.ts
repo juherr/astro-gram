@@ -178,8 +178,12 @@ export function sectionLinkIds(
 }
 
 export interface ComponentIdPrefixOptions {
-  /** The component type: prefixes are allocated per type, so one recipe's components share a prefix. */
-  component: string;
+  /**
+   * The component type: prefixes are allocated per type, so one recipe's
+   * components share a prefix. A composition (`GramRecipeView`) names every
+   * type it shows and gets one prefix free for all of them.
+   */
+  component: string | readonly string[];
   /** `Astro.locals`: one object per page render, read as a key, never written. */
   locals: object;
   /** The `idPrefix` prop: used as given, never suffixed; a later default prefix avoids it. */
@@ -218,20 +222,23 @@ export function componentIdPrefix(recipe: GramRecipeData, options: ComponentIdPr
     allocated = new Map();
     allocatedByRender.set(options.locals, allocated);
   }
-  const { component, section } = options;
+  const { section } = options;
+  const components = typeof options.component === 'string' ? [options.component] : options.component;
   const owner: unknown = recipe.astroGram?.id ?? recipe;
-  const key = (prefix: string, part = '') => `${component}${part} ${prefix}`;
   // The whole recipe takes `<component>`; section n takes `<component>#n`, and
   // `<component>#` records which recipe's sections took the prefix.
-  const taken = (prefix: string) => {
-    if (allocated.has(key(prefix))) return true;
-    if (section === undefined) return allocated.has(key(prefix, '#'));
-    const sections = key(prefix, '#');
-    return allocated.has(key(prefix, `#${section}`)) || (allocated.has(sections) && allocated.get(sections) !== owner);
+  const takenBy = (component: string, prefix: string) => {
+    const key = (part = '') => `${component}${part} ${prefix}`;
+    if (allocated.has(key())) return true;
+    if (section === undefined) return allocated.has(key('#'));
+    return allocated.has(key(`#${section}`)) || (allocated.has(key('#')) && allocated.get(key('#')) !== owner);
   };
+  const taken = (prefix: string) => components.some((component) => takenBy(component, prefix));
   const take = (prefix: string) => {
-    if (section === undefined) allocated.set(key(prefix), owner);
-    else allocated.set(key(prefix, `#${section}`), owner).set(key(prefix, '#'), owner);
+    for (const component of components) {
+      if (section === undefined) allocated.set(`${component} ${prefix}`, owner);
+      else allocated.set(`${component}#${section} ${prefix}`, owner).set(`${component}# ${prefix}`, owner);
+    }
   };
   if (options.idPrefix !== undefined) {
     take(options.idPrefix);
@@ -362,6 +369,9 @@ function isDev(): boolean {
   // Written out in full: Vite replaces `import.meta.env` by its own value, and only this spelling.
   return import.meta.env?.DEV === true;
 }
+
+/** The layouts of `GramRecipeView`, static compositions of the native components. */
+export type GramRecipeLayout = 'classic' | 'compact' | 'inline' | 'preparations';
 
 export type MetricName = 'portions' | 'makes' | 'prepTime' | 'cookTime' | 'totalTime' | 'activeTime' | 'idleTime';
 

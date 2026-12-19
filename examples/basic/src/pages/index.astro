@@ -32,4 +32,14 @@ const recipes = (await getCollection('recipes')).sort((a, b) =>
       <a href={sitePath(`/natif/${recipe.id}/`)}>{recipe.id}</a>
     ))}
   </p>
+  <p>
+    Avec <code>GramRecipeView</code>, la présentation par préparation :
+    {recipes.map((recipe) => (
+      <a href={sitePath(`/vue/preparations/${recipe.id}/`)}>{recipe.id}</a>
+    ))}
+    , ou compacte :
+    {recipes.map((recipe) => (
+      <a href={sitePath(`/vue/compact/${recipe.id}/`)}>{recipe.id}</a>
+    ))}
+  </p>
 </Base>

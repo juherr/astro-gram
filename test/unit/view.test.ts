@@ -186,6 +186,18 @@ describe('componentIdPrefix', () => {
     expect([steps(), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain-2']);
   });
 
+  it('gives a composition one prefix free for every component type it names', () => {
+    const locals = {};
+    componentIdPrefix(recipe('pain'), { component: 'steps', locals, section: 0 });
+    componentIdPrefix(recipe('pain'), { component: 'ingredients', locals });
+
+    expect(componentIdPrefix(recipe('pain'), { component: ['metrics', 'ingredients', 'steps'], locals })).toBe(
+      'astro-gram-pain-2',
+    );
+    expect(componentIdPrefix(recipe('pain'), { component: 'metrics', locals })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(recipe('pain'), { component: 'steps', locals })).toBe('astro-gram-pain-3');
+  });
+
   it('keeps an explicit idPrefix as given, never suffixed', () => {
     const locals = {};
     const first = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
