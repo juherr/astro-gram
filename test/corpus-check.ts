@@ -36,7 +36,7 @@ import { compileGramFile, type GramRecipeData } from '../src/compile.ts';
 import { readGramConfig } from '../src/config.ts';
 import { recipeImage } from '../src/image.ts';
 import { DEFAULT_PATTERN } from '../src/loader.ts';
-import { astroFindsFilePath } from '../src/paths.ts';
+import { astroFindsFilePath } from '../src/astro-paths.ts';
 import { IMAGE_ALT_KEY, IMAGE_KEY, PUBLISHED_KEY, recipeMetadata, SLUG_KEY, UPDATED_KEY } from '../src/meta.ts';
 import { makeBuildOutDir, repoRoot } from './helpers.ts';
 

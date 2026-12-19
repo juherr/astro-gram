@@ -6,7 +6,6 @@
 // granted under Section 7 of the GPLv3.
 
 import { relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 /** The POSIX path of `to` relative to `from`, as stored in entries and shown in diagnostics. */
 export function toPosixRelative(from: string, to: string): string {
@@ -16,20 +15,4 @@ export function toPosixRelative(from: string, to: string): string {
 /** Orders POSIX paths by code unit, the order of `Array.prototype.sort()` on strings. */
 export function comparePaths(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/**
- * Whether Astro finds the file at `absolute` again from `filePath`, the entry's path relative to
- * the project `root`. Astro rebuilds a content image's importer as
- * `fileURLToPath(new URL(filePath, root))` (astro/dist/content/vite-plugin-content-assets.js),
- * where URL parsing reads a `%2e%2e` folder as `..`, a `?` as a query and a `#` as a fragment:
- * Vite would then resolve the image relative to another file.
- */
-export function astroFindsFilePath(root: URL, filePath: string, absolute: string): boolean {
-  try {
-    return fileURLToPath(new URL(filePath, root)) === absolute;
-  } catch {
-    // `fileURLToPath` refuses an encoded `/` (`%2F`).
-    return false;
-  }
 }

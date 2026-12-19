@@ -140,8 +140,15 @@ The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro
   (`outside-lexical`, `outside-real`, `missing`, `not-file`…) and the callers map them to
   `ASTRO_GRAM_*` codes. `test/confinement-contract.ts` holds its contract tests, which any
   implementation behind it must pass unchanged (ADR-0017).
-- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` resolves the
-  `image` frontmatter key; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
+- `astro-paths.ts` is the Astro-aware path library of ADR-0017, on that core (no Gram import, no
+  `ASTRO_GRAM_*` code, no lifecycle hook): `resolveImageValue()` holds the image rules (grammar,
+  no `..`, `/@` refused, `publicDir` then `root`, relative or bare values inside `base`, regular
+  files only) and returns structured refusals; `astroFindsFilePath()`, `DISCOVERY_OPTIONS` and
+  `watchedPathInside()` carry the filePath round trip, the non-following discovery and the
+  watcher paths. Its contract tests are `test/unit/astro-paths.test.ts`, and
+  `test/unit/module-boundaries.test.ts` checks both modules' imports, transitively.
+- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` reads the
+  `image` frontmatter key and maps the library's refusals to `ASTRO_GRAM_IMAGE_*` diagnostics; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
   collection schemas.
 - `json-ld.ts` builds Schema.org `Recipe` data; `meta.ts` (`recipeMetadata()`) is a typed,
   non-mutating reading of frontmatter that reports unreadable values in `issues`.
