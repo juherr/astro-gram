@@ -46,7 +46,7 @@ packages.
 |---|---|---|
 | Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on exactly Node 22.23.4 (`engines-floor` job) |
 | Astro | peer dependency `^7.4.0` | the lockfile's version and, in the packaged-build test, the latest 7.x; exactly 7.4.0 (`dependencies-floor` job) |
-| Gram (`@gram-lang/*`) | dependencies `^1.7.0` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.7.0 (`dependencies-floor` job) |
+| Gram (`@gram-lang/*`) | dependencies `^1.7.1` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.7.1 (`dependencies-floor` job) |
 | Package manager of the site | npm, Bun, pnpm | the packaged-build test installs the tarball with each (npm bundled with Node, Bun and pnpm at their `mise.toml` versions) and builds the site; pnpm in its default, strict layout, which the test asserts; the `dependencies-floor` job with npm only |
 
 The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` on Node 22.23.4 with
@@ -1246,7 +1246,7 @@ the native components' text.
 Gram answered the licensing question astro-gram raised in
 [gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413) with
 [Gram PR #416](https://git.gram-lang.org/gram-lang/gram/pulls/416) (merge commit `f057d1f`),
-first published in 1.6.4; astro-gram accepts 1.7.0 and later, so every version it accepts has it. Each `@gram-lang/*` tarball
+first published in 1.6.4; astro-gram accepts 1.7.1 and later, so every version it accepts has it. Each `@gram-lang/*` tarball
 from 1.6.4 ships `LICENSE` and `LICENSE-EXCEPTIONS.md`, and `@gram-lang/renderer` also
 `LICENSE-MIT`:
 
