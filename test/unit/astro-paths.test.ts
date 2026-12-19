@@ -1,0 +1,240 @@
+// SPDX-FileCopyrightText: 2026 Julien Herr
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Contract tests of the Astro-aware path library (ADR-0017), runnable without Gram: structured
+// results only, no diagnostic. The corpus is built at runtime in a fresh temporary directory, so
+// no symbolic link or FIFO is committed. The FIFO case needs `mkfifo` (POSIX), skipped on Windows,
+// and symbolic links need a platform and user that may create them; macOS and Windows runs are
+// the ADR's P2 follow-up.
+
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  astroDirectories,
+  astroFindsFilePath,
+  DISCOVERY_OPTIONS,
+  resolveImageValue,
+  watchedPathInside,
+  type AstroDirectories,
+} from '../../src/astro-paths.ts';
+import { RootUnavailableError } from '../../src/confinement.ts';
+
+const HAS_MKFIFO = process.platform !== 'win32';
+
+// <dir>/site is the project root, <dir>/site/public its public directory, <dir>/site/content the
+// loader base, <dir>/site/content-evil a sibling sharing its prefix, <dir>/outside elsewhere.
+let dir: string;
+let dirs: AstroDirectories;
+let entry: string;
+
+beforeAll(async () => {
+  // Resolved, since on macOS os.tmpdir() lies under /var, a symbolic link to /private/var.
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'astro-gram-astro-paths-')));
+  const site = join(dir, 'site');
+  dirs = { root: site, publicDir: join(site, 'public'), base: join(site, 'content') };
+  entry = join(dirs.base, 'post/entry.md');
+  for (const folder of ['content/post/images', 'content/shared', 'content-evil', 'public/img', 'src/assets']) {
+    await mkdir(join(site, folder), { recursive: true });
+  }
+  await mkdir(join(dir, 'outside'));
+  for (const file of [
+    'content/post/images/a.png',
+    'content/shared/b.png',
+    'content-evil/c.png',
+    'public/img/d.png',
+    'src/assets/e.png',
+  ]) {
+    await writeFile(join(site, file), 'png');
+  }
+  await writeFile(join(dir, 'outside/secret.png'), 'SECRET');
+  await symlink(join(dirs.base, 'shared/b.png'), join(dirs.base, 'post/images/in.png'));
+  await symlink(join(dir, 'outside/secret.png'), join(dirs.base, 'post/images/out.png'));
+  await symlink(join(dir, 'outside'), join(dirs.base, 'post/outdir'));
+  await symlink(join(dir, 'outside/secret.png'), join(dirs.publicDir, 'img/out.png'));
+  await symlink('loop2.png', join(dirs.base, 'post/images/loop1.png'));
+  await symlink('loop1.png', join(dirs.base, 'post/images/loop2.png'));
+  await mkdir(join(dirs.base, 'post/images/dir.png'));
+  if (HAS_MKFIFO) execFileSync('mkfifo', [join(dirs.base, 'post/images/fifo.png')]);
+});
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('resolveImageValue: accepted values', () => {
+  it('leaves an http(s) URL to Astro', async () => {
+    expect(await resolveImageValue('https://example.com/a.png', entry, dirs)).toEqual({
+      kind: 'remote',
+      src: 'https://example.com/a.png',
+    });
+  });
+
+  it.each([
+    ['a relative path', './images/a.png', 'relative', './images/a.png', 'post/images/a.png'],
+    ['a bare path, imported as ./', 'images/a.png', 'bare', './images/a.png', 'post/images/a.png'],
+    [
+      'a link resolving inside the base, as the link',
+      './images/in.png',
+      'relative',
+      './images/in.png',
+      'post/images/in.png',
+    ],
+  ])('accepts %s inside the base', async (_, src, form, value, file) => {
+    expect(await resolveImageValue(src, entry, dirs)).toEqual({
+      kind: 'local',
+      form,
+      src: value,
+      file: join(dirs.base, file),
+    });
+  });
+
+  it('looks a public path up in the public directory first', async () => {
+    expect(await resolveImageValue('/img/d.png', entry, dirs)).toEqual({
+      kind: 'local',
+      form: 'public',
+      src: '/img/d.png',
+      file: join(dirs.publicDir, 'img/d.png'),
+    });
+  });
+
+  it('falls back to the project root for a public path missing from the public directory', async () => {
+    expect(await resolveImageValue('/src/assets/e.png', entry, dirs)).toEqual({
+      kind: 'local',
+      form: 'public',
+      src: '/src/assets/e.png',
+      file: join(dirs.root, 'src/assets/e.png'),
+    });
+  });
+});
+
+describe('resolveImageValue: refusals, before any probe', () => {
+  it.each([
+    ['another scheme', 'data:image/png;base64,AAAA', 'unsupported-url'],
+    ['a javascript URL hidden by a control character', 'java\tscript:alert(1)', 'unsupported-url'],
+    ['a network path', '//cdn.example.com/a.png', 'unsupported-url'],
+    ['a malformed http URL', 'https://', 'unsupported-url'],
+    ['a query', './images/a.png?raw', 'unsupported-character'],
+    ['a fragment', './images/a.png#x', 'unsupported-character'],
+    ['a percent escape', './%2e%2e/secret.png', 'unsupported-character'],
+    ['a backslash', '.\\images\\a.png', 'unsupported-character'],
+    ['a `..` that climbs', '../../../outside/secret.png', 'parent-segment'],
+    ['a `..` that folds back inside', './images/../images/a.png', 'parent-segment'],
+    ['a public `..`', '/img/../../outside/secret.png', 'parent-segment'],
+    ["Vite's /@fs namespace", '/@fs/etc/passwd', 'vite-namespace'],
+  ])('refuses %s', async (_, src, reason) => {
+    const result = await resolveImageValue(src, entry, dirs);
+    expect(result).toMatchObject({ kind: 'refused', reason });
+    expect(result).not.toHaveProperty('file');
+  });
+});
+
+describe('resolveImageValue: refusals of what lies there', () => {
+  it.each([
+    ['a link leading outside the base', './images/out.png'],
+    ['a directory link leading outside the base', './outdir/secret.png'],
+  ])('refuses %s, naming no file to watch', async (_, src) => {
+    expect(await resolveImageValue(src, entry, dirs)).toEqual({
+      kind: 'refused',
+      reason: 'outside-base',
+      form: 'relative',
+    });
+  });
+
+  it('refuses a missing file inside the base, naming it to watch', async () => {
+    expect(await resolveImageValue('images/none.png', entry, dirs)).toEqual({
+      kind: 'refused',
+      reason: 'not-found',
+      form: 'bare',
+      file: join(dirs.base, 'post/images/none.png'),
+    });
+  });
+
+  it.each([
+    ['a directory', './images/dir.png', true],
+    ['a FIFO, without opening it', './images/fifo.png', HAS_MKFIFO],
+  ])('refuses %s inside the base as not a regular file', async (_, src, runs) => {
+    if (!runs) return;
+    expect(await resolveImageValue(src, entry, dirs)).toMatchObject({
+      kind: 'refused',
+      reason: 'not-file',
+      file: expect.any(String),
+    });
+  });
+
+  it('refuses a place it cannot check (a link loop) as unreadable, with the error code only', async () => {
+    expect(await resolveImageValue('./images/loop1.png', entry, dirs)).toEqual({
+      kind: 'refused',
+      reason: 'unreadable',
+      form: 'relative',
+      file: join(dirs.base, 'post/images/loop1.png'),
+      code: 'ELOOP',
+    });
+  });
+
+  it('refuses a public link leading out of the public directory, without falling back to the root', async () => {
+    expect(await resolveImageValue('/img/out.png', entry, dirs)).toEqual({
+      kind: 'refused',
+      reason: 'outside-project',
+      form: 'public',
+    });
+  });
+
+  it('refuses an existing absolute path outside the project, and a missing public path', async () => {
+    expect(await resolveImageValue(join(dir, 'outside/secret.png'), entry, dirs)).toMatchObject({
+      reason: 'outside-project',
+    });
+    expect(await resolveImageValue('/img/none.png', entry, dirs)).toEqual({
+      kind: 'refused',
+      reason: 'not-found',
+      form: 'public',
+    });
+  });
+
+  it('throws a RootUnavailableError for a base that cannot be resolved, never comparing it as written', async () => {
+    await expect(
+      resolveImageValue('./a.png', join(dir, 'nowhere/post/entry.md'), { ...dirs, base: join(dir, 'nowhere') }),
+    ).rejects.toBeInstanceOf(RootUnavailableError);
+  });
+});
+
+describe('astroFindsFilePath', () => {
+  it.each([
+    ['content/post/entry.md', true],
+    ['content/%2e%2e/%2e%2e/x/entry.md', false],
+    ['content/a?b/entry.md', false],
+    ['content/a#b/entry.md', false],
+    ['content/a%2Fb/entry.md', false],
+  ])('%s round-trips through new URL(filePath, root): %s', (filePath, expected) => {
+    const root = pathToFileURL(`${dirs.root}/`);
+    expect(astroFindsFilePath(root, filePath, join(dirs.root, filePath))).toBe(expected);
+  });
+});
+
+describe('discovery and watcher paths', () => {
+  it('discovers entries without following symbolic links', () => {
+    expect(DISCOVERY_OPTIONS).toEqual({ expandDirectories: false, followSymbolicLinks: false });
+  });
+
+  it.each([
+    ['a file under the base', 'post/entry.md', 'post/entry.md'],
+    ['the base itself', '', undefined],
+    ['its parent', '..', undefined],
+    ['a sibling sharing its prefix', '../content-evil/c.png', undefined],
+  ])('names %s relative to the base only when strictly below it', (_, path, expected) => {
+    expect(watchedPathInside(dirs.base, join(dirs.base, path))).toBe(expected);
+  });
+
+  it('reads the directories from the file: URLs of the Astro config', () => {
+    const config = { root: pathToFileURL(`${dirs.root}/`), publicDir: pathToFileURL(`${dirs.publicDir}/`) };
+    expect(astroDirectories(config, dirs.base)).toEqual({
+      base: dirs.base,
+      root: `${dirs.root}/`,
+      publicDir: `${dirs.publicDir}/`,
+    });
+  });
+});
