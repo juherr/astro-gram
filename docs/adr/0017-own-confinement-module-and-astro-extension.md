@@ -8,7 +8,7 @@ tags:
   - loader
   - images
   - filesystem
-status: proposed
+status: accepted
 created: 2026-12-19
 updated: 2026-12-19
 author: Julien Herr
@@ -31,7 +31,7 @@ related:
 
 ## Status
 
-Proposed. Supersedes ADR-0014 once accepted. What each earlier record becomes:
+Accepted. Supersedes ADR-0014. What each earlier record becomes:
 
 | Record | Kept | Replaced | Abandoned |
 |---|---|---|---|
@@ -206,7 +206,7 @@ project's design choices; collaboration stays possible without it (Decision 5).
 
 ## Decision
 
-Option 1, proposed:
+Option 1:
 
 1. The core keeps ADR-0013's contract and guarantees 1 to 3, never guarantee 4, with the limits
    of *Threat model and limitations*. The planned switch to `@osdlc/path-guard` as a dependency
@@ -243,13 +243,14 @@ Option 1, proposed:
 
 ## Decision Outcome
 
-Proposed on 2026-12-19 after the maintainer's decision, amended after his review of PR #200.
-Follow-ups, once accepted:
+Accepted by the maintainer on 2026-12-19 (final review of PR #200, on `ff0af42`), after his
+decision and a first review that amended it. This accepts the architecture, not the extraction
+or security behaviour still to implement. Follow-ups:
 
 - P1: the Astro-aware library (from `src/image.ts`, `src/paths.ts`, `src/url.ts` and the
   discovery and watcher parts of `src/loader.ts`), its contract tests, and the boundary test.
-- P1: ADR-0014 marked superseded, the ADR index, `AGENTS.md` and the README's *Architecture*
-  updated.
+- P1: ADR-0014 marked superseded, the ADR index, `AGENTS.md` and the README updated (done in
+  PR #200).
 - P2: the core's and the library's contract tests on Linux, macOS and Windows (ADR-0013's
   pending follow-up), with each platform-specific capability and skip documented (no
   `O_NOFOLLOW` and no `mkfifo` on Windows).
@@ -258,7 +259,7 @@ Follow-ups, once accepted:
 ## Related Decisions
 
 - [ADR-0014: Move the Astro and Vite path rules to an Astro integration on @osdlc/path-guard, proposed upstream](0014-astro-integration-on-path-guard-proposed-upstream.md) -
-  superseded once this one is accepted (see the table under *Status*).
+  superseded by this one (see the table under *Status*).
 - [ADR-0013: Confine files through an internal adapter, aiming at @osdlc/path-guard, and refuse `..` in images](0013-internal-confinement-adapter-and-path-guard.md) -
   the guarantees, their limits and the adapter's contract.
 - [ADR-0012: Confine the image files and the recipe discovery to the loader base](0012-confine-local-files-to-the-loader-base.md) -
@@ -300,3 +301,23 @@ extraction criteria).
 
 **Action Required:** Approve or amend; on approval, mark ADR-0014 superseded and open the
 implementation issue.
+
+### 2026-12-19
+
+**Status:** Partial
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Accepted by the maintainer; ADR-0014 marked superseded | docs/adr/ | - | compliant |
+| Index, `AGENTS.md` and README updated | docs/adr/README.md, AGENTS.md, README.md | - | compliant |
+| Astro and Vite rules in one library without Gram | src/image.ts, src/paths.ts, src/url.ts, src/loader.ts | - | pending |
+| Dependency boundaries enforced by a test | test/ | - | pending |
+| Contract tests on macOS and Windows | test/confinement-contract.ts | - | pending |
+
+**Summary:** Accepted by the maintainer on 2026-12-19 in his final review of PR #200. The core is
+in place (#173); the library, the boundary test and the cross-platform runs are pending.
+
+**Action Required:** Implement the follow-ups through the implementation issue; re-run CI once
+GitHub Actions is available.

@@ -36,15 +36,6 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
 - 0011: consolidate the mandatory CI checks into one aggregate gate per workflow
   (`quality-gate`, `security-gate`), failing closed; CODEOWNERS stays advisory until a ruleset
   requires review.
-- 0014: confine the files a recipe reaches to the loader base (it supersedes 0013, which
-  superseded 0012; their rules carry over): non-http `image` values keep to a grammar, carry no `..` segment and must be
-  existing files inside `base` (or, for `/…`, the public directory or the project), symbolic
-  links resolved; no Vite aliases or package specifiers; the recipe glob does not follow
-  symbolic links. Filesystem confinement goes through an internal adapter with its own contract
-  (lexical validation, canonical-path confinement, verified read; never claimed atomic), aiming
-  at `@osdlc/path-guard` once it meets ADR-0013's criteria. The Astro and Vite path rules
-  belong to an Astro integration built on path-guard, proposed upstream (osdlc/osdlc#1330) and
-  never optional; until then they stay in astro-gram as one internal module without Gram.
 - 0015: Gram owns the recipe semantics and their formatting; astro-gram stays the Astro adapter,
   one package with independent entry points; a primitive is extracted only on evidence (several
   maintained consumers, a stable generic contract, not Gram's); `src/view.ts` stays pure (no DOM,
@@ -52,6 +43,17 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   Gram import, Gram in the browser), each needing its own decision before it ships; recipe,
   session, component instance and canonical steps instance (`stepIdPrefix`) kept distinct;
   temporary adapters removed by the criteria of its Decision 5.
+- 0017: confine the files a recipe reaches to the loader base (it supersedes 0014, 0013 and
+  0012; their rules carry over): non-http `image` values keep to a grammar, carry no `..` segment and must be
+  existing files inside `base` (or, for `/…`, the public directory or the project), symbolic
+  links resolved; no Vite aliases or package specifiers; the recipe glob does not follow
+  symbolic links. Filesystem confinement goes through astro-gram's own core with its own
+  contract (lexical validation, canonical-path confinement, verified read; never atomic, not a
+  sandbox, hard links and concurrent writers out of scope); no switch to `@osdlc/path-guard`.
+  The Astro and Vite path rules go to an Astro-aware library of ours on that core (plain
+  functions, no lifecycle hooks, no Gram import, structured refusals mapped to `ASTRO_GRAM_*`
+  by astro-gram), never optional, with a test on the dependency boundaries; both stay in
+  astro-gram until a new ADR meets ADR-0015's extraction evidence.
 
 ## Commands
 
@@ -137,7 +139,7 @@ The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro
   `readFile()` reads a regular file from a verified handle; refusals are structured
   (`outside-lexical`, `outside-real`, `missing`, `not-file`…) and the callers map them to
   `ASTRO_GRAM_*` codes. `test/confinement-contract.ts` holds its contract tests, which any
-  implementation behind it (later `@osdlc/path-guard`) must pass unchanged.
+  implementation behind it must pass unchanged (ADR-0017).
 - `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` resolves the
   `image` frontmatter key; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
   collection schemas.

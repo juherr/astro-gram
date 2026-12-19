@@ -389,8 +389,9 @@ build. A path that cannot be checked (a symbolic link loop, a permission refused
 file nor looked up in the project root, and `astro dev` drops the entry it kept. See
 [ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md), superseded by
 [ADR-0013](docs/adr/0013-internal-confinement-adapter-and-path-guard.md), which adds the `..`
-refusal, itself superseded by
-[ADR-0014](docs/adr/0014-astro-integration-on-path-guard-proposed-upstream.md).
+refusal, then by
+[ADR-0014](docs/adr/0014-astro-integration-on-path-guard-proposed-upstream.md) and
+[ADR-0017](docs/adr/0017-own-confinement-module-and-astro-extension.md).
 
 Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser

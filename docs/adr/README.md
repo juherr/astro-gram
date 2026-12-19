@@ -26,10 +26,10 @@ summarize the same decisions for daily work.
 | [0011](0011-consolidated-ci-quality-gates.md) | Consolidate the mandatory CI checks into one aggregate gate per workflow | accepted |
 | [0012](0012-confine-local-files-to-the-loader-base.md) | Confine the image files and the recipe discovery to the loader base | superseded |
 | [0013](0013-internal-confinement-adapter-and-path-guard.md) | Confine files through an internal adapter, aiming at @osdlc/path-guard, and refuse `..` in images | superseded |
-| [0014](0014-astro-integration-on-path-guard-proposed-upstream.md) | Move the Astro and Vite path rules to an Astro integration on @osdlc/path-guard, proposed upstream | accepted |
+| [0014](0014-astro-integration-on-path-guard-proposed-upstream.md) | Move the Astro and Vite path rules to an Astro integration on @osdlc/path-guard, proposed upstream | superseded |
 | [0015](0015-upstream-first-modular-recipe-views.md) | Keep Gram upstream first and compose modular recipe views in one package | accepted |
 | [0016](0016-cooking-session-contract.md) | Define the cooking session contract as pure, serializable state outside Astro and the DOM | proposed |
-| [0017](0017-own-confinement-module-and-astro-extension.md) | Build our own confinement module and its Astro extension on astro-gram's primitives | proposed |
+| [0017](0017-own-confinement-module-and-astro-extension.md) | Build our own confinement module and its Astro extension on astro-gram's primitives | accepted |
 
 ## Status
 

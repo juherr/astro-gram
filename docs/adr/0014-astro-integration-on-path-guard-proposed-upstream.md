@@ -8,9 +8,10 @@ tags:
   - loader
   - images
   - filesystem
-status: accepted
+status: superseded
+x-superseded-by: 0017-own-confinement-module-and-astro-extension.md
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-19
 author: Julien Herr
 project: astro-gram
 technologies:
@@ -29,10 +30,7 @@ related:
 
 ## Status
 
-Accepted. Supersedes ADR-0013: every decision of ADR-0013 stays in force as
-written (the four guarantees, the internal adapter and its contract, the contributions to
-`@osdlc/path-guard`, the integration criteria, the `..` refusal), except its decision 6 and its
-rejection of Option 2, which this record replaces.
+Superseded by ADR-0017
 
 ## Context
 
@@ -292,3 +290,16 @@ follow osdlc/osdlc#1330.
 upstream links to the repository while it is private, and Option 4 is no longer blocked by a
 pending report (Astro will fix the URL parsing as a regular bug). The rest of this record holds.
 
+### 2026-12-19
+
+**Status:** Compliant
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Superseded by ADR-0017; its layers, *never optional* and Gram-free tests carry over, the osdlc integration on path-guard does not | docs/adr/0017-own-confinement-module-and-astro-extension.md | - | compliant |
+
+**Summary:** Superseded by [ADR-0017](0017-own-confinement-module-and-astro-extension.md) on
+2026-12-19, accepted by the maintainer: the Astro and Vite rules become an Astro-aware library
+of ours on astro-gram's own core, without osdlc. The rest of this record is left as it was.
