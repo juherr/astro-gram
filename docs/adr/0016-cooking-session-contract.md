@@ -61,9 +61,9 @@ the compiled model of `spikes/presentation-primitives/fixtures/en/sampler.gram` 
 |---|---|---|
 | Ingredient, cookware or reference mention | `usageId`, a per-compilation counter (`nextUsageId`: `"1"`, `"2"`…), on each mention and its copies (`mentionCopies`); 18 unique ids on the fixture, module included | one compilation: `applyScale(recipe, 2)` keeps the 18 ids unchanged and in order (`applyScale` is pure, via `structuredClone`); an edit of the source renumbers them |
 | Alternative group | none (`id: "alternative"`); each option has its own `usageId` | as above |
-| Shopping list entry | `usageIds`, every mention it gathers | as above |
-| Step | none in format 1; its position, which `stepOrdinals` (`src/view.ts`) already numbers as Gram's `sectionSteps` does (ADR-0015, spike finding 1) | one compilation |
-| Timer | none; its position in its step's `content`, with `raw`, `quantity` (a range keeps `min`, `max` and its middle as `value`), `minutes`, `name`, `isPassive`, `ratio` | one compilation |
+| Shopping list entry | none unique: `id` repeats (`sucre` twice in `fr/assortiment.gram`, so does `id` + `preparation`); `usageIds` lists the mentions it gathers, absent on an alternative entry, whose `options` carry theirs | as above |
+| Step | none in format 1; its position: `stepOrdinals` (`src/view.ts`) numbers steps from 1 across sections, `sectionSteps` from 1 in each section, both skipping comments (ADR-0015, spike finding 1) | one compilation |
+| Timer | none; its position in its step's `content`, with `raw`, `quantity` (a range keeps `min`, `max` and its middle as `value`), `minutes` (the middle of a range), `name`, `isPassive`, `ratio`; kitchen's `quantityToMinutesRange` gives a duration's bounds in minutes | one compilation |
 | Servings | `resolveScaleFactor(compiled, request)` with a `ScaleRequest` (`factor`, or `target` amount of one ingredient), then `applyScale` on the original compilation | — |
 
 Format 2 (gram#535, proposed for 1.8 opt-in and 2.0 by default) would give ids to sections,
@@ -207,85 +207,154 @@ descriptive, not an API.
 
    | Identity | Key | Owned by |
    |---|---|---|
-   | Recipe | `{ id, revision }`: the entry id (`astroGram.id`) and a revision digest (Decision 6) | the loader, at build time |
-   | Session | `{ recipe, name }`: a recipe plus a session name; by default each display instance has its own anonymous session | the page, explicitly |
+   | Recipe | `{ id, revision }`: the entry id (`astroGram.id`) and a revision digest (Decision 7) | the loader, at build time |
+   | Session | an opaque handle in memory; a persisted session also has `{ recipe id, name }` | the page, explicitly |
    | Display instance | `componentIdPrefix` and its DOM ids (ADR-0015, Decision 6) | each component |
 
-   Two views share a session only when the site gives them the same session name for the same
-   recipe; they keep their own DOM prefixes. Two recipes never share a session. No part of the
-   state is keyed by a DOM id, and no DOM id is derived from the session.
+   No part of the state is keyed by a DOM id, and no DOM id is derived from a session.
 
-2. **The recipe outline: what a session may refer to.** Computed at build time from the
-   compiled model by Gram's own functions, serialized with the page, read-only:
+2. **Session lifetime and binding.** A session is created from a recipe outline
+   (`createSession(outline, { name? })`) and returns a handle; views bind to a handle, never to
+   each other's markup. Two cases only:
 
-   - `mentions`: every `usageId` of the recipe (ingredients, cookware, references, and each
-     option of an alternative), with its section;
-   - `shopping`: each shopping list entry as the set of its `usageIds`;
-   - `steps`: each step as `section:number`, numbered as `stepOrdinals` and `sectionSteps` do;
-   - `timers`: each timer as `section:number:index` (its position among its step's timers),
-     with its duration as Gram computed it: `minutes`, and for a range its bounds in minutes;
-     none for a proportional timer whose amount is unknown;
-   - `servings`: the recipe's declared portions, if any, and the serving choices the page
-     offers (static variants, Decision 5).
+   - **Anonymous** (the default): one handle per enhanced view, created when the controller
+     enhances it and dropped with the document or with that markup (an Astro view transition
+     that replaces it). It is never persisted, so it cannot collide with another instance.
+   - **Named**: the site gives a name, written in the markup as a plain attribute next to the
+     recipe id (a name of the site's choosing, never a DOM id). Every view of the same recipe
+     id and name in one document binds to one handle; two recipes never share one, even with
+     the same name. Only a named session can be persisted, under the key `{ recipe id, name }`;
+     after a reload or a navigation it is restored from storage (Decision 8), or starts empty.
 
-   The outline holds identities and Gram's own figures only; it adds no quantity, duration or
-   name of its own, and the browser needs no compiler to read it.
+   Rendering a view again binds it to the handle it named; an anonymous view rendered again is
+   a new session.
 
-3. **The state: a plain, versioned JSON value.**
+3. **The recipe outline: what a session may refer to.** Computed at build time from the
+   composed compiled model, serialized with the page, read-only. Every key is a string, unique
+   in its kind, and valid for one revision only:
+
+   | Kind | Key | Holds | Rule |
+   |---|---|---|---|
+   | Mention | its `usageId` | its section index | ingredients, cookware, references, and each option of an alternative (an alternative group has no `usageId`) |
+   | Shopping entry | `s<i>`: its index in `shopping_list`, from 0 | the `usageId`s it gathers (its options' for an alternative) | neither `id` nor `id` + `preparation` is unique (`sucre` twice in `fr/assortiment.gram`), and an alternative entry has no `usageIds`; on the three spike fixtures the sets are disjoint, none empty once options count, which #182 checks on every fixture |
+   | Step | `t<n>`: its ordinal from `stepOrdinals`, from 1 across sections | its section index (from 0, `recipe.sections`) and its number in the section as `sectionSteps` gives it | comments are not steps; the same ordinal as the DOM ids and `HowToStep.url` of ADR-0015 |
+   | Timer | `t<n>.<k>`: its step's key and its rank among that step's `timer` tokens, from 0, in content order | `name` if any, `isPassive`, and its duration as Gram gives it (below) | every timer token counts, named or not, ranged, passive, proportional or refused, so ranks never shift |
+   | Servings | — | the recipe's declared portions, if any, and the serving choices the page offers, each a `ScaleRequest` in canonical form | Decision 6 |
+
+   A timer's duration is `{ min, max }` in minutes as Gram computes them (`quantityToMinutesRange`
+   or its equivalent on the processed timer, which #182 settles; equal bounds for a single value), or `null` when Gram has none: a refused duration (only `raw`), or a
+   proportional timer whose amount is unknown. The outline adds no quantity, duration or name
+   of its own, and the browser needs no compiler to read it.
+
+4. **The state: a plain, versioned JSON value.**
 
    ```text
    { format: 1,
-     recipe: { id, revision }, session,
-     servings: ScaleRequest | null,            // null: as written
-     checked: { ingredients: usageId[], shopping: usageId[][], steps: stepKey[] },
+     recipe: { id, revision }, session: name | null,
+     servings: ScaleRequest | null,                 // null: as written
+     checked: { ingredients: usageId[], shopping: shoppingKey[], steps: stepKey[] },
      activeStep: stepKey | null,
      timers: { [timerKey]: { startedAt: epochMs | null, elapsedMs: number } },
      updatedAt: epochMs }
    ```
 
-   Servings are stored as the reader's request (`ScaleRequest`: a factor or a target amount),
-   never as scaled quantities, so a request applied to the original compilation never drifts.
-   A timer stores when it last started and the time accumulated before; whether it is running,
-   paused or past its duration is derived, never stored. Every key must exist in the outline of
-   the same revision.
+   The ingredient checklist (measured, ready) and the shopping checklist (bought) are
+   independent: checking one never checks the other. Servings are stored as the reader's
+   request, never as scaled quantities. Invariants: every key exists in the outline of the same
+   revision; lists hold no duplicate and are kept in outline order; `elapsedMs` and timestamps
+   are finite, nonnegative integers; a timer is **idle** (`startedAt: null`, `elapsedMs: 0`, or
+   absent), **paused** (`startedAt: null`, `elapsedMs > 0`) or **running** (`startedAt` set).
+   Nothing else is stored: whether a duration is reached is derived.
 
-4. **Pure transitions with an injected clock.** `next = transition(state, event, outline)`,
-   with no side effect, no timer and no I/O. Events: set or reset servings; check, uncheck or
-   clear a checklist; set the active step; start, pause, resume or reset a timer, each carrying
-   `now` from the clock; reset the session. A derived reading, `timerView(state, key, outline,
-   now)`, gives elapsed and remaining time against Gram's duration, and for a range against
-   both bounds without choosing one. An event naming a key absent from the outline, or an
-   invalid servings request, leaves the state unchanged and returns a reason; it never picks
-   another item, quantity or preset. Several timers may run at once; checked items and timers
-   survive a servings change, since `applyScale` keeps every `usageId`.
+5. **Pure transitions with an outcome.**
 
-5. **Quantities stay Gram's.** A servings request is resolved by `resolveScaleFactor` and
-   applied by `applyScale` to the original compilation, always from 1×. At build time this
-   gives static variants (case 1 of ADR-0015's Decision 4) for the serving choices a page
-   offers; a request outside them is reported unavailable, never rounded to the nearest one.
-   Runtime scaling (case 3) waits on its licensing ADR and uses the same request.
+   ```text
+   transition(state, event, outline) →
+     { accepted: true, state } | { accepted: false, state /* unchanged */, reason }
+   ```
 
-6. **Revision and stale state.** The revision digests what decides the outline's keys: the
-   recipe source and its resolved dependencies, and the Gram compiler version
-   (`recipe.generator`); not the locale nor the renderer options, so a change of language or
-   layout keeps the session. A state restored with another revision, another recipe, an unknown
-   `format` or a key absent from the outline is discarded as a whole and reported (`stale` or
-   `invalid`); it is never remapped onto the new recipe. Migration covers only the state's own
-   `format`, by explicit code per version. Remapping across revisions waits for upstream ids
+   No side effect, no timer, no I/O; every event carries `now`. Events: set or reset servings;
+   check, uncheck or clear a checklist; set or clear the active step; start, pause or reset a
+   timer; reset the session. Rules:
+
+   - an unknown key, or a servings request outside `outline.servings` (Decision 6), is refused
+     with a reason (`unknown-key`, `unavailable`); nothing picks another item, quantity or preset;
+   - checking a checked item, or unchecking an unchecked one, is accepted and changes nothing;
+   - `start` runs an idle or paused timer; on a running one it is refused (`already-running`),
+     so starting twice never restarts it; `pause` on a timer that is not running is refused
+     (`not-running`); `reset` makes any timer idle;
+   - several timers may run at once; checked items and timers survive a servings change, since
+     `applyScale` keeps every `usageId`.
+
+6. **Servings: what the page offers, validated by the outline.** A servings request is
+   resolved by `resolveScaleFactor` and applied by `applyScale` to the original compilation,
+   always from 1×. At build time this gives one static variant per choice the page offers
+   (case 1 of ADR-0015's Decision 4); `outline.servings` lists exactly those choices, so
+   `transition` accepts only one of them or `null`, compared in canonical form (a `factor`, or
+   a `target` with its ingredient id, amount and unit). A choice Gram refuses for this recipe
+   (fixed or relative target, unit mismatch) is left out of the outline at build time and
+   reported to the site, never replaced by a nearby one. The offer is the site's, not the
+   recipe's, so it stays out of the revision: a restored request the outline no longer offers
+   is dropped back to `null` and reported (Decision 8), and the rest of the session is kept,
+   since no other key depends on servings. Runtime scaling (case 3) waits on its licensing ADR;
+   it would widen the offer, not change the state.
+
+7. **Revision: a digest of the compiled recipe.** The revision is the SHA-256 of the composed
+   compiled model as the loader stores it (paths relativized, POSIX), serialized as JSON with
+   object keys sorted at every level and UTF-8 encoded. The model already carries the compiler
+   version (`generator`), its sections and steps, and everything `@use` dependencies, aliases
+   and `.gram/config.yaml` contribute, so a transitive dependency edit or an alias that resolves
+   elsewhere changes it, and an alias change that compiles to the same recipe does not. The
+   locale and renderer options are outside the compiled model, so a change of language or
+   layout keeps the session. Two compilations of the same inputs gave the same JSON on the
+   three spike fixtures. The digest is conservative: an edit of the frontmatter alone also
+   changes it.
+
+8. **Restoration.** `restore(json, outline, now)` returns one status:
+
+   | Status | When | Result |
+   |---|---|---|
+   | `empty` | nothing stored | a new session |
+   | `ok` | valid, same recipe and revision | the state, with `adjusted: ["servings"]` when Decision 6 dropped a request |
+   | `stale` | another revision of the same recipe | a new session; the stored one is discarded |
+   | `invalid` | not JSON, unknown `format`, another recipe id, a missing or extra property, a non-finite, negative or non-integer number, a duplicate in a list, a key absent from the outline, a timer violating Decision 4's states | a new session; the stored one is discarded |
+
+   A snapshot is accepted or discarded as a whole: it is never partly restored, apart from the
+   servings case, and never remapped onto another revision. Migration covers only the state's
+   own `format`, by explicit code per version. Remapping across revisions waits for upstream ids
    (format 2) and its own decision.
 
-7. **Adapters, outside the contract.** The clock (`now(): epochMs`), persistence (`load`,
-   `save`, `remove` by session key, errors never fatal, in memory by default), the binding of a
-   session to the markup of one or more views, live announcements, notifications, sound and
-   Wake Lock are adapters. Persistence is opt-in per site, local to the reader's browser, and
-   holds only the state above; reset clears it.
+9. **Time.** Elapsed time is derived, never ticked:
+   `elapsed = elapsedMs + (startedAt === null ? 0 : max(0, now − startedAt))`, then held to
+   never fall below the elapsed time the last accepted event saw (`updatedAt`). So:
 
-8. **Static first, no new export.** The static markup stays complete without JavaScript:
-   quantities as compiled, durations as `<time>`, native controls only where they work
-   unenhanced. Controllers enhance it and never replace it. Until #181 and #182 validate the
-   contract, nothing of it enters `exports` or `files`: the prototypes live under `spikes/`,
-   like #180's. A browser controller then needs the licensing ADR of its case (ADR-0015,
-   Decision 4), a measured bundle and its accessibility tests.
+   - an event with `now` earlier than `updatedAt` (a clock set back) is applied at `updatedAt`:
+     elapsed never decreases and never goes negative, including on restore;
+   - within a page, the clock adapter derives `now` from a monotonic source
+     (`performance.timeOrigin + performance.now()`), so a manual or NTP change of the system
+     clock while a timer runs does not move it;
+   - across a reload or a suspended device only the wall clock persists: a forward jump then
+     counts as elapsed time, a backward jump as none. This limit is the reader's device clock;
+     it is stated, not hidden.
+
+   `timerView(state, key, outline, now)` gives the elapsed time and, against `{ min, max }`, a
+   phase: `before` (under `min`), `within` (between `min` and `max`, ranges only) or `after`
+   (at or over `max`; at `min` = `max` for a single duration). The controller announces both
+   bounds of a range and never picks its middle, even though Gram's `minutes` is that middle
+   for scheduling. A timer with no duration counts up only, with no phase and no alarm.
+
+10. **Adapters, outside the contract.** The clock, persistence (`load`, `save`, `remove` by
+    `{ recipe id, name }`; storage errors never fatal; in memory by default), the binding of a
+    handle to the markup of one or more views, live announcements, notifications, sound and
+    Wake Lock are adapters. Persistence is opt-in per site, local to the reader's browser, and
+    holds only the state above; reset clears it.
+
+11. **Static first, no new export.** The static markup stays complete without JavaScript:
+    quantities as compiled, durations as `<time>`, native controls only where they work
+    unenhanced. Controllers enhance it and never replace it. Until #181 and #182 validate the
+    contract, nothing of it enters `exports` or `files`: the prototypes live under `spikes/`,
+    like #180's. A browser controller then needs the licensing ADR of its case (ADR-0015,
+    Decision 4), a measured bundle and its accessibility tests.
 
 ## Consequences
 
@@ -301,7 +370,7 @@ descriptive, not an API.
 
 ### Negative
 
-1. **Progress is lost on every recipe edit or Gram upgrade** that changes the revision, even
+1. **Progress is lost on every recipe edit (frontmatter included) or Gram upgrade** that changes the revision, even
    when the steps did not move. Mitigation: the reader is told (`stale`), and format 2 ids may
    allow a narrower revision later.
 2. **Servings are limited to the variants a page builds** until runtime scaling is licensed.
@@ -310,20 +379,32 @@ descriptive, not an API.
 
 ### Neutral
 
-1. **Positional keys** (`section:number`, timer index) are internal to one revision and could
+1. **Positional keys** (step ordinal, shopping index, timer rank) are internal to one revision and could
    switch to format 2 ids without changing the state's shape.
 
 ## Decision Outcome
 
-Accepted once #181 and #182 show, without Astro, DOM, global state or browser storage:
+Accepted once #181 and #182 show, without Astro, DOM, global state or browser storage, and
+against Gram's output at the floor and the latest version:
 
-- 1× → 2× → ½× → 1× from the original compilation without drift, on fixed amounts, fractions,
-  composed recipes and references in steps, with unavailable presets reported (#181);
-- two views sharing a session and two instances of one recipe isolated; identities stable
-  across sections, scaling and view changes (#182);
-- restore after elapsed time, expiry while suspended, pause and resume, reset, invalid
-  snapshots and revision changes, through an in-memory adapter and a JSON round trip (#182);
-- the static pages unchanged without JavaScript.
+- **Servings** (#181): 1× → 2× → ½× → 1× from the original compilation without drift, on fixed
+  amounts, fractions, composed recipes and references in steps; switching offered choices;
+  a choice removed from the offer without a recipe change; refused and unavailable targets.
+- **Identities** (#182): two anonymous instances of one recipe isolated; two views of one named
+  session sharing state with their own DOM ids; two recipes with the same session name never
+  colliding; the outline's keys checked against `stepOrdinals`, `sectionSteps`, `mentionCopies`
+  and `shopping_list` on every fixture (shopping sets disjoint and non-empty), stable across
+  sections, scaling and view changes.
+- **Checklists** (#182): grouped and repeated mentions in the shopping list; the ingredient and
+  shopping checklists independent.
+- **Snapshots** (#182): a JSON round trip through an in-memory adapter; every `invalid` case of
+  Decision 8 (non-finite and negative numbers, unknown and duplicate keys, extra properties,
+  bad `format`); another recipe id; a stale revision after a source edit, a transitive `@use`
+  dependency edit and an alias change.
+- **Timers** (#182): start, pause, start again, reset, start twice; several at once; restore
+  after elapsed time and expiry while suspended; the clock set back and forward; ranged,
+  passive, unnamed, proportional and refused timers.
+- **Static output**: the pages unchanged without JavaScript.
 
 Findings that change the contract amend this record before it is accepted.
 
@@ -362,5 +443,23 @@ Findings that change the contract amend this record before it is accepted.
 | No session code, no new export | package.json | - | compliant |
 
 **Summary:** Proposed for #145, without implementation.
+
+**Action Required:** Validate through #181 and #182; amend, then accept.
+
+### 2026-12-19
+
+**Status:** Pending
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Shopping `id` and `id` + `preparation` not unique; alternative entries have no `usageIds`; `usageIds` sets disjoint | spikes/presentation-primitives/fixtures/fr/assortiment.gram | - | pending |
+| Compiling the same inputs twice gives the same JSON | spikes/presentation-primitives/fixtures/ | - | pending |
+
+**Summary:** Amended after the maintainer's review of PR #196: session lifetime and binding,
+shopping entry keys, servings offer and its validation, transition outcome, restoration statuses
+and validation, clock arithmetic and range phases, revision digest over the compiled model,
+exact step and timer keys, acceptance tests.
 
 **Action Required:** Validate through #181 and #182; amend, then accept.
