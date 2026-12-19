@@ -227,7 +227,8 @@ descriptive, not an API.
      after a reload or a navigation it is restored from storage (Decision 8), or starts empty.
 
    Rendering a view again binds it to the handle it named; an anonymous view rendered again is
-   a new session.
+   a new session. Views naming one session must carry the same outline (revision and serving
+   offer); a view whose outline differs is not bound to it, and the mismatch is reported.
 
 3. **The recipe outline: what a session may refer to.** Computed at build time from the
    composed compiled model, serialized with the page, read-only. Every key is a string, unique
@@ -235,7 +236,7 @@ descriptive, not an API.
 
    | Kind | Key | Holds | Rule |
    |---|---|---|---|
-   | Mention | its `usageId` | its section index | ingredients, cookware, references, and each option of an alternative (an alternative group has no `usageId`) |
+   | Mention | its `usageId` | its section index and its kind (`tokenKind`) | ingredients, cookware, references, and each option of an alternative (an alternative group has no `usageId`) |
    | Shopping entry | `s<i>`: its index in `shopping_list`, from 0 | the `usageId`s it gathers (its options' for an alternative) | neither `id` nor `id` + `preparation` is unique (`sucre` twice in `fr/assortiment.gram`), and an alternative entry has no `usageIds`; on the three spike fixtures the sets are disjoint, none empty once options count, which #182 checks on every fixture |
    | Step | `t<n>`: its ordinal from `stepOrdinals`, from 1 across sections | its section index (from 0, `recipe.sections`) and its number in the section as `sectionSteps` gives it | comments are not steps; the same ordinal as the DOM ids and `HowToStep.url` of ADR-0015 |
    | Timer | `t<n>.<k>`: its step's key and its rank among that step's `timer` tokens, from 0, in content order | `name` if any, `isPassive`, and its duration as Gram gives it (below) | every timer token counts, named or not, ranged, passive, proportional or refused, so ranks never shift |
@@ -258,7 +259,8 @@ descriptive, not an API.
      updatedAt: epochMs }
    ```
 
-   The ingredient checklist (measured, ready) and the shopping checklist (bought) are
+   Only ingredient mentions are keys of `checked.ingredients`; cookware and reference mentions
+   are not. The ingredient checklist (measured, ready) and the shopping checklist (bought) are
    independent: checking one never checks the other. Servings are stored as the reader's
    request, never as scaled quantities. Invariants: every key exists in the outline of the same
    revision; lists hold no duplicate and are kept in outline order; `elapsedMs` and timestamps
@@ -301,7 +303,9 @@ descriptive, not an API.
 
 7. **Revision: a digest of the compiled recipe.** The revision is the SHA-256 of the composed
    compiled model as the loader stores it (paths relativized, POSIX), serialized as JSON with
-   object keys sorted at every level and UTF-8 encoded. The model already carries the compiler
+   object keys sorted at every level and UTF-8 encoded,
+   arrays kept in their order; `astroGram` (the loader's `lang` and `id`) and any other
+   loader-only field are left out. The model already carries the compiler
    version (`generator`), its sections and steps, and everything `@use` dependencies, aliases
    and `.gram/config.yaml` contribute, so a transitive dependency edit or an alias that resolves
    elsewhere changes it, and an alias change that compiles to the same recipe does not. The
@@ -310,14 +314,15 @@ descriptive, not an API.
    three spike fixtures. The digest is conservative: an edit of the frontmatter alone also
    changes it.
 
-8. **Restoration.** `restore(json, outline, now)` returns one status:
+8. **Restoration.** `restore(json, { outline, name }, now)` takes the session it restores into
+   (recipe id and revision from the outline, the expected name) and returns one status:
 
    | Status | When | Result |
    |---|---|---|
    | `empty` | nothing stored | a new session |
    | `ok` | valid, same recipe and revision | the state, with `adjusted: ["servings"]` when Decision 6 dropped a request |
    | `stale` | another revision of the same recipe | a new session; the stored one is discarded |
-   | `invalid` | not JSON, unknown `format`, another recipe id, a missing or extra property, a non-finite, negative or non-integer number, a duplicate in a list, a key absent from the outline, a timer violating Decision 4's states | a new session; the stored one is discarded |
+   | `invalid` | not JSON, unknown `format`, another recipe id, another session name (an anonymous snapshot included), a missing or extra property, a malformed `ScaleRequest`, a non-finite, negative or non-integer number, a duplicate in a list, a key absent from the outline, a timer violating Decision 4's states | a new session; the stored one is discarded |
 
    A snapshot is accepted or discarded as a whole: it is never partly restored, apart from the
    servings case, and never remapped onto another revision. Migration covers only the state's
@@ -329,13 +334,16 @@ descriptive, not an API.
    never fall below the elapsed time the last accepted event saw (`updatedAt`). So:
 
    - an event with `now` earlier than `updatedAt` (a clock set back) is applied at `updatedAt`:
-     elapsed never decreases and never goes negative, including on restore;
+     elapsed never goes negative, and never falls below what the last accepted event saw;
    - within a page, the clock adapter derives `now` from a monotonic source
-     (`performance.timeOrigin + performance.now()`), so a manual or NTP change of the system
+     (`performance.timeOrigin + performance.now()`, rounded to an integer by the adapter), so a manual or NTP change of the system
      clock while a timer runs does not move it;
    - across a reload or a suspended device only the wall clock persists: a forward jump then
      counts as elapsed time, a backward jump as none. This limit is the reader's device clock;
-     it is stated, not hidden.
+     it is stated, not hidden;
+   - the floor is the last *accepted event*, not the last reading: a `timerView` after a clock
+     set back may show less than an earlier reading did, and so may a reload. Every accepted
+     event advances `updatedAt` to `max(updatedAt, now)`, a no-op included.
 
    `timerView(state, key, outline, now)` gives the elapsed time and, against `{ min, max }`, a
    phase: `before` (under `min`), `within` (between `min` and `max`, ranges only) or `after`
@@ -405,6 +413,14 @@ against Gram's output at the floor and the latest version:
   after elapsed time and expiry while suspended; the clock set back and forward; ranged,
   passive, unnamed, proportional and refused timers.
 - **Static output**: the pages unchanged without JavaScript.
+- **After the maintainer's second review** (PR #196): restore into another session name,
+  an anonymous snapshot into a named session, and two views naming one session with different
+  outlines; outlines compared across serving choices (shopping order and keys, and proportional
+  timers whose duration follows servings: which duration a running timer keeps is decided from
+  that measure, without rescaling outside Gram); fractional clock values; restore after a later
+  reading and a clock set back; the revision with `astroGram.lang` changed and at the floor and
+  latest Gram; cookware and reference keys refused by the ingredient checklist; a malformed
+  `ScaleRequest` (`invalid`) told apart from a well-formed one no longer offered (`adjusted`).
 
 Findings that change the contract amend this record before it is accepted.
 
@@ -457,9 +473,26 @@ Findings that change the contract amend this record before it is accepted.
 | Shopping `id` and `id` + `preparation` not unique; alternative entries have no `usageIds`; `usageIds` sets disjoint | spikes/presentation-primitives/fixtures/fr/assortiment.gram | - | pending |
 | Compiling the same inputs twice gives the same JSON | spikes/presentation-primitives/fixtures/ | - | pending |
 
-**Summary:** Amended after the maintainer's review of PR #196: session lifetime and binding,
+**Summary:** Amended after the maintainer's first review of PR #196: session lifetime and binding,
 shopping entry keys, servings offer and its validation, transition outcome, restoration statuses
 and validation, clock arithmetic and range phases, revision digest over the compiled model,
 exact step and timer keys, acceptance tests.
+
+**Action Required:** Validate through #181 and #182; amend, then accept.
+
+### 2026-12-19
+
+**Status:** Pending
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Second review: merge as proposed; points left to the prototypes | docs/adr/0016-cooking-session-contract.md | - | pending |
+
+**Summary:** Restoration checks the expected session name; views of one session share one
+outline; integer clock values, the floor of elapsed time stated precisely; `astroGram` out of
+the revision; ingredient keys only in the ingredient checklist; the review's other points added
+to the Decision Outcome for #181 and #182.
 
 **Action Required:** Validate through #181 and #182; amend, then accept.
