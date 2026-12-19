@@ -29,6 +29,7 @@ summarize the same decisions for daily work.
 | [0014](0014-astro-integration-on-path-guard-proposed-upstream.md) | Move the Astro and Vite path rules to an Astro integration on @osdlc/path-guard, proposed upstream | accepted |
 | [0015](0015-upstream-first-modular-recipe-views.md) | Keep Gram upstream first and compose modular recipe views in one package | accepted |
 | [0016](0016-cooking-session-contract.md) | Define the cooking session contract as pure, serializable state outside Astro and the DOM | proposed |
+| [0017](0017-own-confinement-module-and-astro-extension.md) | Build our own confinement module and its Astro extension on astro-gram's primitives | proposed |
 
 ## Status
 
