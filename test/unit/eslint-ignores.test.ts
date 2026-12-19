@@ -13,6 +13,19 @@ import { repoRoot } from '../helpers.ts';
 // eslint.config.js imports it. Three sets of paths are told apart here: the
 // tracked project files ESLint lints, the tracked fixtures it leaves alone on
 // purpose, and the local files and folders .gitignore lists.
+function gitLsFiles(): string {
+  try {
+    return execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' });
+  } catch (error) {
+    throw new Error(
+      'test/unit/eslint-ignores.test.ts lists the tracked files with `git ls-files`: run it in a Git checkout.',
+      {
+        cause: error,
+      },
+    );
+  }
+}
+
 describe('eslint.config.js', () => {
   const patterns = readFileSync(join(repoRoot, '.gitignore'), 'utf8')
     .split('\n')
@@ -33,9 +46,12 @@ describe('eslint.config.js', () => {
   });
   const ignoredAnyFile = (path: string) => everyFile.isPathIgnored(join(repoRoot, path));
 
-  it('reads every pattern of .gitignore as a folder or a file pattern', () => {
+  // The probes stand for the patterns only within this subset of the
+  // gitignore grammar: no negation (`!`), escape, character class, `?` or
+  // `**`. A pattern outside it fails here, so the probes are extended with it.
+  it('keeps .gitignore within the grammar its probes cover', () => {
     expect(files.length).toBeGreaterThan(0);
-    expect(folders.length + files.length).toBe(patterns.length);
+    expect(patterns.filter((pattern) => /^!|[\\[\]?]|\*\*/.test(pattern))).toEqual([]);
   });
 
   it.each(folders)('ignores the gitignored folder %s', async (folder) => {
@@ -56,7 +72,9 @@ describe('eslint.config.js', () => {
   });
 
   // The files ESLint is configured for (eslint.config.js): scripts, TypeScript and Astro.
-  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' })
+  // Tracked files come from Git, the only list that leaves out local folders:
+  // these tests need a Git checkout, as CI and every clone have.
+  const tracked = gitLsFiles()
     .split('\0')
     .filter((path) => /\.(?:[cm]?js|[cm]?ts|astro)$/.test(path));
   const fixtures = tracked.filter((path) => path.startsWith('test/fixtures/'));
