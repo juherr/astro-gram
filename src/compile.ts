@@ -111,12 +111,9 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const notFiles = new Set<string>();
   /** Files that could not be checked (a link loop, a permission…), with the error code. */
   const unverifiable = new Map<string, string | undefined>();
-  // Gram looks the `@alias/` of the recipe text up as `paths[alias]`: with no prototype,
-  // `@toString/` is undeclared instead of resolving to `Object.prototype.toString` (#112).
-  const paths = options.paths && Object.assign(Object.create(null) as Record<string, string>, options.paths);
 
   const host: ModuleHost = {
-    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, paths),
+    resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
     read: async (uri) => {
       requested.add(uri);
       const read = await confined.readFile(uri, 'follow-inside');

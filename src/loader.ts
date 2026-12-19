@@ -6,7 +6,7 @@
 // granted under Section 7 of the GPLv3.
 
 import { opendir } from 'node:fs/promises';
-import { dirname, isAbsolute, resolve, sep } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
@@ -14,6 +14,7 @@ import type { ImageMetadata } from 'astro';
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
+import { astroDirectories, astroFindsFilePath, DISCOVERY_OPTIONS, watchedPathInside } from './astro-paths.ts';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import {
@@ -27,7 +28,7 @@ import { GramVersionMismatchError, gramVersionMismatches } from './gram-resoluti
 import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
 import { isInside } from './confinement.ts';
-import { astroFindsFilePath, toPosixRelative } from './paths.ts';
+import { toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
 
@@ -186,10 +187,10 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         return errors;
       };
 
-      // Symbolic links are not followed, to files or directories alike (tinyglobby
-      // `followSymbolicLinks`): a link to `/` would otherwise make every load walk the disk.
+      // Symbolic links are not followed, to files or directories alike (`DISCOVERY_OPTIONS`): a
+      // link to `/` would otherwise make every load walk the disk.
       const listRecipes = async (): Promise<Set<string>> =>
-        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false, followSymbolicLinks: false }));
+        new Set(await glob(patterns, { cwd: baseDir, ...DISCOVERY_OPTIONS }));
 
       /**
        * The stored entry a recipe that failed keeps, like Astro's glob loader keeps the last valid
@@ -320,8 +321,9 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       // recipe watching it yet. The queue serialises the reloads.
       let queue = Promise.resolve();
       const onEvent = (event: 'add' | 'change' | 'unlink', path: string) => {
-        const file = toPosixRelative(baseDir, path);
-        const insideBase = file !== '' && !file.startsWith('../') && !isAbsolute(file);
+        const inside = watchedPathInside(baseDir, path);
+        const insideBase = inside !== undefined;
+        const file = inside ?? toPosixRelative(baseDir, path);
         const newRecipe = event === 'add' && file.endsWith('.gram') && insideBase;
         // While the base is unavailable, any file appearing under it may be the base coming back.
         if (!(unavailable && insideBase) && !dependents.has(file) && !newRecipe && file !== GRAM_CONFIG_FILE) return;
@@ -404,7 +406,7 @@ interface RecipeState {
 }
 
 function imageDirectories(context: LoaderContext, base: string): ImageDirectories {
-  return { base, root: fileURLToPath(context.config.root), publicDir: fileURLToPath(context.config.publicDir) };
+  return astroDirectories(context.config, base);
 }
 
 interface FileToSync {

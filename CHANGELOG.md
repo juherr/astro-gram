@@ -3,12 +3,10 @@
 All notable changes to astro-gram are documented in this file, in the
 [Common Changelog](https://common-changelog.org) format.
 
-## [0.2.0] - 2026-12-18
+## [0.3.0] - 2026-12-19
 
-0.2.0 is a private release, like 0.1.0: the package stays `"private": true` and is delivered as
-an `npm pack` tarball with its SHA-256, or as a Git checkout of the release commit
-(`docs/private-delivery.md`). It completes the private production-ready integration of M1
-(#11). Publication on npm is future work, tracked in #149.
+0.3.0 is the first public release: the repository is public and the package is published on npm
+with provenance (`npm install astro-gram`), from the `release.yml` workflow (#149).
 
 ### Added
 
@@ -20,6 +18,25 @@ an `npm pack` tarball with its SHA-256, or as a Git checkout of the release comm
 - Break a word longer than the line in `GramMetrics`, `GramIngredients` and `GramSteps`
   (`overflow-wrap: anywhere` in `astro-gram/components.css`), so a long ingredient name no
   longer overflows a narrow container nor widens a column (#144)
+
+### Changed
+
+- **Breaking:** require `@gram-lang/*` `^1.7.1` (was `^1.7.0`): Gram now resolves a `paths:`
+  alias by own property only, so astro-gram no longer copies `paths` into an object without a
+  prototype; `@toString/` stays undeclared (#112)
+- Move the Astro and Vite path rules of images, recipe paths and watched paths into an
+  Astro-aware library on the confinement core, with structured refusals mapped to the same
+  `ASTRO_GRAM_*` codes; no diagnostic changes (#201, ADR-0017)
+
+## [0.2.0] - 2026-12-18
+
+0.2.0 is a private release, like 0.1.0: the package stays `"private": true` and is delivered as
+an `npm pack` tarball with its SHA-256, or as a Git checkout of the release commit
+(`docs/private-delivery.md`). It completes the private production-ready integration of M1
+(#11). Publication on npm is future work, tracked in #149.
+
+### Added
+
 - Add the `section` prop of `GramIngredients` and `GramSteps` (and option of
   `ingredientGroups()` and `stepSections()`): one section of a recipe, titled by the page, its
   steps keeping their recipe-wide ids, its notes numbered within it; instances of different
