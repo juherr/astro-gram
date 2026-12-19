@@ -3,22 +3,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // @ts-check
+import { includeIgnoreFile } from '@eslint/compat';
 import js from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import eslintPluginAstro from 'eslint-plugin-astro';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
+import { fileURLToPath } from 'node:url';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  // ESLint does not read .gitignore: what it lists is repeated here.
+  // ESLint does not read .gitignore: includeIgnoreFile turns it into ignore
+  // patterns, so untracked local folders (agent worktrees, tooling state) are
+  // skipped as Git and Prettier skip them.
+  includeIgnoreFile(fileURLToPath(new URL('.gitignore', import.meta.url)), 'Imported .gitignore patterns'),
   globalIgnores([
-    '**/node_modules/',
-    '**/dist/',
-    '**/.astro/',
-    'coverage/',
-    'test-results/',
-    'playwright-report/',
     // Several tests assert exact lines and columns in the fixtures, and some
     // fixtures are invalid on purpose.
     'test/fixtures/',
