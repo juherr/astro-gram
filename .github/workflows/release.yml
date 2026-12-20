@@ -276,9 +276,10 @@ jobs:
   # the tag (#85), with the notes `build` wrote and, attached, the exact
   # tarball npm received and its .sha256. The only job with contents: write.
   # Like `publish`, it checks nothing out and runs no repository code: the gh
-  # CLI of the runner only. Idempotent: a rerun completes an existing release
-  # with the assets it lacks, never creates a second one, and fails when an
-  # attached asset differs from the one built.
+  # CLI and jq of the runner only. Idempotent: a rerun completes an existing
+  # release with the assets it lacks, never creates a second one, and fails,
+  # before uploading anything, when the release's notes or an attached asset
+  # differ from the ones built.
   github-release:
     needs: [build, publish]
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
@@ -305,14 +306,21 @@ jobs:
         run: |
           cp "dist/$TARBALL" release/assets/
           # A 404 means no release yet; any other failure stops here.
-          if gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.name) \(.digest)"' > existing.txt 2> error.txt; then
-            # Every attached asset is checked before anything is uploaded, so
-            # a conflict leaves the release as it was.
+          if gh api "repos/$GH_REPO/releases/tags/$TAG" > release.json 2> error.txt; then
+            # An existing release is completed only when it is this one: the
+            # same notes (line endings and trailing blank lines aside), and
+            # every attached asset with the digest built here. Everything is
+            # checked before anything is uploaded, so a refusal leaves the
+            # release as it was.
+            if [ "$(jq -r '.body // ""' release.json | tr -d '\r')" != "$(tr -d '\r' < release/notes.md)" ]; then
+              echo "::error::The notes of the existing $TAG release differ from the CHANGELOG.md notes built here; fix them by hand, then rerun"
+              exit 1
+            fi
             missing=()
             for asset in release/assets/*; do
               name="$(basename "$asset")"
               expected="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
-              attached="$(awk -v name="$name" '$1 == name { print $2 }' existing.txt)"
+              attached="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest // "none"' release.json)"
               if [ -z "$attached" ]; then
                 missing+=("$asset")
               elif [ "$attached" = "$expected" ]; then
@@ -324,6 +332,8 @@ jobs:
             done
             if [ "${#missing[@]}" -gt 0 ]; then
               gh release upload "$TAG" "${missing[@]}"
+            else
+              echo "The $TAG release is already complete"
             fi
           elif grep -q 'HTTP 404' error.txt; then
             gh release create "$TAG" release/assets/* --verify-tag --title "astro-gram ${TAG#v}" --notes-file release/notes.md
