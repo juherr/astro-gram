@@ -183,23 +183,29 @@ export function durationIssues(recipe: GramRecipeData): MetadataIssue[] {
 
 /**
  * The frontmatter `published` and `updated` date-times that `recipeMetadata()`
- * reads but `recipeToJsonLd` leaves out: a date-time without `Z` or an offset
- * (`2026-12-06T08:30:00`) names no instant, so the structured data does not
- * publish it (#220). Pure, like `durationIssues`: `GramJsonLd` warns about them.
+ * reads but `recipeToJsonLd` leaves out (#220): a date-time without `Z` or an
+ * offset (`2026-12-06T08:30:00`, reason `noTimeZone`) names no instant, and an
+ * offset outside `-12:00` to `+14:00` (`2026-12-06T08:30:00-13:00`, reason
+ * `offsetOutOfRange`) is no time zone in use. Pure, like `durationIssues`:
+ * `GramJsonLd` warns about them.
  */
 export function dateIssues(recipe: GramRecipeData): DateIssue[] {
   const meta = recipeMetadata(recipe);
   return (['published', 'updated'] as const).flatMap((key) => {
     const value = meta[key];
-    return value !== undefined && !isExportableDate(value) ? [{ key, value, reason: 'noTimeZone' as const }] : [];
+    if (value === undefined || isExportableDate(value)) return [];
+    return [{ key, value, reason: ZONED.test(value) ? ('offsetOutOfRange' as const) : ('noTimeZone' as const) }];
   });
 }
+
+/** A date-time that ends with `Z` or a `±hh:mm` offset. */
+const ZONED = /T.*(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** A frontmatter date `recipeToJsonLd` leaves out, as `dateIssues` lists it. */
 export interface DateIssue {
   key: 'published' | 'updated';
   value: string;
-  reason: 'noTimeZone';
+  reason: 'noTimeZone' | 'offsetOutOfRange';
 }
 
 /**

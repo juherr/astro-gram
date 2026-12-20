@@ -786,6 +786,16 @@ describe('recipeToJsonLd dates', () => {
     ]);
   });
 
+  it('lists an offset outside -12:00 to +14:00 apart from a missing zone', async () => {
+    const recipe = await dated({ published: '2026-12-06T08:30:00-13:00', updated: '2026-12-07T10:00:00+14:30' });
+
+    expect(recipeToJsonLd(recipe)).not.toHaveProperty('datePublished');
+    expect(dateIssues(recipe)).toEqual([
+      { key: 'published', value: '2026-12-06T08:30:00-13:00', reason: 'offsetOutOfRange' },
+      { key: 'updated', value: '2026-12-07T10:00:00+14:30', reason: 'offsetOutOfRange' },
+    ]);
+  });
+
   it('lists no dateIssues for dates, zoned date-times or dates that are not ISO 8601', async () => {
     expect(dateIssues(await dated({ published: '2026-12-06', updated: '2026-12-07T10:00:00+01:00' }))).toEqual([]);
     expect(dateIssues(await dated({ published: '2026-12-06T08:30:00Z', updated: '6 décembre 2026' }))).toEqual([]);

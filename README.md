@@ -523,7 +523,9 @@ A date-time names an instant in the structured data only with its zone: a frontm
 `published` or `updated` date-time without `Z` or an offset (`2026-12-06T08:30:00`) is left out
 of the JSON-LD, listed by `dateIssues(recipe)` (`astro-gram/json-ld`) with the reason
 `noTimeZone`, and `GramJsonLd` warns about it at build, naming the entry; `recipeMetadata()`
-still reads it. A `datePublished` or `dateModified` prop without a zone fails the build with
+still reads it. So is an offset outside `-12:00` to `+14:00`, which no time zone uses
+(`offsetOutOfRange`). A `datePublished` or `dateModified` prop without a zone, or with such an
+offset, fails the build with
 `ASTRO_GRAM_INVALID_DATE`, like any invalid date prop. A date alone (`2026-12-06`) needs no zone.
 
 #### Native components

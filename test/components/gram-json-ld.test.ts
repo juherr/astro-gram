@@ -108,6 +108,18 @@ describe('GramJsonLd dates', () => {
       expect(warn.mock.calls[0]?.[0]).toMatch(new RegExp(`^\\[astro-gram\\] ${label}: the frontmatter published`));
     });
 
+    it('says when the offset, not the zone, is the reason', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const recipe = await zoneless();
+      await render(GramJsonLd, {
+        recipe: { ...recipe, meta: { ...recipe.meta, published: '2026-12-06T08:30:00-13:00' } },
+      });
+
+      expect(warn.mock.calls[0]?.[0]).toMatch(
+        /published "2026-12-06T08:30:00-13:00" has an offset outside -12:00 to \+14:00,/,
+      );
+    });
+
     it('gives no warning when a prop replaces it', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       await render(GramJsonLd, { recipe: await zoneless(), datePublished: '2026-12-06' });

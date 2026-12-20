@@ -9,8 +9,8 @@
  * Schema.org `Recipe` structured data. Missing data is left out, never
  * invented; publication data Gram does not hold comes from the props, the
  * dates defaulting to the frontmatter `published` and `updated` keys. A
- * frontmatter date-time without `Z` or an offset is left out, with a build
- * warning naming the recipe (#220).
+ * frontmatter date-time without `Z` or an offset, or with an offset outside
+ * `-12:00` to `+14:00`, is left out, with a build warning naming the recipe (#220).
  */
 import type { ImageMetadata } from 'astro';
 import { getImage } from 'astro:assets';
@@ -47,9 +47,11 @@ const images = await Promise.all(
 const overridden = { published: options.datePublished, updated: options.dateModified };
 for (const issue of dateIssues(recipe)) {
   if (overridden[issue.key] !== undefined) continue;
+  const why =
+    issue.reason === 'noTimeZone' ? 'has no time zone (Z or ±hh:mm)' : 'has an offset outside -12:00 to +14:00';
   console.warn(
     `[astro-gram] ${recipe.astroGram?.id ?? (recipe.title || 'untitled')}: the frontmatter ${issue.key} ` +
-      `"${issue.value}" has no time zone (Z or ±hh:mm), so the JSON-LD leaves it out.`,
+      `"${issue.value}" ${why}, so the JSON-LD leaves it out.`,
   );
 }
 const json = serializeJsonLd(recipeToJsonLd(recipe, { ...options, image: images }));
