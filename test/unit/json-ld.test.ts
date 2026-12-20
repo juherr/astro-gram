@@ -3,9 +3,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { join } from 'node:path';
+import { formatUsageQuantity } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
-import { durationIssues, recipeToJsonLd, richResultGaps, serializeJsonLd } from '../../src/json-ld.ts';
+import {
+  durationIssues,
+  recipeToJsonLd,
+  richResultGaps,
+  serializeJsonLd,
+  type RecipeJsonLdOptions,
+} from '../../src/json-ld.ts';
 import { ingredientGroups, localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 import { fixturesDir, recipesDir } from '../helpers.ts';
 
@@ -114,6 +121,93 @@ describe('recipeToJsonLd', () => {
   });
 });
 
+describe('recipeToJsonLd publication options', () => {
+  it('publishes the description and author the site supplies over the frontmatter', async () => {
+    const jsonLd = recipeToJsonLd(await load(recipesDir, 'brookie.gram'), {
+      description: 'Le brookie du blog.',
+      author: 'Sugar Baby',
+    });
+
+    expect(jsonLd.description).toBe('Le brookie du blog.');
+    expect(jsonLd.author).toEqual([{ '@type': 'Person', name: 'Sugar Baby' }]);
+  });
+
+  it('publishes several authors in order, and leaves out an empty description or author', async () => {
+    const recipe = await load(recipesDir, 'brookie.gram');
+
+    expect(recipeToJsonLd(recipe, { author: ['Ana', 'Ben'] }).author).toEqual([
+      { '@type': 'Person', name: 'Ana' },
+      { '@type': 'Person', name: 'Ben' },
+    ]);
+    const empty = recipeToJsonLd(recipe, { description: '', author: [] });
+    expect(empty).not.toHaveProperty('description');
+    expect(empty).not.toHaveProperty('author');
+    expect(recipeToJsonLd(recipe, { author: '' })).not.toHaveProperty('author');
+  });
+
+  it('links every step to its GramSteps id, counted across sections, given the page url and idPrefix', async () => {
+    const jsonLd = recipeToJsonLd(await load(recipesDir, 'brookie.gram'), {
+      url: 'https://example.com/brookie/#top',
+      stepIdPrefix: 'brookie',
+    });
+    const sections = jsonLd.recipeInstructions as { itemListElement: { url: string }[] }[];
+    const urls = sections.flatMap((section) => section.itemListElement.map((step) => step.url));
+
+    expect(urls.length).toBeGreaterThan(4);
+    expect(urls).toEqual(urls.map((_, i) => `https://example.com/brookie/#brookie-step-${i + 1}`));
+  });
+
+  it('builds step urls with the URL API: the page fragment replaced, the path and query kept, encoded', async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    const first = (url: string) =>
+      (recipeToJsonLd(recipe, { url, stepIdPrefix: 'salade_1' }).recipeInstructions as { url: string }[])[0]?.url;
+
+    expect(first('https://example.com/salade/?v=1#top')).toBe('https://example.com/salade/?v=1#salade_1-step-1');
+    expect(first('https://example.com/caf%C3%A9 au lait/')).toBe(
+      'https://example.com/caf%C3%A9%20au%20lait/#salade_1-step-1',
+    );
+    expect(first('https://example.com/crème/')).toBe('https://example.com/cr%C3%A8me/#salade_1-step-1');
+  });
+
+  it.each([
+    ['a percent sign', 'r%20'],
+    ['a space', 'r 1'],
+    ['a hash', 'r#1'],
+    ['a quote', 'r"1'],
+    ['a leading digit', '1r'],
+    ['an empty string', ''],
+    ['a non-ASCII letter', 'crème'],
+  ])('refuses a stepIdPrefix with %s', async (_, stepIdPrefix) => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+
+    expect(() => recipeToJsonLd(recipe, { url: 'https://example.com/salade/', stepIdPrefix })).toThrow(
+      /^ASTRO_GRAM_INVALID_STEP_URL: stepIdPrefix/,
+    );
+  });
+
+  it.each([
+    ['a relative url', '/salade/'],
+    ['a url without a scheme', 'example.com/salade/'],
+    ['a javascript url', 'javascript:alert(1)'],
+    ['a file url', 'file:///salade/'],
+    ['an https url without a host', 'https://'],
+  ])('refuses step urls on %s', async (_, url) => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+
+    expect(() => recipeToJsonLd(recipe, { url, stepIdPrefix: 'salade' })).toThrow(/^ASTRO_GRAM_INVALID_STEP_URL: url/);
+  });
+
+  it('gives steps no url without both the page url and the idPrefix', async () => {
+    const recipe = await load(recipesDir, 'salade-minute.gram');
+    const stepUrls = (options: RecipeJsonLdOptions) =>
+      JSON.stringify(recipeToJsonLd(recipe, options).recipeInstructions).includes('"url"');
+
+    expect(stepUrls({ url: 'https://example.com/salade/' })).toBe(false);
+    expect(stepUrls({ stepIdPrefix: 'salade' })).toBe(false);
+    expect(stepUrls({ url: 'https://example.com/salade/', stepIdPrefix: 'salade' })).toBe(true);
+  });
+});
+
 describe('recipeToJsonLd optional ingredients', () => {
   const dir = join(fixturesDir, 'optional');
 
@@ -133,14 +227,29 @@ describe('recipeToJsonLd optional ingredients', () => {
 
   it('keeps an ingredient required when one of its mentions is, a module included', async () => {
     // `sugar` is optional in the recipe and required in the imported module;
-    // `zest` is optional in both. Quantities stay as Gram formats them (#70).
+    // `zest` is optional in both. A compound amount keeps the units the page
+    // shows (#70).
     expect(recipeToJsonLd(await load(dir, 'extras.gram')).recipeIngredient).toEqual([
       '2 tsp zest (optional)',
       '15 g sugar',
       '200 g flour',
       '50-75 g nuts (optional)',
-      '18 tbsp butter (optional)',
+      '1 cup + 2 tbsp butter (optional)',
     ]);
+  });
+
+  it('marks preparations, composites and alternatives as GramIngredients does', async () => {
+    // `flour` is required sifted and optional toasted; the composite `lemon` is required once.
+    expect(recipeToJsonLd(await load(dir, 'preparations.gram')).recipeIngredient).toEqual([
+      '170 g flour',
+      '30 g nuts (optional)',
+      '2 lemon',
+      '10 g butter (optional) or 10 g margarine (optional)',
+    ]);
+  });
+
+  it('buys the parent of an optional composite as GramIngredients does, without a marker', async () => {
+    expect(recipeToJsonLd(await load(dir, 'composite.gram')).recipeIngredient).toEqual(['50 g sugar', '3 lemon']);
   });
 
   it("labels in the loader's default language a recipe without a language of its own", async () => {
@@ -233,6 +342,200 @@ describe('recipeToJsonLd ingredient alternatives', () => {
 
       expect(shown.length, file).toBeGreaterThan(0);
       expect(published, file).toEqual(shown);
+    }
+  });
+});
+
+describe('recipeToJsonLd names that Object.prototype also holds (#112)', () => {
+  const dir = join(fixturesDir, 'prototype-names');
+  const steps = (jsonLd: ReturnType<typeof recipeToJsonLd>) =>
+    (jsonLd.recipeInstructions as { '@type': string; text?: string; itemListElement?: { text: string }[] }[]).flatMap(
+      (entry) => (entry.itemListElement ?? [entry]).map((step) => step.text),
+    );
+
+  it('names tools called `constructor`, `toString`, `__proto__` or `hasOwnProperty` as written', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'cookware.gram'));
+
+    expect(steps(jsonLd)).toEqual([
+      'Put flour in the constructor, the toString, the __proto__, the hasOwnProperty and the bowl.',
+    ]);
+    expect(jsonLd.recipeIngredient).toEqual(['100 g flour']);
+  });
+
+  it('publishes ingredients called like Object.prototype properties as written', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'ingredients.gram'));
+
+    expect(steps(jsonLd)).toEqual(['Mix constructor, toString, __proto__, hasOwnProperty and flour in the bowl.']);
+    expect(jsonLd.recipeIngredient).toEqual([
+      '1 g constructor',
+      '2 g toString',
+      '3 g __proto__',
+      '4 g hasOwnProperty',
+      '100 g flour',
+    ]);
+  });
+
+  it('falls back on the token itself when the registry has no own entry', () => {
+    const recipe = {
+      meta: {},
+      registry: { ingredients: {}, cookware: {} },
+      sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content: ['Use ', { id: 'constructor' }] }] }],
+      shopping_list: [],
+    } as unknown as GramRecipeData;
+
+    expect(steps(recipeToJsonLd(recipe))).toEqual(['Use constructor']);
+  });
+});
+
+describe('recipeToJsonLd mention aliases (#114)', () => {
+  const dir = join(fixturesDir, 'mention-aliases');
+  const steps = (jsonLd: ReturnType<typeof recipeToJsonLd>) =>
+    (jsonLd.recipeInstructions as { text: string }[]).map((step) => step.text);
+
+  it('shows an aliased ingredient by its alias, as GramSteps does, in a definition and a reference', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'alias.gram'));
+
+    expect(steps(jsonLd)).toEqual(['Beat the egg.', 'Brush with the beaten egg.']);
+    expect(jsonLd.recipeIngredient).toEqual(['1 eggs']);
+  });
+
+  it('shows each mention by its own alias, cookware, alternatives and optional mentions included', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'mixed.gram'));
+
+    expect(steps(jsonLd)).toEqual([
+      'Crack eggs and add the flour.',
+      'Whisk one egg, then the other yolk.',
+      'Heat the skillet and melt beurre or margarine.',
+      'Add the parsley if you like, and bake 10 min.',
+    ]);
+    expect(jsonLd.recipeIngredient).toEqual([
+      '2 eggs',
+      '100 g flour',
+      '1 tbsp herbs (optional)',
+      '10 g butter or 10 g margarine',
+    ]);
+  });
+
+  it('falls back on the registry name when the alias is empty', () => {
+    const recipe = {
+      meta: {},
+      registry: { ingredients: { eggs: { name: 'eggs' } }, cookware: {} },
+      sections: [
+        { title: null, ingredients: [], steps: [{ type: 'step', content: ['Beat the ', { id: 'eggs', alias: '' }] }] },
+      ],
+      shopping_list: [],
+    } as unknown as GramRecipeData;
+
+    expect(steps(recipeToJsonLd(recipe))).toEqual(['Beat the eggs']);
+  });
+});
+
+describe('recipeToJsonLd quantity language', () => {
+  const dir = join(fixturesDir, 'json-ld-locale');
+  const french = [
+    '1,5 dl cream (optionnel)',
+    '3/4 l milk',
+    '1/2 cup sugar',
+    '50-75 g nuts (optionnel)',
+    '20 g butter ou 1,5 dl margarine',
+  ];
+  const english = [
+    '1.5 dl cream (optional)',
+    '3/4 l milk',
+    '1/2 cup sugar',
+    '50-75 g nuts (optional)',
+    '20 g butter or 1.5 dl margarine',
+  ];
+
+  it("formats the quantities of a recipe without a language in the loader's default language", async () => {
+    const jsonLd = recipeToJsonLd({ ...(await load(dir, 'untagged.gram')), astroGram: { lang: 'fr' } });
+
+    expect(jsonLd.recipeIngredient).toEqual(french);
+    expect(jsonLd).not.toHaveProperty('inLanguage');
+  });
+
+  it("formats the quantities in the recipe's own language over the loader's default", async () => {
+    const en = recipeToJsonLd({ ...(await load(dir, 'en.gram')), astroGram: { lang: 'fr' } });
+    const fr = recipeToJsonLd({ ...(await load(dir, 'fr.gram')), astroGram: { lang: 'en' } });
+
+    expect(en.recipeIngredient).toEqual(english);
+    expect(en.inLanguage).toBe('en');
+    expect(fr.recipeIngredient).toEqual(french);
+    expect(fr.inLanguage).toBe('fr');
+  });
+
+  it('formats in English the quantities of a recipe with neither a language nor a loader default', async () => {
+    const jsonLd = recipeToJsonLd(await load(dir, 'untagged.gram'));
+
+    expect(jsonLd.recipeIngredient).toEqual(english);
+    expect(jsonLd).not.toHaveProperty('inLanguage');
+  });
+
+  it('formats a raw compiled recipe in English exactly as Gram does without a language', async () => {
+    // A recipe compiled outside the loader has no `astroGram`: its quantities,
+    // once formatted without a language, are now formatted in `en`. Decimals,
+    // fractions, ranges, compound amounts and units must read the same.
+    const cases = [
+      [dir, 'untagged.gram'],
+      [join(fixturesDir, 'optional'), 'extras.gram'],
+      [join(fixturesDir, 'optional'), 'units.gram'],
+      [join(fixturesDir, 'alternatives'), 'alternatives.gram'],
+      [join(fixturesDir, 'components'), 'kitchen-sink.gram'],
+    ] as const;
+    let compared = 0;
+    for (const [fixtureDir, file] of cases) {
+      const recipe = await load(fixtureDir, file);
+      for (const item of recipe.shopping_list) {
+        const options = 'options' in item && Array.isArray(item.options) ? item.options : [item];
+        for (const option of options as unknown as Record<string, unknown>[]) {
+          expect(formatUsageQuantity(option, { lang: 'en' }), file).toBe(formatUsageQuantity(option));
+          compared += 1;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(20);
+  });
+
+  it('keeps French spoon amounts in spoons, added up as the shopping list buys them', async () => {
+    // Totals are formatted for buying, like the recipe-wide GramIngredients:
+    // since Gram 1.6.4 they stay within the recipe language's units, so
+    // `4 c. à s.` is not converted to cups.
+    expect(recipeToJsonLd(await load(dir, 'cuilleres.gram')).recipeIngredient).toEqual([
+      '4 c. à s. huile',
+      '3 c. à s. sucre',
+      '1 c. à c. sel',
+    ]);
+  });
+
+  it('adds up mixed units for buying, as the recipe-wide shopping list does', async () => {
+    // Written amounts would read `1/2 kg + 100 g` and `1 cup + 2 tbsp`: the
+    // buying format adds them up, so this fails if `buying: true` is dropped,
+    // unlike the English `extras.gram` with Gram 1.7.0 (#70). A French recipe
+    // totals the compound amount in tablespoons, as its recipe-wide list does.
+    expect(recipeToJsonLd(await load(dir, 'beurre.gram')).recipeIngredient).toEqual(['600 g farine', '18 tbsp beurre']);
+  });
+
+  it('reads like the recipe-wide GramIngredients, in the language the component resolves', async () => {
+    for (const [file, lang] of [
+      ['beurre.gram', undefined],
+      ['cuilleres.gram', undefined],
+      ['untagged.gram', 'fr'],
+      ['untagged.gram', undefined],
+      ['en.gram', 'fr'],
+      ['fr.gram', 'en'],
+    ] as const) {
+      const compiled = await load(dir, file);
+      const recipe = lang ? { ...compiled, astroGram: { lang } } : compiled;
+      const ui = resolveLang(recipe);
+      const { or, optional } = rendererStrings(ui);
+      const marker = `(${localeLowerCase(optional, ui)})`;
+      const entry = (item: { quantity: string; name: string; optional: boolean }) =>
+        [item.quantity, item.name, item.optional && marker].filter(Boolean).join(' ');
+      const shown = ingredientGroups(recipe, { group: 'recipe', lang: ui })
+        .flatMap((group) => group.items)
+        .map((item) => (item.kind === 'alternative' ? (item.options ?? []).map(entry).join(` ${or} `) : entry(item)));
+
+      expect(recipeToJsonLd(recipe).recipeIngredient, `${file} under ${lang}`).toEqual(shown);
     }
   });
 });
@@ -503,5 +806,16 @@ describe('serializeJsonLd', () => {
 
     expect(serialized).toBe('{"name":"a \\u0026 b\\u2028c\\u2029"}');
     expect(JSON.parse(serialized)).toEqual(jsonLd);
+  });
+});
+
+describe('recipeToJsonLd intermediate preparation declarations', () => {
+  it('leaves a declaration out of the step text, with no trailing or doubled space', async () => {
+    const jsonLd = recipeToJsonLd(await load(join(fixturesDir, 'declarations'), 'declarations.gram'));
+
+    expect((jsonLd.recipeInstructions as { text: string }[]).map((step) => step.text)).toEqual([
+      'Cuire à blanc 25 min à 180 °C.',
+      'Étaler pâte puis réserver.',
+    ]);
   });
 });

@@ -11,15 +11,20 @@ After M0, licensing was planned first, because it decided whether M2 would build
 renderer and `gram.css` or on astro-gram's own markup. M2 shipped both (`GramRecipe` and the
 native components), and the license is now decided: GPL-3.0-or-later ([#1]).
 
+M1 (0.1.0, completed by 0.2.0) is a private, production-ready integration: the package stays `"private": true` and
+is delivered as a checksummed tarball (`docs/private-delivery.md`). M2 and the later milestones
+are functional development, independent of publication. Making the project public is its own
+milestone, *Public release & OSS activation* ([#149]), which none of them waits on.
+
 ## M0 — Research and functional POC
 
 Done (milestone closed): see the README's *Features* and *Limitations* sections.
 
-## M1 — Production-ready content integration (0.1.0)
+## M1 — Production-ready integration (0.1.0 and 0.2.0, private)
 
 | Priority | Issue | Body |
 |---|---|---|
-| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. **Upstream answered:** Gram closed [gram#413] with [Gram PR #416] (output exception, MIT for `gram.css` and the renderer's stylesheets, Phosphor icons MIT), from the release after 1.6.3. astro-gram adopts the same model: `LICENSE-EXCEPTIONS.md` (output exception) and MIT for `styles.css` and `components.css`. The package stays private until the first public release ([#11]). |
+| P1 | Decide the project license ([#1]) | **Decided:** GPL-3.0-or-later, with REUSE (SPDX headers, `REUSE.toml`, CI `reuse` job); examples and fixtures CC0-1.0. See `docs/research.md` §4 and the README's *Licensing*. **Upstream answered:** Gram closed [gram#413] with [Gram PR #416] (output exception, MIT for `gram.css` and the renderer's stylesheets, Phosphor icons MIT), published in 1.6.4 (astro-gram's `@gram-lang/*` floor is now 1.7.1). astro-gram adopts the same model: `LICENSE-EXCEPTIONS.md` (output exception) and MIT for `styles.css` and `components.css`. The package stays private until the public release ([#149]). |
 | P1 | Recompile only dependents on change in dev | **Done.** A change recompiles the changed recipe and its dependents (`buildReverseDependencyIndex` / `transitiveDependents` from `@gram-lang/modules`) instead of re-syncing the whole base directory. |
 | P1 | Keep the dev server alive on an invalid recipe at startup | **Done.** In dev, invalid recipes are logged and skipped; `astro build` and `astro sync` still fail on them. |
 | P1 | Test the published package shape | **Done.** `test/integration/packaged-build.test.ts` packs the library, installs the tarball in a fresh Astro project and builds it; the CI `engines-floor` job runs the tests on the lowest supported Node. |
@@ -36,7 +41,7 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 | P1 | Align publication metadata with wordpress-to-gram ([#6]) | Frontmatter conventions shared with the migration (slug, image, dates, author, tags, source, draft, redirects, durations); see also M4. |
 | P1 | Validate real migrated recipes from Carnet de Saveurs ([#7]) | See the issue. |
 | P2 | Reconcile documentation and type-check Astro components ([#10]) | See the issue. |
-| P0 | Prepare first public release and documentation demo ([#11]) | Publication depends on the licensing checklist in the issue, including the Gram release carrying the output exception and MIT stylesheet terms. |
+| P0 | Prepare first private production-ready release (0.1.0) ([#11]) | A tarball built with `npm pack` from a verified commit, with its SHA-256, the commit and the lockfile recorded, installed by path with npm, Bun or pnpm (`docs/private-delivery.md`). The licensing conditions are met by the Gram floor (1.7.1; the exception ships from 1.6.4). Publication moved to [#149]. A local SBOM of a consumer install (`npm sbom`) is release evidence only; the release SBOM is [#99]. |
 | P0 | Prevent native component imports from pulling in `gram.css` ([#57]) | Keep the renderer stylesheet and its global rules out of the native component entry point. |
 | P1 | Allow plain step text in `GramSteps` ([#54]) | Let consumers hide inline ingredient quantities and timer kinds. |
 | P1 | Warn about ignored frontmatter after a byte order mark ([#51]) | Surface metadata loss in BOM-prefixed recipes. |
@@ -59,16 +64,37 @@ Done (milestone closed): see the README's *Features* and *Limitations* sections.
 | P2 | Stop persisting checkout credentials in CI and Pages ([#64]) | Disable credential persistence in jobs that do not push. |
 | P2 | Browser tests (Playwright) for accessibility, responsive layout and print ([#26]) | Originally tracked in M3. A base suite runs on the built example (`test/e2e/`, CI `e2e` job); see the issue for the remaining checks. |
 
-## M3 — Progressive interactivity (0.2.0)
+## Public release & OSS activation
 
-Before implementing any interactivity, audit the client-side dependencies and their licenses: a
-script taken from `@gram-lang/*` would ship GPL code to browsers ([#1]).
+Turns the private releases into a public one. Gated by the maintainer's go/no-go and by
+publication readiness: CI running again, the repository made
+public, its rulesets and security features, the npm environment and trusted publisher. See
+[#149] for the checklist.
 
 | Priority | Issue | Body |
 |---|---|---|
+| P1 | Public release and OSS activation ([#149]) | Repository activation, npm publication with provenance, the Pages demo, and the README switched from the private tarball to `npm install astro-gram`. |
+| P2 | Enable GitHub code scanning, secret scanning and push protection once public ([#110]) | Moved from M1: these features need a public repository. |
+| P2 | Create the GitHub release from the tag ([#85]) | Moved from M1: release notes and the exact tarball npm received. |
+| P2 | Generate release SBOM and verify provenance ([#99]) | Split: the SBOM tied to the published tarball and the provenance check belong here; M1 only records a local SBOM of a consumer install as evidence (`docs/private-delivery.md` *SBOM*). |
+
+## M3 — Progressive interactivity (0.2.0)
+
+Use official Gram capabilities for recipe semantics and report confirmed gaps upstream through
+[#8]. Keep reusable Astro components, styles, and opt-in client controllers modular, with an
+accessible static default. Audit browser dependencies, bundle sizes, and license obligations
+before adding client code ([#1], [#143]).
+
+| Priority | Issue | Body |
+|---|---|---|
+| P1 | Establish the upstream-first architecture ([#143]) | Inventory official Gram capabilities and define the public boundaries for static views, optional styles, and client controllers. |
+| P1 | Add composable recipe view presets ([#144]) | Compose reusable classic, compact, inline-quantity, and per-preparation views from the compiled Gram model. |
+| P1 | Design shared recipe interaction state ([#145]) | Share portions, checked ingredients, active steps, and timers where views belong to the same recipe session. Keep independent instances isolated. |
+| P1 | Build a recipe presentation showcase ([#147]) | Start with the M3 presets and controls on representative fixtures. Extend the example as public cooking and planning components ship. |
 | P2 | Portion scaling ([#15]) | `applyScale()` client-side, or pre-rendered variants; measure bundle cost first. |
 | P2 | Restore the shopping-list copy button with an opt-in script ([#16]) | Currently hidden by `astro-gram/styles.css`. |
 | P2 | Ingredient checklists ([#16]) and timers ([#17]) | Progressive enhancement only. |
+| P2 | Delegate the Schema.org `Recipe` export to Gram ([#178]) | `src/json-ld.ts` holds generic Gram logic (ingredients, quantities, alternatives, instructions, sections, durations) that ADR-0002 puts upstream, proposed on [gram#7]. Once `@gram-lang/renderer` ships the export, `recipeToJsonLd()` delegates to it and keeps only the Astro adapter: image resolution, page and step URLs (`stepOrdinals()`, `stepDomId()`), safe serialization and `GramJsonLd`. Its public API stays the same; author, description, dates and canonical URL stay the site's. |
 | P2 | Make default component ids unique per entry and per instance ([#25]) | **Done** (issue closed). See the README's *Choices of the native components*. |
 
 ## M4 — Editorial integration (0.3.0)
@@ -79,10 +105,28 @@ script taken from `@gram-lang/*` would ship GPL code to browsers ([#1]).
 | P2 | Publication metadata conventions ([#6], in M1) | `date`, `updated`, `draft`, `redirect_from` keys as documented application conventions, not Gram keys. |
 | P3 | Alternative sources ([#19]) | A source interface (e.g. a Git snapshot exported by `mealie-gram`), only if a second source needs it. |
 
-## M5 — Advanced cooking features (0.4.0+)
+## M5a — Cooking experience (0.4.0)
 
-Timeline (`layout`) and run sheet ([#20]), nutrition (`@gram-lang/analyzer` + an ingredient
-database, [#21]), and cooking mode and shopping lists ([#22]) are all P3. Each needs a separate design.
+| Priority | Issue | Body |
+|---|---|---|
+| P1 | Add mise en place components and views ([#146]) | Compose static preparation views and optional checklists from official Gram data. Reuse M3 checklist behavior and recipe session state. |
+| P1 | Design cooking modes and shopping list aggregation ([#22]) | Prioritize global and guided step-by-step views for a single recipe. Use Gram's contextual ingredients and reuse M3 controls and mise en place. Multi-recipe orchestration and shopping list aggregation remain exploratory. |
+
+## M5b — Cooking planning (0.5.0)
+
+| Priority | Issue | Body |
+|---|---|---|
+| P1 | Add recipe timeline and run sheet views ([#20]) | Reuse official Gram scheduling and layout capabilities for relative plans and target serving times. Distinguish authored durations from estimates and provide accessible static and print views. |
+
+## M6 — Advanced features (0.6.0+)
+
+| Priority | Issue | Body |
+|---|---|---|
+| P3 | Evaluate optional nutrition and yield analysis ([#21]) | Use the official Gram analyzer with a configured ingredient database. Document provenance, uncertainty, and coverage gaps. |
+
+After production cutover, Carnet de Saveurs demonstrates these features on its recipe corpus by
+composing public astro-gram components and reporting gaps at the appropriate layer. The showcase
+has its own post-migration milestone, so WordPress cutover can proceed independently. [Gram showcase epic]
 
 ## Performance
 
@@ -94,7 +138,7 @@ checks, diagnostic order, and store writes deterministic.
 
 ## Upstream proposals (Gram)
 
-Ongoing P2 work in [#8] is non-blocking for 0.1.0. The release licensing conditions are tracked
+Ongoing P2 work in [#8] is non-blocking for the private releases. The release licensing conditions are tracked
 in [#11]. The Gram proposals below were filed upstream on 2026-12-06 as [gram#399] to [gram#409].
 
 | Proposal | Why |
@@ -102,8 +146,8 @@ in [#11]. The Gram proposals below were filed upstream on 2026-12-06 as [gram#39
 | Renderer option to omit script-dependent controls (copy button) on static pages ([gram#402]) | Avoid dead controls without CSS overrides. |
 | Report an ignored frontmatter block as a warning ([gram#400]) | A `---` block after a blank line or a `//` comment is read as step text: `meta` is empty and neither `gram build` nor the compile API reports it (`gram check` says only `MISSING_TITLE`; it already reports a comment *inside* the block). astro-gram emits `ASTRO_GRAM_FRONTMATTER_IGNORED` for both cases, at the line of the block ([#43]). |
 | Say which step durations are Gram's default ([gram#406]) | A step without a timer counts 2 minutes, and the compiled `tasks` cannot tell it from a step timed `~{2 min}`; Gram computes no cook time. Needed to publish Gram's computed times without inventing data; until then astro-gram publishes only its authored `prep_time` / `cook_time` / `total_time` keys, and the computed total on request. |
-| Clarify the license of renderer output and `gram.css` | **Done** upstream: [gram#413], answered by [Gram PR #416] (output exception, MIT stylesheets), from the release after 1.6.3. |
-| Keep `modifiers` in `aggregateSectionIngredients` ([gram#401]) | It drops them, so the renderer's section ingredient lists never show "(optional)"; `GramIngredients` recomputes it from the section's mentions. |
+| Clarify the license of renderer output and `gram.css` | **Done** upstream: [gram#413], answered by [Gram PR #416] (output exception, MIT stylesheets), published in 1.6.4; astro-gram's `@gram-lang/*` floor is 1.7.1. |
+| Keep `modifiers` in `aggregateSectionIngredients` ([gram#401]) | **Done** upstream in 1.6.4: it returns `modifiers`, `optional` only when every merged mention is, and the renderer's lists show "(optional)" by that rule. `GramIngredients` and the structured data read Gram's flag since #151; the recomputation from the mentions, which disagreed with Gram on a measured mention beside an unmeasured one, is gone. |
 | Renderer option for the base heading level ([gram#404]) | The recipe view writes an `h1` title, then `h5` shopping list group titles (`.mep-group-title`) and `h3` sections: levels skip (axe `heading-order`, html-validate `heading-level`), and a site whose page already has an `h1` cannot place the recipe in its outline. A base level option, with levels following it without gaps, would fix both. |
 | Valid markup for the timing pill ([gram#403]) | Each `<span class="timing-pill">` holds a `<div class="timing-tooltip">`, flow content inside phrasing content (html-validate `element-permitted-content`); a `<span>` tooltip would do. |
 | Expose `data-tooltip` content to keyboard and assistive technology ([gram#403]) | An ingredient's "optional" is shown in a hover tooltip only (its preparation and alternatives also appear in the ingredient lists). Print it as text, or tie it to a focusable trigger with `aria-describedby`. |
@@ -111,6 +155,7 @@ in [#11]. The Gram proposals below were filed upstream on 2026-12-06 as [gram#39
 | Unique footnote ids by default ([gram#405]) | Footnote ids are `note-1`, `note-2`… for every recipe (`renderId` defaults to `"note"`), so two recipes on one page collide unless each gets its own `renderId`. A default derived from the recipe (its slug) would avoid it. |
 | Add a `makes` string to `@gram-lang/i18n` ([gram#407]) | Its `renderer` dictionary has no yield label: the HTML view shows `makes` with an icon only and the Markdown view prints `makes:` in English. Gram has no cook time, so the cook time label stays astro-gram's own; `GramMetrics` ships English and French labels for both, and other languages fall back to English. |
 | Darken the muted and three step colours of `gram.css` to reach WCAG AA ([gram#408]) | On white, `--color-text-muted` (`gray-500`) is 4.28:1 (3.49:1 on `--color-bg-muted`), and `--item-ref-text` / `--item-decl-text` (`#059669`) 3.77:1, `--item-checkpoint-text` (`#0891b2`) 3.68:1, `--item-timer-text` (`#d97706`) 3.19:1, under the 4.5:1 of normal text (README's *Contrast* table). |
+| A Schema.org `Recipe` export in `@gram-lang/renderer` ([gram#7]) | astro-gram builds it itself (`src/json-ld.ts`) and would delegate to it ([#178]). Needs found so far: overrides the site supplies (`description`, `author`, dates, `url`, `image`), a step numbering or step ids a page can anchor `HowToStep.url` on, estimated durations told apart from authored ones ([gram#406]); astro-gram's JSON-LD tests can be offered as fixtures. |
 | Guard the renderer's `toLocaleLowerCase(context.lang …)` calls against an invalid language tag ([gram#399]) | The renderer lowercases text with its `lang` option, unvalidated (astro-gram passes the recipe language): `lang: "fr_FR"` makes `toHTML()` throw `RangeError` on any recipe with a total time, and `toMarkdown()` on a recipe with an optional ingredient. Fall back to the default case rules, as `GramIngredients` and `GramSteps` do. Until then the loader refuses such a tag with `ASTRO_GRAM_INVALID_LANGUAGE` ([#45]). |
 | Index signatures (or `object` parameters) in the `@gram-lang/*` types ([gram#409]) | Kitchen's interfaces have no index signature, while `formatUsageQuantity()` (renderer) and Astro's `parseData` take `Record<string, unknown>`, so astro-gram keeps one cast for each call; upstream, widening `formatUsageQuantity()`'s parameter would remove two of them (`src/json-ld.ts`, `src/loader.ts`, `src/view.ts`). |
 
@@ -154,6 +199,17 @@ belongs to `wordpress-to-gram`.
 [#54]: https://github.com/juherr/astro-gram/issues/54
 [#57]: https://github.com/juherr/astro-gram/issues/57
 [#64]: https://github.com/juherr/astro-gram/issues/64
+[#85]: https://github.com/juherr/astro-gram/issues/85
+[#99]: https://github.com/juherr/astro-gram/issues/99
+[#110]: https://github.com/juherr/astro-gram/issues/110
+[#143]: https://github.com/juherr/astro-gram/issues/143
+[#144]: https://github.com/juherr/astro-gram/issues/144
+[#145]: https://github.com/juherr/astro-gram/issues/145
+[#146]: https://github.com/juherr/astro-gram/issues/146
+[#147]: https://github.com/juherr/astro-gram/issues/147
+[#149]: https://github.com/juherr/astro-gram/issues/149
+[Gram showcase epic]: https://github.com/juherr/carnet-de-saveurs/issues/90
+[gram#7]: https://git.gram-lang.org/gram-lang/gram/issues/7
 [gram#399]: https://git.gram-lang.org/gram-lang/gram/issues/399
 [gram#400]: https://git.gram-lang.org/gram-lang/gram/issues/400
 [gram#401]: https://git.gram-lang.org/gram-lang/gram/issues/401
@@ -167,3 +223,4 @@ belongs to `wordpress-to-gram`.
 [gram#409]: https://git.gram-lang.org/gram-lang/gram/issues/409
 [gram#413]: https://git.gram-lang.org/gram-lang/gram/issues/413
 [Gram PR #416]: https://git.gram-lang.org/gram-lang/gram/pulls/416
+[#178]: https://github.com/juherr/astro-gram/issues/178

@@ -31,9 +31,29 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
 - 0009: validate the npm package with a tarball check (exports targets, files, import closure)
   and consumer builds that type-check every public export; publint and arethetypeswrong are not
   gates.
+- 0010: accept contributions inbound = outbound, under the license of the file they go into,
+  without a CLA or DCO sign-off; contributors keep their copyright.
 - 0011: consolidate the mandatory CI checks into one aggregate gate per workflow
   (`quality-gate`, `security-gate`), failing closed; CODEOWNERS stays advisory until a ruleset
   requires review.
+- 0015: Gram owns the recipe semantics and their formatting; astro-gram stays the Astro adapter,
+  one package with independent entry points; a primitive is extracted only on evidence (several
+  maintained consumers, a stable generic contract, not Gram's); `src/view.ts` stays pure (no DOM,
+  no Astro at run time); client code in three cases (build-time output, controllers with no
+  Gram import, Gram in the browser), each needing its own decision before it ships; recipe,
+  session, component instance and canonical steps instance (`stepIdPrefix`) kept distinct;
+  temporary adapters removed by the criteria of its Decision 5.
+- 0017: confine the files a recipe reaches to the loader base (it supersedes 0014, 0013 and
+  0012; their rules carry over): non-http `image` values keep to a grammar, carry no `..` segment and must be
+  existing files inside `base` (or, for `/…`, the public directory or the project), symbolic
+  links resolved; no Vite aliases or package specifiers; the recipe glob does not follow
+  symbolic links. Filesystem confinement goes through astro-gram's own core with its own
+  contract (lexical validation, canonical-path confinement, verified read; never atomic, not a
+  sandbox, hard links and concurrent writers out of scope); no switch to `@osdlc/path-guard`.
+  The Astro and Vite path rules go to an Astro-aware library of ours on that core (plain
+  functions, no lifecycle hooks, no Gram import, structured refusals mapped to `ASTRO_GRAM_*`
+  by astro-gram), never optional, with a test on the dependency boundaries; both stay in
+  astro-gram until a new ADR meets ADR-0015's extraction evidence.
 
 ## Commands
 
@@ -61,6 +81,7 @@ bun run test:coverage       # unit + components with V8 coverage of src/ into co
                             # index.html); CI runs it, then test:integration, and uploads to Codecov
 ASTRO_GRAM_FLOOR=1 bunx vitest run test/integration/packaged-build.test.ts
                             # installs the lowest declared astro and @gram-lang/* (CI `dependencies-floor`)
+mise exec node@22.23.4 -- bun run test   # every vitest project on the engines floor (CI `engines-floor`)
 bun run check:package       # npm pack into a temp dir, then test/package-check.ts on the tarball:
                             # exports targets, required/forbidden files, import closure; CI `verify`;
                             # `check:package <tarball>` checks a given tarball (release `build`)
@@ -112,8 +133,22 @@ The pipeline is `src/compile.ts` → `src/loader.ts` → `src/components/*.astro
   keeps a reverse index of dependents to recompile only affected recipes, and logs invalid recipes
   instead of throwing; in build/sync any error throws a `GramLoadError` (`diagnostics.ts`) with
   file/line/column and an `ASTRO_GRAM_*` code.
-- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` resolves the
-  `image` frontmatter key; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
+- `confinement.ts` is the internal confinement adapter of ADR-0013 (no Astro, Vite or Gram
+  import): `openRoot()` resolves a trusted root once (a `RootUnavailableError`, never a
+  fallback), `locate()` gives where an untrusted path leads (lexical, then canonical path) and
+  `readFile()` reads a regular file from a verified handle; refusals are structured
+  (`outside-lexical`, `outside-real`, `missing`, `not-file`…) and the callers map them to
+  `ASTRO_GRAM_*` codes. `test/confinement-contract.ts` holds its contract tests, which any
+  implementation behind it must pass unchanged (ADR-0017).
+- `astro-paths.ts` is the Astro-aware path library of ADR-0017, on that core (no Gram import, no
+  `ASTRO_GRAM_*` code, no lifecycle hook): `resolveImageValue()` holds the image rules (grammar,
+  no `..`, `/@` refused, `publicDir` then `root`, relative or bare values inside `base`, regular
+  files only) and returns structured refusals; `astroFindsFilePath()`, `DISCOVERY_OPTIONS` and
+  `watchedPathInside()` carry the filePath round trip, the non-following discovery and the
+  watcher paths. Its contract tests are `test/unit/astro-paths.test.ts`, and
+  `test/unit/module-boundaries.test.ts` checks both modules' imports, transitively.
+- `config.ts` reads `<base>/.gram/config.yaml` (`paths:` aliases only); `image.ts` reads the
+  `image` frontmatter key and maps the library's refusals to `ASTRO_GRAM_IMAGE_*` diagnostics; `gramSchema` applies Astro's `image()` helper, which Astro only gives to
   collection schemas.
 - `json-ld.ts` builds Schema.org `Recipe` data; `meta.ts` (`recipeMetadata()`) is a typed,
   non-mutating reading of frontmatter that reports unreadable values in `issues`.
@@ -146,8 +181,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   `_` are importable modules, not recipes.
 - astro-gram is GPL-3.0-or-later (like Gram), with a GPLv3 Section 7 output exception
   (`LICENSE-EXCEPTIONS.md`); `src/styles.css` and `src/components.css` are MIT, with a `/*! … */`
-  notice the build keeps. The package stays `private` until the first public release (#11)
-  (README *Licensing*, `docs/research.md` §4).
+  notice the build keeps (README *Licensing*, `docs/research.md` §4). The package is public
+  since 0.3.0 (#149): never put `"private": true` back.
 - REUSE 3.3: every new file gets an SPDX header (copyright line and
   `GPL-3.0-or-later`) or a `REUSE.toml` entry. `reuse annotate` skips
   `.astro` files: write their header by hand as two `//` lines right after the opening `---`.
@@ -178,6 +213,8 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   `files`/`exports` changes are covered there. The corpus check itself is `checkCorpus()`
   (`test/corpus-check.ts`); `corpus-check.test.ts` runs it in CI on the hand-written corpus of
   `test/fixtures/corpus/`.
+- `packaged-build.test.ts` logs the `@gram-lang/*` versions each package manager resolved: pnpm
+  can resolve the floor (1.7.1) where npm and Bun resolve the latest 1.x; that is expected, not a failure.
 - Component tests (`test/components/`) render with the Astro container API and audit the HTML
   with axe-core (jsdom) and html-validate (`test/a11y.ts`); the integration tests audit every
   built example page, with an allow-list of upstream renderer findings guarded against staleness.
@@ -203,8 +240,13 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
 - **Never bypass, disable or weaken a quality or security gate.** No `git commit --no-verify`, no
   skipped, focused or deleted tests to get a green run, no lowered coverage floor
   (`vitest.config.ts`) or Codecov threshold (`codecov.yml`), no relaxed lint, format, `reuse` or
-  ADR check, and no inline scanner suppressions (`gitleaks:allow` and `nosemgrep` have no effect
-  anyway). When a gate fails, fix the cause or report the failure.
+  ADR check, and no scanner suppressions: no inline `gitleaks:allow`, `nosemgrep` or
+  `# zizmor: ignore[…]` comment, and no zizmor configuration (a `zizmor.yml`, a
+  `rules.<id>.ignore` or `disable` entry). They have no effect anyway: Gitleaks and Semgrep
+  ignore their inline comments, `security:workflows` runs zizmor with `--no-ignores
+  --no-config`, and `security:self-test` proves all of it (ADR-0011). A zizmor finding has no
+  exception: it is fixed in the workflow, and changing zizmor's persona or flags needs an ADR
+  that supersedes ADR-0008. When a gate fails, fix the cause or report the failure.
 - **Exceptions go through the ADR 0008 mechanisms only**, and only with explicit maintainer
   review: an OSV-Scanner `[[IgnoredVulns]]` entry in `osv-scanner.toml` for one advisory, with a
   `reason` carrying a `Ref:`, and an `effectiveUntil` at most 90 days ahead; a Gitleaks
@@ -223,3 +265,6 @@ Public entry points are the `exports` of `package.json` (`./loader`, `./componen
   incompatible with GPL-3.0-or-later, and keep third-party notices.
 - **Follow accepted ADRs**; a change against one needs a new ADR that supersedes it, left
   `proposed` until the maintainer approves it.
+- **Know what a push runs**: a push to `main` runs CI, Security and Pages (Pages deploys only
+  on `workflow_dispatch`); a `v*` tag runs `release.yml`, which publishes to npm; other tags run
+  nothing. Never push a `v*` tag: the tag ruleset reserves them to the maintainer.

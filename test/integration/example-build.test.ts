@@ -20,6 +20,7 @@ import {
   visibleQuantities,
   withoutCounts,
 } from '../ingredient-quantities.ts';
+import { astroGramMitText, normalizeWhitespace, preservedComments } from '../license-notices.ts';
 import { localeLowerCase, rendererStrings, resolveLang } from '../../src/view.ts';
 
 const dist = join(exampleRoot, 'dist');
@@ -119,6 +120,9 @@ const rendererFindings: Record<string, string> = {
 /** The rule id of an axe (`rule: …`) or html-validate (`line:column rule: …`) finding. */
 const ruleOf = (finding: string) => finding.match(/^(?:\d+:\d+ )?([\w-]+):/)?.[1] ?? finding;
 
+/** The `GramRecipeView` layouts the example site shows, one page each per recipe (`vue/<layout>/<id>`). */
+const viewLayouts = ['classic', 'compact', 'inline', 'preparations'] as const;
+
 describe('example site build', () => {
   beforeAll(async () => {
     await rm(dist, { recursive: true, force: true });
@@ -132,6 +136,7 @@ describe('example site build', () => {
       expect(files).toContain(`recettes/${id}/index.html`);
       expect(files).toContain(`rendu/${id}/index.html`);
       expect(files).toContain(`natif/${id}/index.html`);
+      for (const layout of viewLayouts) expect(files).toContain(`vue/${layout}/${id}/index.html`);
     }
     expect(files.some((f) => f.includes('_preparations'))).toBe(false);
   });
@@ -164,13 +169,29 @@ describe('example site build', () => {
     ['styles.css', 'recettes/crepes/index.html'],
     ['styles.css', 'rendu/crepes/index.html'],
     ['components.css', 'natif/brookie/index.html'],
-  ])('keeps the MIT notice of astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+  ])('keeps the full MIT notice of astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
     const styles = await stylesOf(path);
+    const header = `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n`;
+    const notice = styles.slice(styles.indexOf(header)).match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
 
-    expect(styles).toContain(
-      `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
-    );
+    expect(styles).toContain(header);
+    expect(preservedComments(notice)).toEqual([expect.stringContaining(await astroGramMitText())]);
   });
+
+  // gram.css is MIT too, and its own `/*!` notice does not survive the
+  // bundler, so astro-gram/styles.css must carry its whole license text:
+  // the copyright line, the permission notice and the disclaimer.
+  it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
+    'keeps the full MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+    async (path) => {
+      const license = await readFile(join(repoRoot, 'node_modules/@gram-lang/renderer/LICENSE-MIT'), 'utf-8');
+
+      expect(license).toContain('Permission is hereby granted');
+      expect(preservedComments(await stylesOf(path))).toContainEqual(
+        expect.stringContaining(normalizeWhitespace(license)),
+      );
+    },
+  );
 
   it('composes the native components on a page of their own, with ids from the entry', async () => {
     const html = await page('natif/brookie/index.html');
@@ -291,6 +312,23 @@ describe('example site build', () => {
     expect(counts).toEqual(
       Object.fromEntries(pages.map((f) => [f, recipeIds.some((id) => f === `recettes/${id}/index.html`) ? 1 : 0])),
     );
+  });
+
+  // The step parity tests below only guard the alias rule of #114 while a
+  // demo step shows an ingredient under a name other than its registry name.
+  it('has a step mention shown by its alias for the step parity tests to compare', async () => {
+    const aliased: string[] = [];
+    for (const id of recipeIds) {
+      const { recipe } = await compileGramFile(join(recipesDir, `${id}.gram`), { root: recipesDir });
+      for (const step of recipe.sections.flatMap((section) => section.steps)) {
+        for (const token of step.type === 'step' ? step.content : []) {
+          const { id: ingredient, alias } = token as { id?: string; alias?: string };
+          if (ingredient && alias && alias !== recipe.registry.ingredients[ingredient]?.name) aliased.push(alias);
+        }
+      }
+    }
+
+    expect(aliased).not.toEqual([]);
   });
 
   describe.each(recipeIds)('structured data of %s', (id) => {
@@ -426,7 +464,11 @@ describe('example site build', () => {
   );
 
   it('keeps recipe pages structurally accessible', async () => {
-    for (const id of recipeIds.flatMap((recipe) => [`recettes/${recipe}`, `natif/${recipe}`])) {
+    for (const id of recipeIds.flatMap((recipe) => [
+      `recettes/${recipe}`,
+      `natif/${recipe}`,
+      ...viewLayouts.map((layout) => `vue/${layout}/${recipe}`),
+    ])) {
       const html = await page(`${id}/index.html`);
 
       expect(html.match(/<h1\b/g), id).toHaveLength(1);

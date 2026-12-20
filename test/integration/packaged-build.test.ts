@@ -10,6 +10,7 @@ import { dirname, join, sep } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recipesDir, repoRoot } from '../helpers.ts';
+import { astroGramMitText, normalizeWhitespace, phosphorMitText, preservedComments } from '../license-notices.ts';
 
 const run = promisify(execFile);
 
@@ -63,6 +64,34 @@ function installedVersions(node: LsNode, name: string, found = new Set<string>()
   return found;
 }
 
+/**
+ * The version of `name` that the installed astro-gram resolves, found as Node
+ * does without `exports` (not every @gram-lang/* package exports its
+ * package.json): the nearest `node_modules/<name>` above astro-gram's real
+ * directory, so pnpm's isolated layout reads the same as a hoisted one.
+ */
+async function resolvedVersion(projectDir: string, name: string): Promise<string> {
+  let dir = await realpath(join(projectDir, 'node_modules/astro-gram'));
+  for (;;) {
+    try {
+      const manifest = JSON.parse(await readFile(join(dir, 'node_modules', name, 'package.json'), 'utf-8'));
+      return (manifest as { version: string }).version;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (dirname(dir) === dir) throw new Error(`${name} is not resolvable from astro-gram in ${projectDir}`);
+    dir = dirname(dir);
+  }
+}
+
+/** Whether `version` is in the caret range whose floor is `floor` (same major, not lower). */
+function inCaretRange(version: string, floor: string): boolean {
+  const [a, b] = [version, floor].map((v) => v.split('.').map(Number));
+  if (a![0] !== b![0]) return false;
+  for (let i = 1; i < 3; i++) if (a![i] !== b![i]) return a![i]! > b![i]!;
+  return true;
+}
+
 async function write(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content);
@@ -92,6 +121,7 @@ import {
   DEFAULT_PATTERN,
   GramLoadError,
   gramLoader,
+  GramVersionMismatchError,
   gramSchema,
   type GramEntryData,
   type GramLoaderOptions,
@@ -108,10 +138,15 @@ export const loader = gramLoader(options);
 export const schema = gramSchema;
 export const entry: GramEntryData = recipe;
 export const loadError: GramLoadError = new GramLoadError([]);
+export const mismatchError: GramVersionMismatchError = new GramVersionMismatchError([
+  { name: '@gram-lang/parser', site: '1.6.2', astroGram: ['1.6.4'] },
+]);
 // @ts-expect-error base is a path
 gramLoader({ base: 42 });
 // @ts-expect-error diagnostics are objects
 new GramLoadError(['not a diagnostic']);
+// @ts-expect-error mismatches are objects
+new GramVersionMismatchError(['@gram-lang/parser']);
 // @ts-expect-error the stored data is the compiled model
 export const notEntry: GramEntryData = 42;
 
@@ -351,6 +386,124 @@ const { recipe } = Astro.props;
   );
 }
 
+/**
+ * The renderer version a skewed site declares: older than astro-gram's floor,
+ * and old enough to ignore the `buying` option of `formatUsageQuantity` that
+ * the JSON-LD relies on (#70), so a quantity it formats differs from the page.
+ */
+const SKEWED_RENDERER = '1.6.2';
+
+/** The `vite` option that bundles the `@gram-lang/*` packages from astro-gram's own copies. */
+const GRAM_NO_EXTERNAL = `{
+    environments: {
+      prerender: { resolve: { noExternal: [/^@gram-lang\\//] } },
+      ssr: { resolve: { noExternal: [/^@gram-lang\\//] } },
+    },
+  }`;
+
+/**
+ * The same option with the renderer also listed `external`, which Vite lets
+ * win over `noExternal`, so the site's renderer stays external (PR #156).
+ */
+const GRAM_NO_EXTERNAL_RENDERER_EXTERNAL = `{
+    environments: {
+      prerender: { resolve: { noExternal: [/^@gram-lang\\//], external: ['@gram-lang/renderer'] } },
+      ssr: { resolve: { noExternal: [/^@gram-lang\\//], external: ['@gram-lang/renderer'] } },
+    },
+  }`;
+
+/**
+ * A site that declares its own `@gram-lang/<declared>` at another version
+ * than astro-gram resolves (#153), with a French recipe whose tablespoons the
+ * renderer formats differently across versions, and an optional `vite` option.
+ */
+async function createSkewedConsumer(
+  projectDir: string,
+  tarball: string,
+  vite: string | undefined,
+  declared = 'renderer',
+): Promise<void> {
+  await write(
+    join(projectDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: 'astro-gram-skewed-consumer',
+        private: true,
+        type: 'module',
+        dependencies: {
+          astro: repoPackage.devDependencies.astro,
+          'astro-gram': `file:${tarball}`,
+          [`@gram-lang/${declared}`]: SKEWED_RENDERER,
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  await write(
+    join(projectDir, 'astro.config.mjs'),
+    `import { defineConfig } from 'astro/config';\n\nexport default defineConfig({\n  site: 'https://example.com',${
+      vite ? `\n  vite: ${vite},` : ''
+    }\n});\n`,
+  );
+  await write(
+    join(projectDir, 'src/content.config.ts'),
+    `import { defineCollection } from 'astro:content';
+import { gramLoader, gramSchema } from 'astro-gram/loader';
+
+export const collections = {
+  recipes: defineCollection({
+    loader: gramLoader({ base: './src/content/recipes', locale: 'fr' }),
+    schema: gramSchema,
+  }),
+};
+`,
+  );
+  await write(
+    join(projectDir, 'src/content/recipes/vinaigrette.gram'),
+    `---
+title: Vinaigrette
+language: fr
+---
+
+Fouettez @huile d'olive:huile{4 cuillères à soupe} avec @vinaigre{1 cuillère à soupe}.
+`,
+  );
+  await write(
+    join(projectDir, 'src/pages/[...id].astro'),
+    `---
+import { getCollection } from 'astro:content';
+import { GramIngredients, GramJsonLd } from 'astro-gram/components';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+---
+
+<html lang="fr">
+  <head><title>{recipe.data.meta.title}</title><GramJsonLd recipe={recipe.data} /></head>
+  <body><GramIngredients recipe={recipe.data} /></body>
+</html>
+`,
+  );
+}
+
+/** The `recipeIngredient` of a built page's JSON-LD, and the text of its ingredient list items. */
+function ingredientsOf(html: string): { jsonLd: string[]; page: string[] } {
+  const script = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)?.[1] ?? '{}';
+  const items = [...html.matchAll(/<li\b[^>]*>(.*?)<\/li>/gs)].map(([, item]) =>
+    item!
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
+  return { jsonLd: (JSON.parse(script) as { recipeIngredient?: string[] }).recipeIngredient ?? [], page: items };
+}
+
 const page = (projectDir: string, path: string) => readFile(join(projectDir, 'dist', path), 'utf-8');
 /** The styles of a built page: the stylesheets it links and those Astro inlined, concatenated. */
 const stylesOf = async (projectDir: string, path: string) => {
@@ -410,9 +563,111 @@ describe('packaged library', () => {
       files.filter(
         (f) =>
           !f.startsWith('src/') &&
-          !['README.md', 'CHANGELOG.md', 'package.json', 'LICENSE', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT'].includes(f),
+          ![
+            'README.md',
+            'CHANGELOG.md',
+            'package.json',
+            'LICENSE',
+            'LICENSE-EXCEPTIONS.md',
+            'LICENSE-MIT',
+            'THIRD-PARTY-NOTICES.txt',
+          ].includes(f),
       ),
     ).toEqual([]);
+  });
+
+  // #153. The skew comes from Vite externalizing `@gram-lang/*` when the site
+  // root resolves them, whatever layout put them there (it was reproduced with
+  // npm and Bun alike), and each site costs an install and a build: npm for the
+  // renderer, pnpm for a package only astro-gram's Gram packages import.
+  describe.skipIf(floorMode)(`a site that declares a @gram-lang/* package at ${SKEWED_RENDERER}`, () => {
+    const sites = { plain: '', noExternal: '', external: '', parser: '' };
+    const viteOptions: Partial<Record<keyof typeof sites, string>> = {
+      noExternal: GRAM_NO_EXTERNAL,
+      external: GRAM_NO_EXTERNAL_RENDERER_EXTERNAL,
+    };
+
+    beforeAll(async () => {
+      await Promise.all(
+        (Object.keys(sites) as (keyof typeof sites)[]).map(async (variant) => {
+          const projectDir = join(workDir, `site-skewed-${variant}`);
+          sites[variant] = projectDir;
+          const tarball = join(workDir, packed.filename);
+          await createSkewedConsumer(
+            projectDir,
+            tarball,
+            viteOptions[variant],
+            variant === 'parser' ? 'parser' : undefined,
+          );
+          const [command, ...args] = installCommands[variant === 'parser' ? 'pnpm' : 'npm'];
+          await run(command, args, { cwd: projectDir });
+        }),
+      );
+    }, 300_000);
+
+    /** The output of an `astro` command expected to fail in `projectDir`. */
+    const failure = async (projectDir: string, command: string): Promise<string> => {
+      const { stdout, stderr } = (await run(join(projectDir, 'node_modules/.bin/astro'), [command], {
+        cwd: projectDir,
+      }).then(
+        () => ({ stdout: `astro ${command} passed`, stderr: '' }),
+        (error: { stdout: string; stderr: string }) => error,
+      )) as { stdout: string; stderr: string };
+      return stripVTControlCharacters(stdout + stderr);
+    };
+    const MISMATCH = 'ASTRO_GRAM_GRAM_VERSION_MISMATCH: the site resolves @gram-lang/* packages at other versions';
+
+    it('installs the declared renderer at the site root, and its own one under astro-gram', async () => {
+      const site = await realpath(sites.plain);
+      const rootRenderer = JSON.parse(
+        await readFile(join(site, 'node_modules/@gram-lang/renderer/package.json'), 'utf-8'),
+      ) as { version: string };
+
+      expect(rootRenderer.version).toBe(SKEWED_RENDERER);
+      expect(await resolvedVersion(site, '@gram-lang/renderer')).not.toBe(SKEWED_RENDERER);
+    });
+
+    // Its pages would publish "1/4 cup huile d'olive" in the JSON-LD over
+    // "4 cuillères à soupe" on the page: the build fails instead.
+    it('fails the build with ASTRO_GRAM_GRAM_VERSION_MISMATCH rather than publish skewed pages', async () => {
+      const output = await failure(sites.plain, 'build');
+
+      expect(output).toContain(MISMATCH);
+      expect(output).toContain(`  @gram-lang/renderer: the site ${SKEWED_RENDERER}, astro-gram `);
+      await expect(lstat(join(sites.plain, 'dist/vinaigrette/index.html'))).rejects.toThrow(/ENOENT/);
+    }, 120_000);
+
+    // The loader cannot tell a build from a sync: it runs without a watcher in both.
+    it('fails astro sync as well', async () => {
+      expect(await failure(sites.plain, 'sync')).toContain(MISMATCH);
+    }, 120_000);
+
+    // pnpm: the site root resolves parser, not kitchen, so Vite bundles astro-gram's
+    // kitchen and leaves its parser import to Node, which loads the site's copy.
+    it(`fails the build of a pnpm site declaring @gram-lang/parser@${SKEWED_RENDERER}`, async () => {
+      const output = await failure(sites.parser, 'build');
+
+      expect(output).toContain(MISMATCH);
+      expect(output).toContain(`  @gram-lang/parser: the site ${SKEWED_RENDERER}, astro-gram `);
+    }, 120_000);
+
+    it('publishes the JSON-LD quantities the page shows with the documented noExternal option', async () => {
+      await run(join(sites.noExternal, 'node_modules/.bin/astro'), ['build'], { cwd: sites.noExternal });
+      const { jsonLd, page: shown } = ingredientsOf(await page(sites.noExternal, 'vinaigrette/index.html'));
+
+      expect(jsonLd).toHaveLength(2);
+      expect(shown).toEqual(expect.arrayContaining(jsonLd));
+    }, 120_000);
+
+    // Vite keeps a package an `external` string list names external, even when
+    // `noExternal` names it too, so the site's renderer would format the page.
+    it('fails the build when an external entry voids the noExternal option', async () => {
+      const output = await failure(sites.external, 'build');
+
+      expect(output).toContain(MISMATCH);
+      expect(output).toContain("kept external by vite.environments.prerender.resolve.external '@gram-lang/renderer'");
+      await expect(lstat(join(sites.external, 'dist/vinaigrette/index.html'))).rejects.toThrow(/ENOENT/);
+    }, 120_000);
   });
 
   describe.each(packageManagers)('installed with %s', (packageManager) => {
@@ -435,6 +690,23 @@ describe('packaged library', () => {
       }
     });
 
+    // Which end of the declared ranges this run covers: the floor in floor
+    // mode, else whatever the registry resolves today (logged for the record).
+    it('resolves every @gram-lang/* dependency within its declared range', async () => {
+      const gram = Object.keys(floors).filter((name) => name !== 'astro');
+      const versions = Object.fromEntries(
+        await Promise.all(gram.map(async (name) => [name, await resolvedVersion(projectDir, name)] as const)),
+      );
+      // Not `console.log`: Vitest only shows a passing test's console output on failure.
+      process.stdout.write(`astro-gram: @gram-lang/* resolved with ${packageManager}: ${JSON.stringify(versions)}\n`);
+
+      expect(Object.keys(versions)).toHaveLength(5);
+      for (const [name, version] of Object.entries(versions)) {
+        expect(inCaretRange(version, floors[name]!), `${name}@${version} in ^${floors[name]}`).toBe(true);
+        if (floorMode) expect(version, name).toBe(floors[name]);
+      }
+    });
+
     // Without this, a hoisting setting (`shamefully-hoist`, `node-linker=hoisted`)
     // would turn the pnpm variant into a second npm one, unnoticed.
     it.runIf(packageManager === 'pnpm')(
@@ -454,6 +726,17 @@ describe('packaged library', () => {
       const template = await readFile(join(repoRoot, 'LICENSES/MIT.txt'), 'utf-8');
       expect(mit).toContain('Copyright (c) 2026 Julien Herr');
       expect(mit).toBe(template.replace('Copyright (c) <year> <copyright holders>', 'Copyright (c) 2026 Julien Herr'));
+    });
+
+    // #165: the renderer inlines Phosphor icons into the pages of `GramRecipe`
+    // and `render(entry)`; their MIT notice has to travel with the package.
+    it('ships the complete MIT notice of the Phosphor icons the renderer inlines', async () => {
+      const installed = join(projectDir, 'node_modules/astro-gram');
+
+      expect(packed.files.map((f) => f.path)).toContain('THIRD-PARTY-NOTICES.txt');
+      const notices = normalizeWhitespace(await readFile(join(installed, 'THIRD-PARTY-NOTICES.txt'), 'utf-8'));
+      expect(notices).toContain('@gram-lang/renderer');
+      expect(notices).toContain(await phosphorMitText());
     });
 
     it('ships the GPL-3.0-or-later text and declares that license', async () => {
@@ -550,13 +833,32 @@ describe('packaged library', () => {
       ['styles.css', 'recettes/crepes/index.html'],
       ['styles.css', 'rendu/crepes/index.html'],
       ['components.css', 'natif/crepes/index.html'],
-    ])('keeps the MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
+    ])('keeps the full MIT notice of the packaged astro-gram/%s in the bundled CSS', async (stylesheet, path) => {
       const styles = await stylesOf(projectDir, path);
+      const header = `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n`;
+      const notice = styles.slice(styles.indexOf(header)).match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
 
-      expect(styles).toContain(
-        `/*!\n * SPDX-FileCopyrightText: 2026 Julien Herr\n * SPDX-License-Identifier: MIT\n * astro-gram/${stylesheet}\n */`,
-      );
+      expect(styles).toContain(header);
+      expect(preservedComments(notice)).toEqual([expect.stringContaining(await astroGramMitText())]);
     });
+
+    // gram.css's own `/*!` notice does not survive the bundler: the packaged
+    // styles.css must carry Gram's whole MIT text (copyright line, permission
+    // notice, disclaimer) to the served CSS, as the renderer the site
+    // installed ships it (its version follows the floor mode).
+    it.each(['recettes/crepes/index.html', 'rendu/crepes/index.html'])(
+      'keeps the full MIT notice of @gram-lang/renderer/gram.css in the bundled CSS of %s',
+      async (path) => {
+        const astroGram = await realpath(join(projectDir, 'node_modules/astro-gram'));
+        const manifest = createRequire(join(astroGram, 'package.json')).resolve('@gram-lang/renderer/package.json');
+        const license = await readFile(join(dirname(manifest), 'LICENSE-MIT'), 'utf-8');
+
+        expect(license).toContain('Permission is hereby granted');
+        expect(preservedComments(await stylesOf(projectDir, path))).toContainEqual(
+          expect.stringContaining(normalizeWhitespace(license)),
+        );
+      },
+    );
 
     // Runs last in this site: it mutates the installed copy, then restores it.
     // One package manager is enough, the check reads the same files in all three.

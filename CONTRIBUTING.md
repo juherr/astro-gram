@@ -24,8 +24,8 @@ follow); this file holds the contribution policies and does not repeat it.
 1. Fork the repository (or branch, if you have write access) and work on a topic branch, named
    after the change (`fix/…`, `feat/…`, `docs/…`).
 2. Keep a pull request to one change, with the tests that cover it, the documentation it changes
-   (README, `CHANGELOG.md` for a user-facing change) and green checks (`bun run verify`,
-   `uvx reuse lint`).
+   (README, `CHANGELOG.md` for a user-facing change) and green checks
+   (`mise exec -- bun run verify:full`, see *Quality gates*).
 3. Open it against `main`, link its issue (`Closes #<n>`) and fill in the checklist of the
    template.
 
@@ -154,7 +154,7 @@ the two checks required are in [`docs/branch-protection.md`](docs/branch-protect
 | Pre-merge | `bun run verify` | ~40 s | CI's `verify` job, without the Codecov upload: typecheck, lint, format check, `check:package`, unit and component tests with the coverage floor, integration tests |
 | Pre-merge, full | `mise exec -- bun run verify:full` | minutes | `verify`, then `uvx reuse lint`, `scripts/validate-adrs.sh`, `security:self-test` and `test:e2e` |
 | Compatibility | the two floor commands below | 1-2 min each | CI's `engines-floor` and `dependencies-floor` |
-| Release | the release workflow's `build` job | | `verify`, REUSE and ADR validation, the publication lock and `npm pack` |
+| Release | the release workflow's `build` job | | the gate evidence (the tagged commit is on `main` and passed `quality-gate` and `security-gate` there), `verify`, REUSE and ADR validation, the publication lock and `npm pack` |
 
 No test runs twice in a tier: `verify` splits the tests of `bun run test` into the measured
 unit and component projects and the unmeasured integration project, and `verify:full` runs
@@ -242,7 +242,7 @@ ASTRO_GRAM_FLOOR=1 mise exec -- bunx vitest run test/integration/packaged-build.
   dotfile, config file, lockfile, credential or local absolute path is; and every import reachable
   from an export resolves to a packed file or a declared dependency, type-only imports included.
   CI runs it in the `verify` job and in the release workflow's `build` job. Given a path
-  (`bun run check:package dist/astro-gram-0.1.0.tgz`), it checks that tarball instead of packing
+  (`bun run check:package dist/astro-gram-0.2.0.tgz`), it checks that tarball instead of packing
   one: the release `build` job checks the exact tarball it uploads and `publish` sends to npm.
 - The packaged-build test installs the tarball into a temporary Astro site with npm, Bun and pnpm.
   For each, it checks that astro-gram and its dependencies resolve inside the site's own

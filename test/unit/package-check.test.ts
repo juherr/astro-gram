@@ -24,7 +24,7 @@ function validPackage(): { manifest: PackageManifest; files: Record<string, stri
       './styles.css': './src/styles.css',
       './package.json': './package.json',
     },
-    files: ['src', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT', 'CHANGELOG.md'],
+    files: ['src', 'LICENSE-EXCEPTIONS.md', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.txt', 'CHANGELOG.md'],
     dependencies: { '@gram-lang/kitchen': '^1.6.2', yaml: '^2.9.1' },
     peerDependencies: { astro: '^7.4.0' },
   };
@@ -34,6 +34,7 @@ function validPackage(): { manifest: PackageManifest; files: Record<string, stri
     LICENSE: 'GPL',
     'LICENSE-EXCEPTIONS.md': 'Section 7',
     'LICENSE-MIT': 'MIT',
+    'THIRD-PARTY-NOTICES.txt': 'Phosphor',
     'CHANGELOG.md': '# Changelog',
     'src/loader.ts': [
       "import { readFile } from 'node:fs/promises';",

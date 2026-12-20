@@ -45,6 +45,29 @@ describe('GramIngredients', () => {
     expect(html).not.toContain('<script');
   });
 
+  it('marks an optional composite in each section list, and not its parent in the shopping list', async () => {
+    const recipe = (
+      await compileGramFile(join(fixturesDir, 'optional/composite.gram'), { root: join(fixturesDir, 'optional') })
+    ).recipe;
+
+    const bySection = await render(GramIngredients, { recipe });
+    const byRecipe = await render(GramIngredients, { recipe, group: 'recipe' });
+
+    expect(texts(bySection, 'astro-gram-ingredient-optional')).toHaveLength(3);
+    expect(texts(byRecipe, 'astro-gram-ingredient-optional')).toEqual([]);
+    expect(texts(byRecipe, 'astro-gram-ingredient-name')).toEqual(['sugar', 'lemon']);
+  });
+
+  it('lists one section without its title, under a block heading that names the section by id', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    const html = await render(GramIngredients, { recipe, idPrefix: 'ks', section: 1 });
+
+    expect(html).toMatch(/<h2 id="ks-ingredients-1" class="astro-gram-ingredients-title">Ingredients<\/h2>/);
+    expect(texts(html, 'astro-gram-ingredients-group-title')).toEqual([]);
+    expect(texts(html, 'astro-gram-ingredient-name')).toEqual(['dough']);
+  });
+
   it('prints the quantities the official renderer prints in its section lists', async () => {
     const recipe = await compile('kitchen-sink.gram');
     const sections = toHTML(recipe, { lang: 'en' }).match(/<div class="section-ingredients">[\s\S]*?<\/div>/g) ?? [];

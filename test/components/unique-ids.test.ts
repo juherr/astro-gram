@@ -99,3 +99,49 @@ describe('default ids of the native components', () => {
     expect(ids(again)).toContain('ks-steps');
   });
 });
+
+describe('ids of the native components shown one section at a time', () => {
+  /** Ingredients then steps of each section of `recipe`, in one page render, each linking to the others. */
+  async function bySection(recipe: GramRecipeData, locals: object): Promise<string[]> {
+    const html: string[] = [];
+    const all = [...recipe.sections.keys()];
+    for (const section of all) {
+      html.push(await render(GramIngredients, { recipe, section }, { locals }));
+      html.push(await render(GramSteps, { recipe, section, linkedSections: all }, { locals }));
+    }
+    return html;
+  }
+
+  it('do not collide, and keep the step ids of the whole recipe', async () => {
+    const recipe = await entry('kitchen-sink');
+    const whole = await render(GramSteps, { recipe }, { locals: {} });
+
+    const html = (await bySection(recipe, {})).join('\n');
+
+    expect(duplicates(ids(html))).toEqual([]);
+    const stepIds = (text: string) => ids(text).filter((id) => /-step-\d+$/.test(id));
+    expect(stepIds(html)).toEqual(stepIds(whole));
+  });
+
+  it('do not collide between two entries whose ids give the same prefix', async () => {
+    const locals = {};
+
+    // Section 0 of one recipe, then section 1 of another: their steps would share a prefix.
+    const first = await render(GramSteps, { recipe: await entry('pain/blanc'), section: 0 }, { locals });
+    const second = await render(GramSteps, { recipe: await entry('pain blanc'), section: 1 }, { locals });
+
+    expect(ids(first).every((id) => /^astro-gram-pain-blanc-(?!2-)/.test(id))).toBe(true);
+    expect(ids(second).every((id) => id.startsWith('astro-gram-pain-blanc-2-'))).toBe(true);
+    expect(duplicates([...ids(first), ...ids(second)])).toEqual([]);
+  });
+
+  it('point a reference and a note at an element of the same page', async () => {
+    const recipe = await entry('kitchen-sink');
+
+    const html = (await bySection(recipe, {})).join('\n');
+
+    const fragments = [...html.matchAll(/href="#([^"]+)"/g)].map((match) => match[1] ?? '');
+    expect(fragments).toContain('astro-gram-kitchen-sink-steps-0');
+    expect(fragments.filter((id) => !ids(html).includes(id))).toEqual([]);
+  });
+});

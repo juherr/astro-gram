@@ -5,7 +5,8 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { isAbsolute, resolve, sep } from 'node:path';
+import { opendir } from 'node:fs/promises';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toHTML, type RendererOptions } from '@gram-lang/renderer';
 import rendererPackage from '@gram-lang/renderer/package.json' with { type: 'json' };
@@ -13,6 +14,7 @@ import type { ImageMetadata } from 'astro';
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { glob } from 'tinyglobby';
+import { astroDirectories, astroFindsFilePath, DISCOVERY_OPTIONS, watchedPathInside } from './astro-paths.ts';
 import { compileGramFile, hasError, type GramRecipeData } from './compile.ts';
 import { GRAM_CONFIG_FILE, readGramConfig, type GramProjectConfig } from './config.ts';
 import {
@@ -22,8 +24,10 @@ import {
   GramLoadError,
   type GramDiagnostic,
 } from './diagnostics.ts';
-import { recipeImage } from './image.ts';
+import { GramVersionMismatchError, gramVersionMismatches } from './gram-resolution.ts';
+import { recipeImage, type ImageDirectories, type RecipeImage } from './image.ts';
 import { recipeMetadata, SLUG_KEY } from './meta.ts';
+import { isInside } from './confinement.ts';
 import { toPosixRelative } from './paths.ts';
 import { CONVENTION_KEYS, rendererInput } from './render-input.ts';
 import { resolveLang } from './view.ts';
@@ -31,6 +35,7 @@ import { resolveLang } from './view.ts';
 export type { GramRecipeData } from './compile.ts';
 export type { GramDiagnostic } from './diagnostics.ts';
 export { GramLoadError } from './diagnostics.ts';
+export { GramVersionMismatchError } from './gram-resolution.ts';
 export { IMAGE_KEY } from './meta.ts';
 
 /**
@@ -109,6 +114,9 @@ const LOADER_VERSION = '4';
  */
 const INPUT_DIGEST_KEY = 'astroGramInputDigest';
 
+/** Where astro-gram's own `@gram-lang/*` dependencies resolve from: its sources. */
+const OWN_DIR = dirname(fileURLToPath(import.meta.url));
+
 /**
  * An Astro content loader for Gram recipes. Each `.gram` file becomes an entry
  * whose `data` is the official compiled model and whose rendered content is
@@ -122,6 +130,14 @@ export function gramLoader(options: GramLoaderOptions): Loader {
     schema: z.custom<GramEntryData>((value) => typeof value === 'object' && value !== null),
     load: async (context) => {
       const root = fileURLToPath(context.config.root);
+      // `astro dev` resolves the components' `@gram-lang/*` imports from astro-gram; a build
+      // from the site root (#153), so it fails rather than publish pages formatted by other
+      // versions than the stored HTML. Without a watcher the loader cannot tell a build from
+      // `astro sync` or `astro check`, which fail too.
+      if (!context.watcher) {
+        const mismatches = gramVersionMismatches(root, OWN_DIR, context.config.vite);
+        if (mismatches.length > 0) throw new GramVersionMismatchError(mismatches);
+      }
       const baseDir = resolve(root, options.base);
       const baseLabel = toPosixRelative(root, baseDir);
       const prefix = baseLabel === '' ? '' : `${baseLabel}/`;
@@ -161,22 +177,81 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       const optionErrors = localeErrors(options.locale);
       const readConfig = async (): Promise<GramDiagnostic[]> => {
         config = await readGramConfig(baseDir);
+        // A base that resolves may still not be listable (mode 0111): tinyglobby then finds no
+        // recipe, which would pass for an empty collection. Its listing is checked here, above the
+        // adapter, whose `openRoot()` only promises a canonical directory.
+        const unlistable = baseUnavailable(config.diagnostics) ? undefined : await listingError(baseDir);
+        if (unlistable !== undefined) config = { diagnostics: [unlistable] };
         const errors = [...optionErrors, ...config.diagnostics];
         logDiagnostics(context, errors, prefix);
         return errors;
       };
 
+      // Symbolic links are not followed, to files or directories alike (`DISCOVERY_OPTIONS`): a
+      // link to `/` would otherwise make every load walk the disk.
       const listRecipes = async (): Promise<Set<string>> =>
-        new Set(await glob(patterns, { cwd: baseDir, expandDirectories: false }));
+        new Set(await glob(patterns, { cwd: baseDir, ...DISCOVERY_OPTIONS }));
+
+      /**
+       * The stored entry a recipe that failed keeps, like Astro's glob loader keeps the last valid
+       * version: the one stored under `storedId`, or on a first compilation the one a previous run
+       * stored for the file (Astro restores the store when `astro dev` starts). Its image is
+       * resolved again from the stored frontmatter, as Vite would import it now: an entry whose
+       * image is now refused (a link leading outside swapped in, a public file now shadowing a
+       * project file) is deleted, whatever made the recipe fail; a missing relative one is not, as
+       * there is nothing to serve. An entry is deleted too when the current rules would not have
+       * stored it (ADR 0012), as an earlier astro-gram may have: a recipe path Astro reads as
+       * another file, or a `data.image` other than the value accepted now.
+       */
+      const keptEntry = async (file: string, storedId?: string): Promise<{ id?: string; image?: string }> => {
+        const filePath = `${prefix}${file}`;
+        const id = storedId ?? context.store.keys().find((key) => context.store.get(key)?.filePath === filePath);
+        const data = id === undefined ? undefined : context.store.get(id)?.data;
+        if (id === undefined || data === undefined) return {};
+        const entry = resolve(baseDir, file);
+        if (!astroFindsFilePath(context.config.root, filePath, entry)) {
+          context.store.delete(id);
+          return {};
+        }
+        const dirs = imageDirectories(context, baseDir);
+        const image = await recipeImage(data as unknown as GramRecipeData, entry, file, undefined, dirs);
+        // Only a missing relative or bare image comes with its file, inside the base, which later
+        // reloads can check; a missing `/…` image names none, so its entry is not kept either.
+        const keptMissing = image.diagnostic?.code === 'ASTRO_GRAM_IMAGE_NOT_FOUND' && image.file !== undefined;
+        if ((image.diagnostic !== undefined && !keptMissing) || !storesImage(data.image, entry, image)) {
+          context.store.delete(id);
+          return {};
+        }
+        return { id, ...(image.file === undefined ? {} : { image: image.file }) };
+      };
 
       const compileRecipes = async (files: Iterable<string>): Promise<GramDiagnostic[]> => {
         const errors: GramDiagnostic[] = [];
         for (const file of [...files].sort()) {
-          const previousId = recipeStates.get(file)?.id;
+          const previous = recipeStates.get(file);
+          const previousId = previous?.id;
           const result = await syncFile(context, options, { baseDir, file, prefix, previousId, owners, config });
-          // A recipe that failed keeps its last stored entry, so the id it holds.
-          const id = result.id ?? previousId;
-          remember(file, { watched: result.watched, duplicate: result.duplicate, ...(id === undefined ? {} : { id }) });
+          // A recipe that failed keeps its last stored entry, if its image still passes.
+          const kept =
+            result.id !== undefined
+              ? undefined
+              : previous === undefined
+                ? await keptEntry(file)
+                : previousId === undefined
+                  ? {}
+                  : await keptEntry(file, previousId);
+          const id = result.id ?? kept?.id;
+          // A kept entry's image stays watched, even when the failed recipe no longer names it, so
+          // that swapping it reloads the recipe; never a path outside the base.
+          const keptImage =
+            kept?.id !== undefined && kept.image !== undefined && isInside(baseDir, kept.image)
+              ? toPosixRelative(baseDir, kept.image)
+              : undefined;
+          remember(file, {
+            watched: keptImage === undefined ? result.watched : new Set([...result.watched, keptImage]),
+            duplicate: result.duplicate,
+            ...(id === undefined ? {} : { id }),
+          });
           errors.push(...result.diagnostics.filter((d) => d.severity === 'error'));
         }
         return errors;
@@ -206,11 +281,27 @@ export function gramLoader(options: GramLoaderOptions): Loader {
         forget(file);
       };
 
-      const configErrors = await readConfig();
-      const recipes = await listRecipes();
-      const errors = [...configErrors, ...(await compileRecipes(recipes))];
-      // The store may hold entries persisted by a previous run.
-      removeStale(recipes);
+      /**
+       * Lists and compiles every recipe, then deletes the entries of files that are gone. A base
+       * that cannot be resolved stops the load before any discovery: nothing is compiled, and
+       * every entry is deleted, as their files cannot be read.
+       */
+      const loadAll = async (configErrors: GramDiagnostic[]): Promise<GramDiagnostic[]> => {
+        if (baseUnavailable(configErrors)) {
+          for (const file of [...recipeStates.keys()]) removeRecipe(file);
+          removeStale(new Set());
+          return configErrors;
+        }
+        const recipes = await listRecipes();
+        const errors = [...configErrors, ...(await compileRecipes(recipes))];
+        // The store may hold entries persisted by a previous run.
+        removeStale(recipes);
+        return errors;
+      };
+
+      const errors = await loadAll(await readConfig());
+      /** Whether the base could not be resolved at the last load: the next change reloads everything. */
+      let unavailable = baseUnavailable(errors);
 
       // `watcher` is only set by `astro dev`: a build or a sync fails on any invalid
       // recipe, the dev server logs the located errors (above) and keeps running.
@@ -230,13 +321,24 @@ export function gramLoader(options: GramLoaderOptions): Loader {
       // recipe watching it yet. The queue serialises the reloads.
       let queue = Promise.resolve();
       const onEvent = (event: 'add' | 'change' | 'unlink', path: string) => {
-        const file = toPosixRelative(baseDir, path);
-        const newRecipe = event === 'add' && file.endsWith('.gram') && !file.startsWith('../') && !isAbsolute(file);
-        if (!dependents.has(file) && !newRecipe && file !== GRAM_CONFIG_FILE) return;
+        const inside = watchedPathInside(baseDir, path);
+        const insideBase = inside !== undefined;
+        const file = inside ?? toPosixRelative(baseDir, path);
+        const newRecipe = event === 'add' && file.endsWith('.gram') && insideBase;
+        // While the base is unavailable, any file appearing under it may be the base coming back.
+        if (!(unavailable && insideBase) && !dependents.has(file) && !newRecipe && file !== GRAM_CONFIG_FILE) return;
         const label = toPosixRelative(root, path);
         queue = queue.then(async () => {
           try {
             const configErrors = await readConfig();
+            // The base became unavailable, or available again: everything is reloaded, or dropped.
+            if (unavailable || baseUnavailable(configErrors)) {
+              const reloadErrors = await loadAll(configErrors);
+              unavailable = baseUnavailable(reloadErrors);
+              if (reloadErrors.length === 0) context.logger.info(`Reloaded Gram recipes after a change to ${label}`);
+              else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
+              return;
+            }
             const affected = new Set(dependents.get(file));
             for (const [recipe, state] of recipeStates) {
               if (state.duplicate) affected.add(recipe);
@@ -254,7 +356,7 @@ export function gramLoader(options: GramLoaderOptions): Loader {
             else context.logger.warn(`${countFiles(reloadErrors)} could not be reloaded after a change to ${label}`);
           } catch (error) {
             context.logger.error(
-              `Failed to reload Gram recipes after a change to ${label}: ${(error as Error).message}`,
+              `Failed to reload Gram recipes after a change to ${label}: ${withoutRoot((error as Error).message, root)}`,
             );
           }
         });
@@ -266,6 +368,34 @@ export function gramLoader(options: GramLoaderOptions): Loader {
   };
 }
 
+/** An unexpected error's message with the project root, an absolute path, written as `.`. */
+function withoutRoot(message: string, root: string): string {
+  return message.replaceAll(root.endsWith(sep) ? root.slice(0, -1) : root, '.');
+}
+
+/**
+ * Why the base directory cannot be listed, or `undefined` when it can. Without the absolute path,
+ * which diagnostics never show: the error code only.
+ */
+async function listingError(baseDir: string): Promise<GramDiagnostic | undefined> {
+  try {
+    await (await opendir(baseDir)).close();
+    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return errorDiagnostic(
+      'ASTRO_GRAM_BASE_UNAVAILABLE',
+      `The base directory cannot be listed${code === undefined ? '' : ` (${code})`}.`,
+      { file: '.' },
+    );
+  }
+}
+
+/** Whether the config read reported a base directory that cannot be resolved (`config.ts`). */
+function baseUnavailable(diagnostics: readonly GramDiagnostic[]): boolean {
+  return diagnostics.some((d) => d.code === 'ASTRO_GRAM_BASE_UNAVAILABLE');
+}
+
 interface RecipeState {
   /** Paths, relative to the base directory, whose change must recompile this file. */
   watched: ReadonlySet<string>;
@@ -273,6 +403,10 @@ interface RecipeState {
   id?: string;
   /** Whether the recipe was refused because another file holds its id: retried on every dev reload. */
   duplicate: boolean;
+}
+
+function imageDirectories(context: LoaderContext, base: string): ImageDirectories {
+  return astroDirectories(context.config, base);
 }
 
 interface FileToSync {
@@ -295,7 +429,8 @@ interface SyncedFile extends Omit<RecipeState, 'id'> {
 /**
  * Compiles one recipe and stores it. An invalid recipe logs its located errors
  * and leaves the store untouched: like Astro's glob loader, a failed reload keeps
- * the last valid version of the entry.
+ * the last valid version of the entry (unless its image is now refused,
+ * `keptEntry` in `gramLoader`).
  */
 async function syncFile(
   context: LoaderContext,
@@ -303,18 +438,32 @@ async function syncFile(
   { baseDir, file, prefix, previousId, owners, config }: FileToSync,
 ): Promise<SyncedFile> {
   const entry = resolve(baseDir, file);
+  // Astro resolves the recipe's image from the path stored as `filePath`: one it reads as
+  // another file would let Vite import an image from anywhere, past every check below.
+  if (!astroFindsFilePath(context.config.root, `${prefix}${file}`, entry)) {
+    const diagnostics = [
+      errorDiagnostic(
+        'ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED',
+        'Astro cannot locate this recipe from its path: a `%` escape, `?` or `#` in a folder or file name makes it read another path; rename it.',
+        { file },
+      ),
+    ];
+    logDiagnostics(context, diagnostics, prefix);
+    return { diagnostics, watched: new Set([file]), duplicate: false, id: undefined };
+  }
   const compiled = await compileGramFile(entry, { root: baseDir, paths: config.paths });
   const { recipe, source, dependencies, missing } = compiled;
   const diagnostics = options.failOnWarning ? compiled.diagnostics.map(asError) : compiled.diagnostics;
   // The image's bytes are Astro's: the entry stores its path, `image()` imports it through Vite.
-  // Its appearance or removal decides whether the recipe is valid, so it is watched.
-  const image = await recipeImage(recipe, entry, file, source);
+  // Its appearance or removal decides whether the recipe is valid, so it is watched when it lies
+  // inside the base; a `/…` file of the public directory or elsewhere in the project is not.
+  const image = await recipeImage(recipe, entry, file, source, imageDirectories(context, baseDir));
   if (image.diagnostic) diagnostics.push(image.diagnostic);
   const watched = new Set([
     file,
     ...dependencies.map((d) => d.path),
     ...missing,
-    ...(image.file ? [toPosixRelative(baseDir, image.file)] : []),
+    ...(image.file && isInside(baseDir, image.file) ? [toPosixRelative(baseDir, image.file)] : []),
     // Its `paths:` aliases decide what `@use` resolves to.
     GRAM_CONFIG_FILE,
   ]);
@@ -387,8 +536,6 @@ async function syncFile(
 
   logDiagnostics(context, diagnostics, prefix);
   if (hasError(diagnostics) || langRejected) return { diagnostics, watched, duplicate, id: undefined };
-  const result = { diagnostics, watched, duplicate, id };
-
   // Like the glob loader, an entry whose id changed leaves its previous id.
   if (previousId !== undefined && previousId !== id) context.store.delete(previousId);
 
@@ -430,7 +577,24 @@ async function syncFile(
   // inputs and parsed data are unchanged is a no-op.
   const digest = context.generateDigest({ inputDigest, data });
   context.store.set({ id, data, filePath, digest, rendered });
-  return result;
+  return { diagnostics, watched, duplicate, id };
+}
+
+/**
+ * Whether a stored `data.image`, which Vite imports relative to the recipe, is the value the
+ * current rules accept for the recipe's `image`: the accepted value itself or, for a missing
+ * file, a relative path to it. A value an earlier astro-gram stored as written (a bare name Vite
+ * resolves as an alias or a package) is not. A schema that drops `data.image` imports nothing.
+ */
+function storesImage(stored: unknown, entry: string, image: RecipeImage): boolean {
+  if (stored === undefined) return true;
+  if (image.diagnostic === undefined) return stored === image.src;
+  return (
+    typeof stored === 'string' &&
+    stored.startsWith('.') &&
+    image.file !== undefined &&
+    resolve(dirname(entry), stored) === image.file
+  );
 }
 
 function logDiagnostics(context: LoaderContext, diagnostics: readonly GramDiagnostic[], prefix: string): void {

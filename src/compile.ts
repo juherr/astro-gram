@@ -5,7 +5,6 @@
 // See LICENSE-EXCEPTIONS.md for the additional permissions
 // granted under Section 7 of the GPLv3.
 
-import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import { compile, type Warning } from '@gram-lang/kitchen';
 import {
@@ -18,8 +17,9 @@ import {
   type ModuleHost,
 } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
+import { decodeUtf8, openRoot } from './confinement.ts';
 import { locate, type GramDiagnostic } from './diagnostics.ts';
-import { comparePaths, isInside, toPosixRelative } from './paths.ts';
+import { comparePaths, toPosixRelative } from './paths.ts';
 
 /**
  * The compiled recipe as stored in a content collection: the official
@@ -80,6 +80,17 @@ export interface CompiledGramFile {
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
+/** The adapter's refusals of a path whose canonical path is, or became, outside the root. */
+const OUTSIDE: ReadonlySet<string> = new Set(['outside-lexical', 'outside-real', 'outside-after-open']);
+/** The adapter's refusals of a path it could not check: neither missing nor outside. */
+const UNVERIFIABLE: ReadonlySet<string> = new Set([
+  'loop',
+  'invalid',
+  'unreadable',
+  'identity-changed',
+  'link-refused',
+]);
+
 /**
  * Compiles one `.gram` file with the official Gram pipeline (the same one as
  * `gram build`): module graph, composition, compilation. Parse errors do not
@@ -91,21 +102,28 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
   const sources = new Map<string, string>();
   const requested = new Set<string>();
   const toRelative = (uri: string): string => (isAbsolute(uri) ? toPosixRelative(root, uri) : uri);
-  // Gram confines `@use` paths lexically; symbolic links are only resolved here, against the real root.
-  const realRoot = await realpath(root).catch(() => root);
+  // Gram confines `@use` paths lexically; symbolic links are resolved by the confinement adapter,
+  // against the canonical root. A root that cannot be resolved throws a `RootUnavailableError`.
+  const confined = await openRoot(root);
   /** Files refused because their real path lies outside the root. */
   const outside = new Set<string>();
+  /** Files refused because they are not regular files (a directory, a FIFO). */
+  const notFiles = new Set<string>();
+  /** Files that could not be checked (a link loop, a permission…), with the error code. */
+  const unverifiable = new Map<string, string | undefined>();
 
   const host: ModuleHost = {
     resolve: (specifier, fromUri) => resolveProjectPath(specifier, fromUri, root, options.paths),
     read: async (uri) => {
       requested.add(uri);
-      const real = await realpath(uri);
-      if (!isInside(realRoot, real)) {
-        outside.add(uri);
-        throw new Error(`${uri} is outside the base directory`);
+      const read = await confined.readFile(uri, 'follow-inside');
+      if (read.kind !== 'read') {
+        if (OUTSIDE.has(read.kind)) outside.add(uri);
+        if (read.kind === 'not-file') notFiles.add(uri);
+        if (UNVERIFIABLE.has(read.kind)) unverifiable.set(uri, (read.cause as NodeJS.ErrnoException | undefined)?.code);
+        throw new Error(`${uri} cannot be read (${read.kind})`, { cause: read.cause });
       }
-      const source = await readFile(real, 'utf-8');
+      const source = decodeUtf8(read.bytes);
       sources.set(uri, source);
       return source;
     },
@@ -127,6 +145,20 @@ export async function compileGramFile(filePath: string, options: CompileGramFile
         reported.add(target);
         const message = `"${toRelative(target)}" leads outside the base directory through a symbolic link: only files inside it are read.`;
         return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_OUTSIDE_ROOT', message }];
+      }
+      if (target !== undefined && notFiles.has(target)) {
+        if (reported.has(target)) return [];
+        reported.add(target);
+        const message = `"${toRelative(target)}" is not a regular file (a directory, a FIFO or a device): only regular files are read.`;
+        return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_NOT_FILE', message }];
+      }
+      if (target !== undefined && unverifiable.has(target)) {
+        if (reported.has(target)) return [];
+        reported.add(target);
+        // The error code only: a system message names absolute paths.
+        const code = unverifiable.get(target);
+        const message = `"${toRelative(target)}" could not be checked${code === undefined ? '' : ` (${code})`}: only files whose place in the base directory is verified are read.`;
+        return [{ ...diagnostic, severity: 'error', code: 'ASTRO_GRAM_PATH_UNREADABLE', message }];
       }
       return [{ ...diagnostic, message: relativizeMessage(warning.message, root) }];
     },

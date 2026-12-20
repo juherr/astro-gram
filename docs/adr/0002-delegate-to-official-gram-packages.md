@@ -9,7 +9,7 @@ tags:
   - upstream
 status: accepted
 created: 2026-12-05
-updated: 2026-12-07
+updated: 2026-12-12
 author: Julien Herr
 project: astro-gram
 technologies:
@@ -142,5 +142,21 @@ In place since the first loader commit `b40c307` (2026-12-05) and stated as a co
 
 **Summary:** ADR recorded from existing documentation and commits; compliance of the whole
 source tree not audited.
+
+**Action Required:** Audit `src/` against the decision at the next review.
+
+### 2026-12-12
+
+**Status:** Pending
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| `@gram-lang/*` floor (*Consequences*: `^1.6.2`) | `package.json` | - | superseded: the floor is `^1.6.4`, the first Gram release whose packages ship their license files |
+| No systematic audit of `src/` for local domain logic yet | `src/` | - | pending |
+
+**Summary:** The floor named in *Consequences* is now `^1.6.4`; the decision is unchanged. The
+source tree audit is still open.
 
 **Action Required:** Audit `src/` against the decision at the next review.

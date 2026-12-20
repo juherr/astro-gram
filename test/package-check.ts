@@ -44,6 +44,7 @@ export const REQUIRED_FILES = [
   'LICENSE',
   'LICENSE-EXCEPTIONS.md',
   'LICENSE-MIT',
+  'THIRD-PARTY-NOTICES.txt',
   'CHANGELOG.md',
 ];
 

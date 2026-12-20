@@ -16,6 +16,8 @@ import {
   metricsView,
   moduleLabel,
   resolveLang,
+  stepOrdinal,
+  stepOrdinals,
   stepSections,
 } from '../../src/view.ts';
 import { fixturesDir } from '../helpers.ts';
@@ -144,6 +146,58 @@ describe('componentIdPrefix', () => {
     expect(componentIdPrefix(recipe('brioche'), { component: 'steps', locals })).toBe('astro-gram-brioche');
   });
 
+  it('shares a prefix between the instances of different sections of one recipe', () => {
+    const locals = {};
+    const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
+
+    expect([steps(0), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain']);
+    // A second copy of a section, or the whole recipe after a section, gets the next prefix.
+    expect(steps(0)).toBe('astro-gram-pain-2');
+    expect(steps()).toBe('astro-gram-pain-3');
+  });
+
+  it('never shares a prefix between sections of different recipes whose ids give the same prefix', () => {
+    const locals = {};
+    const first = componentIdPrefix(recipe('pain/blanc'), { component: 'steps', locals, section: 0 });
+    const second = componentIdPrefix(recipe('pain blanc'), { component: 'steps', locals, section: 1 });
+    const third = componentIdPrefix(recipe('pain/blanc'), { component: 'steps', locals, section: 1 });
+
+    expect([first, second, third]).toEqual([
+      'astro-gram-pain-blanc',
+      'astro-gram-pain-blanc-2',
+      'astro-gram-pain-blanc',
+    ]);
+  });
+
+  it('tells recipes without an entry id apart by their object', () => {
+    const locals = {};
+    const a = recipe(undefined, 'pain');
+    const b = recipe(undefined, 'pain');
+
+    expect(componentIdPrefix(a, { component: 'steps', locals, section: 0 })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(b, { component: 'steps', locals, section: 1 })).toBe('astro-gram-pain-2');
+    expect(componentIdPrefix(a, { component: 'steps', locals, section: 1 })).toBe('astro-gram-pain');
+  });
+
+  it('suffixes a section shown after the whole recipe', () => {
+    const locals = {};
+    const steps = (section?: number) => componentIdPrefix(recipe('pain'), { component: 'steps', locals, section });
+
+    expect([steps(), steps(1)]).toEqual(['astro-gram-pain', 'astro-gram-pain-2']);
+  });
+
+  it('gives a composition one prefix free for every component type it names', () => {
+    const locals = {};
+    componentIdPrefix(recipe('pain'), { component: 'steps', locals, section: 0 });
+    componentIdPrefix(recipe('pain'), { component: 'ingredients', locals });
+
+    expect(componentIdPrefix(recipe('pain'), { component: ['metrics', 'ingredients', 'steps'], locals })).toBe(
+      'astro-gram-pain-2',
+    );
+    expect(componentIdPrefix(recipe('pain'), { component: 'metrics', locals })).toBe('astro-gram-pain');
+    expect(componentIdPrefix(recipe('pain'), { component: 'steps', locals })).toBe('astro-gram-pain-3');
+  });
+
   it('keeps an explicit idPrefix as given, never suffixed', () => {
     const locals = {};
     const first = componentIdPrefix(recipe('pain'), { component: 'steps', locals, idPrefix: 'mon/pain' });
@@ -198,6 +252,39 @@ describe('componentIdPrefix', () => {
 });
 
 describe('ingredientGroups', () => {
+  describe('of one section', () => {
+    it('lists only that section, matched by its index in the recipe', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+
+      const groups = ingredientGroups(recipe, { group: 'section', lang: 'en', section: 1 });
+
+      expect(groups).toEqual([
+        { title: 'Bake', items: [{ kind: 'reference', name: 'dough', quantity: '', optional: false }] },
+      ]);
+    });
+
+    it('counts a composed section among the sections', async () => {
+      const recipe = await compile('modular.gram');
+
+      expect(ingredientGroups(recipe, { group: 'section', lang: 'en', section: 0 }).map((g) => g.title)).toEqual([
+        'Sauce',
+      ]);
+      expect(ingredientGroups(recipe, { group: 'section', lang: 'en', section: 1 }).map((g) => g.title)).toEqual([
+        'Pasta',
+      ]);
+    });
+
+    it('refuses an index outside the recipe and a section of the shopping list', async () => {
+      const recipe = await compile('kitchen-sink.gram');
+
+      expect(() => ingredientGroups(recipe, { group: 'section', lang: 'en', section: 2 })).toThrow(
+        /section 2.*2 sections/,
+      );
+      expect(() => ingredientGroups(recipe, { group: 'section', lang: 'en', section: -1 })).toThrow(/section -1/);
+      expect(() => ingredientGroups(recipe, { group: 'recipe', lang: 'en', section: 0 })).toThrow(/group "section"/);
+    });
+  });
+
   it('lists the ingredients of each section, aggregated by Gram, with registry names', async () => {
     const recipe = await compile('kitchen-sink.gram');
 
@@ -361,13 +448,69 @@ describe('ingredientGroups optionality (#75)', () => {
     ]);
   });
 
-  it('keeps an entry required when one of its usage ids cannot be resolved', async () => {
+  it("reads the marker from Gram's entry, not from the mentions", async () => {
+    // astro-gram no longer works the flag out from the mentions (#151): what Gram says is shown.
     const recipe = structuredClone(await compileOptional('mixed.gram'));
     const cream = recipe.shopping_list.find((item) => item.id === 'cream');
-    if (!cream || !('_usageIds' in cream)) throw new Error('cream has no usage ids');
-    cream._usageIds = [...(cream._usageIds ?? []), 'unknown'];
+    if (!cream || !('modifiers' in cream)) throw new Error('cream has no modifiers');
+    cream.modifiers = [];
 
     expect(rows(recipe, 'recipe')[0]).toContainEqual(['cream', '75 ml', false]);
+  });
+
+  it('marks an entry by its own mentions: preparations, composites, alternatives and an unmeasured repeat', async () => {
+    const recipe = await compileOptional('preparations.gram');
+
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['flour', '170 g', false],
+        ['nuts', '30 g', true],
+        ['lemon', '2', false],
+        [
+          ['butter', '10 g', true],
+          ['margarine', '10 g', true],
+        ],
+      ],
+    ]);
+    // `@?zest{1 tsp}` and `@zest{}` stay two entries (measured, unmeasured): each is read from its own mention.
+    expect(rows(recipe, 'section')).toEqual([
+      [
+        ['flour', '100 g', false],
+        ['flour', '50 g + 20 g', true],
+        ['zest', '1 tsp', true],
+        [
+          ['butter', '10 g', true],
+          ['margarine', '10 g', true],
+        ],
+        ['zest', '', false],
+        ['nuts', '30 g', true],
+      ],
+    ]);
+  });
+
+  it('marks a composite optional in every section where each of its mentions is, and buys its parent', async () => {
+    const recipe = await compileOptional('composite.gram');
+
+    // Each section lists the zest it takes from the lemon, optional as written,
+    // the unmeasured `@?zest{}` as an entry of its own.
+    expect(rows(recipe, 'section')).toEqual([
+      [
+        ['zest', '1 tsp', true],
+        ['sugar', '50 g', false],
+      ],
+      [
+        ['zest', '2 tsp', true],
+        ['zest', '', true],
+      ],
+    ]);
+    // The shopping list buys the parent, once per composite mention. Gram keeps
+    // no marker on a parent (its `<@lemon{1}` takes no `?`), so the lemon is required.
+    expect(rows(recipe, 'recipe')).toEqual([
+      [
+        ['sugar', '50 g', false],
+        ['lemon', '3', false],
+      ],
+    ]);
   });
 
   it('keeps the per-section lists as they were', async () => {
@@ -399,6 +542,27 @@ describe('ingredientGroups optionality (#75)', () => {
 });
 
 describe('stepSections', () => {
+  it('tells an ingredient from a piece of cookware that shares its id, as Gram does', async () => {
+    // `@pan{1}` (bread) beside `#pan` (the tin): the registry cannot tell them apart, the section can.
+    const view = stepSections(await compile('same-id.gram'), { lang: 'en' });
+    const parts = view.sections[0]?.blocks.flatMap((block) => (block.kind === 'steps' ? block.steps : []))[0]?.parts;
+    const kinds = (parts ?? [])
+      .filter((part) => part.kind !== 'text')
+      .map((part) =>
+        part.kind === 'alternative'
+          ? `alternative(${part.options.map((option) => option.kind).join(', ')})`
+          : part.kind,
+      );
+
+    expect(kinds).toEqual([
+      'cookware',
+      'ingredient',
+      'alternative(cookware, cookware)',
+      'alternative(ingredient, ingredient)',
+    ]);
+    expect(parts).toContainEqual(expect.objectContaining({ kind: 'ingredient', name: 'pan', quantity: '1' }));
+  });
+
   it('splits each section into steps and standalone comments, numbered as the renderer numbers them', async () => {
     const view = stepSections(await compile('kitchen-sink.gram'), { lang: 'en' });
 
@@ -511,6 +675,107 @@ describe('stepSections', () => {
   });
 });
 
+describe('names that Object.prototype also holds (#112)', () => {
+  const prototypeRoot = join(fixturesDir, 'prototype-names');
+  const load = async (file: string) =>
+    (await compileGramFile(join(prototypeRoot, file), { root: prototypeRoot })).recipe;
+  const parts = (recipe: GramRecipeData) =>
+    stepSections(recipe, { lang: 'en' }).sections.flatMap((section) =>
+      section.blocks.flatMap((block) => (block.kind === 'steps' ? block.steps.flatMap((step) => step.parts) : [])),
+    );
+  const tokens = (recipe: GramRecipeData) =>
+    parts(recipe)
+      .filter((part) => part.kind !== 'text')
+      .map((part) => ({ kind: part.kind, name: 'name' in part ? part.name : undefined }));
+
+  it('keeps an ingredient named `constructor` an ingredient, by its own name', async () => {
+    const recipe = await load('ingredients.gram');
+
+    expect(tokens(recipe)).toEqual([
+      { kind: 'ingredient', name: 'constructor' },
+      { kind: 'ingredient', name: 'toString' },
+      { kind: 'ingredient', name: '__proto__' },
+      { kind: 'ingredient', name: 'hasOwnProperty' },
+      { kind: 'ingredient', name: 'flour' },
+      { kind: 'cookware', name: 'bowl' },
+    ]);
+    expect(parts(recipe)[1]).toMatchObject({ kind: 'ingredient', name: 'constructor', quantity: '1 g' });
+    const entries = ingredientGroups(recipe, { group: 'recipe', lang: 'en' }).flatMap((group) => group.items);
+    expect(entries.map((item) => item.name)).toEqual([
+      'constructor',
+      'toString',
+      '__proto__',
+      'hasOwnProperty',
+      'flour',
+    ]);
+  });
+
+  it('names cookware called `constructor` by its own registry entry', async () => {
+    const recipe = await load('cookware.gram');
+
+    expect(tokens(recipe)).toEqual([
+      { kind: 'ingredient', name: 'flour' },
+      { kind: 'cookware', name: 'constructor' },
+      { kind: 'cookware', name: 'toString' },
+      { kind: 'cookware', name: '__proto__' },
+      { kind: 'cookware', name: 'hasOwnProperty' },
+      { kind: 'cookware', name: 'bowl' },
+    ]);
+  });
+
+  it('names a section output and its reference called `constructor`', async () => {
+    const view = stepSections(await load('intermediate.gram'), { lang: 'en' });
+
+    expect(view.sections[0]?.output).toBe('constructor');
+    expect(tokens(await load('intermediate.gram'))).toContainEqual({ kind: 'reference', name: 'constructor' });
+  });
+
+  it('falls back on the token itself when the registry has no own entry', () => {
+    const view = stepSections(synthetic([{ id: 'constructor', qty: 1 }, ' and ', { id: 'toString' }]), { lang: 'en' });
+    const block = view.sections[0]?.blocks[0];
+    const stepParts = block?.kind === 'steps' ? block.steps[0]?.parts : undefined;
+
+    expect(stepParts?.filter((part) => part.kind !== 'text')).toMatchObject([
+      { kind: 'ingredient', name: 'constructor' },
+      { kind: 'ingredient', name: 'toString' },
+    ]);
+  });
+
+  describe('a token whose id is `constructor`, with an empty registry', () => {
+    const step = (content: unknown[]) => {
+      const block = stepSections(synthetic(content), { lang: 'en' }).sections[0]?.blocks[0];
+      return block?.kind === 'steps' ? block.steps[0] : undefined;
+    };
+
+    it('names cookware by its id', () => {
+      expect(step([{ type: 'cookware', id: 'constructor' }])?.parts[0]).toMatchObject({
+        kind: 'cookware',
+        name: 'constructor',
+      });
+    });
+
+    it('names a reference by its id', () => {
+      expect(step([{ type: 'reference', id: 'constructor' }])?.parts[0]).toMatchObject({
+        kind: 'reference',
+        name: 'constructor',
+      });
+    });
+
+    it('names the parent of a composite by its id', () => {
+      const composite = { parent: 'constructor', quantity: 1, unit: 'g' };
+
+      expect(step([{ id: 'flour', composite }])?.parts[0]).toMatchObject({
+        kind: 'ingredient',
+        parent: '1 g constructor',
+      });
+    });
+
+    it('names a declared result by its id', () => {
+      expect(step(['Mix', { type: 'declaration', id: 'constructor' }])?.results).toEqual(['constructor']);
+    });
+  });
+});
+
 /** A recipe of one untitled section whose single step holds `content`, plus an unknown block. */
 function synthetic(content: unknown[]): GramRecipeData {
   return {
@@ -580,6 +845,69 @@ describe('a Gram function that throws', () => {
     });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/Bread.*formatUsageQuantity|formatUsageQuantity.*Bread/);
+  });
+});
+
+describe('stepSections of one section', () => {
+  it('keeps the recipe-wide ordinals and the section-local numbers', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const all = stepSections(recipe, { lang: 'en' });
+
+    const { sections } = stepSections(recipe, { lang: 'en', section: 1 });
+
+    expect(sections).toEqual([all.sections[1]]);
+    const block = sections[0]?.blocks.find((b) => b.kind === 'steps');
+    expect(block?.kind === 'steps' && block.steps.map((step) => [step.number, step.ordinal])).toEqual([
+      [1, 4],
+      [2, 5],
+    ]);
+  });
+
+  it('collects the notes of that section only', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(stepSections(recipe, { lang: 'en', section: 0 }).notes).toEqual(['an inline note']);
+    expect(stepSections(recipe, { lang: 'en', section: 1 }).notes).toEqual([]);
+  });
+
+  it('refuses an index outside the recipe', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(() => stepSections(recipe, { lang: 'en', section: 2 })).toThrow(/section 2.*2 sections/);
+    expect(() => stepSections(recipe, { lang: 'en', section: 0.5 })).toThrow(/section 0.5/);
+  });
+});
+
+describe('tokenKind failing on a malformed section', () => {
+  // Gram's `tokenKind` (1.7.0 and 1.7.1) throws `items is not iterable` on a cookware alternative without options.
+  const recipe = () => {
+    const data = { ...synthetic([{ id: 'flour', qty: 500, unit: 'g' }]), title: 'Bread' } as GramRecipeData;
+    (data.sections[0] as unknown as { cookware: unknown[] }).cookware = [{ type: 'alternative', id: 'pan' }];
+    return data;
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('fails the build with a GramRenderError naming tokenKind', () => {
+    vi.stubEnv('DEV', false);
+
+    expect(() => stepSections(recipe(), { lang: 'en' })).toThrow(
+      expect.objectContaining({ code: 'ASTRO_GRAM_RENDER_ERROR', recipe: 'Bread', gramFunction: 'tokenKind' }),
+    );
+  });
+
+  it('warns in dev and shows the token as text', () => {
+    vi.stubEnv('DEV', true);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const block = stepSections(recipe(), { lang: 'en' }).sections[0]?.blocks[0];
+
+    expect(block?.kind === 'steps' && block.steps[0]?.parts[0]?.kind).toBe('text');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/tokenKind.*Bread/);
   });
 });
 
@@ -670,5 +998,31 @@ describe('metricsView', () => {
     ]);
     delete (recipe as Partial<GramRecipeData>).schedule;
     expect(metricsView(recipe, { lang: 'en', durations: 'computed' })).toEqual([]);
+  });
+});
+
+describe('stepOrdinals', () => {
+  it('numbers the steps across sections from 1, comments left out', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const steps = recipe.sections.flatMap((section) => section.steps.filter((step) => step.type === 'step'));
+
+    expect([...stepOrdinals(recipe).values()]).toEqual(steps.map((_, i) => i + 1));
+    expect(steps.map((step) => stepOrdinals(recipe).get(step))).toEqual(steps.map((_, i) => i + 1));
+  });
+
+  it('recomputes from the recipe as it is on every call, with no cache', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+    const before = stepOrdinals(recipe).size;
+    const first = recipe.sections[0]?.steps.find((step) => step.type === 'step');
+    recipe.sections[0]?.steps.unshift({ ...first } as (typeof recipe.sections)[number]['steps'][number]);
+
+    expect(stepOrdinals(recipe).size).toBe(before + 1);
+    expect(stepOrdinals(recipe).get(first)).toBe(2);
+  });
+
+  it('throws for a step it did not number instead of returning a silent 0', async () => {
+    const recipe = await compile('kitchen-sink.gram');
+
+    expect(() => stepOrdinal(stepOrdinals(recipe), { type: 'step' })).toThrow(/has no ordinal/);
   });
 });

@@ -82,4 +82,22 @@ ${await render(GramSteps, props)}
       expect(await a11yFindings(page(articles.join('\n'), { lang }))).toEqual([]);
     });
   }
+
+  for (const fixture of fixtures) {
+    it(`${fixture} shown one section at a time, each titled by the page, has no finding`, async () => {
+      const r = recipe(fixture);
+      const sections = await Promise.all(
+        r.sections.map(async (section, index) => {
+          const props = { recipe: r, section: index, headingLevel: 3 } as const;
+          return `<section>
+<h2>${section.title ?? `${fixture} ${index + 1}`}</h2>
+${await render(GramIngredients, props)}
+${await render(GramSteps, props)}
+</section>`;
+        }),
+      );
+
+      expect(await a11yFindings(page(sections.join('\n'), { title: r.title ?? fixture }))).toEqual([]);
+    });
+  }
 });

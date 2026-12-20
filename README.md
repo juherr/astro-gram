@@ -4,8 +4,8 @@ Load, compile and render [Gram](https://gram-lang.org) recipes (`.gram` files) i
 [Astro](https://astro.build) content collections, at build time, with the official Gram
 packages.
 
-> **Status: pre-release.** Not published to npm. Licensed under GPL-3.0-or-later
-> (see [Licensing](#licensing)).
+> **Status: public release (0.3.0)**, published on npm with provenance (see
+> [Installation](#installation)). Licensed under GPL-3.0-or-later (see [Licensing](#licensing)).
 
 ## Features
 
@@ -18,7 +18,16 @@ packages.
   does for Markdown.
 - Build errors name the file, line and column of every invalid recipe. In `astro dev`, an invalid
   recipe logs the same located errors and is skipped (or keeps its last valid version) instead
-  of stopping the server.
+  of stopping the server. The image the kept entry names is resolved again, as Vite would
+  import it now, both after a failed reload and when `astro dev` starts on a recipe that fails
+  over the entry a previous run stored: the entry is removed if that image is refused (it, or a
+  folder above it, now leads through a symbolic link out of `base`, or out of the public
+  directory or the project for a `/…` image, a public file included that now shadows a project
+  file) or missing, unless it is a missing relative image. It is removed too when the current
+  rules would not have stored it: a recipe path Astro reads as another file, or a `data.image`
+  an earlier astro-gram stored as written (a bare name Vite resolved as an alias or a package).
+  A removed entry comes back when the recipe is edited after the image is fixed. A `/…` image
+  outside `base` is not watched: it is checked again only when its recipe reloads.
 - In dev, a change recompiles only the changed recipe and the recipes that import the changed
   file, directly or through other imports.
 - `<GramRecipe>`: the complete recipe as static HTML, no client-side JavaScript.
@@ -37,7 +46,7 @@ packages.
 |---|---|---|
 | Node.js | `engines`: ≥ 22.23.4 | Node 26 (`mise.toml`); the whole test suite on exactly Node 22.23.4 (`engines-floor` job) |
 | Astro | peer dependency `^7.4.0` | the lockfile's version and, in the packaged-build test, the latest 7.x; exactly 7.4.0 (`dependencies-floor` job) |
-| Gram (`@gram-lang/*`) | dependencies `^1.6.2` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.6.2 (`dependencies-floor` job) |
+| Gram (`@gram-lang/*`) | dependencies `^1.7.1` | the lockfile's version and, in the packaged-build test, the latest 1.x; exactly 1.7.1 (`dependencies-floor` job) |
 | Package manager of the site | npm, Bun, pnpm | the packaged-build test installs the tarball with each (npm bundled with Node, Bun and pnpm at their `mise.toml` versions) and builds the site; pnpm in its default, strict layout, which the test asserts; the `dependencies-floor` job with npm only |
 
 The `dependencies-floor` job runs `test/integration/packaged-build.test.ts` on Node 22.23.4 with
@@ -73,17 +82,86 @@ Update policy:
 
 ## Installation
 
-With npm, Bun or pnpm:
+Install it from npm with the site's package manager:
 
 ```bash
-npm install astro-gram
-bun add astro-gram
-pnpm add astro-gram
+# One of these:
+npm install astro-gram   # npm
+bun add astro-gram       # Bun
+pnpm add astro-gram      # pnpm
 ```
+
+The private releases 0.1.0 and 0.2.0 were never published: they were delivered as checksummed
+tarballs ([docs/private-delivery.md](docs/private-delivery.md)).
 
 `astro` is a peer dependency (`^7.4`): an Astro site already has it, otherwise install it
 alongside. Node.js ≥ 22.23.4 (see [Requirements](#requirements)). pnpm needs no hoisting setting:
-the `@gram-lang/*` packages resolve from astro-gram's own dependencies.
+the loader resolves the `@gram-lang/*` packages from astro-gram's own dependencies.
+
+**Audit the site's own lockfile before deploying.** astro-gram's security checks scan its own
+lockfile, not the site's, and its root `overrides` do not travel with the package: npm, Bun and
+pnpm apply overrides only from the project they install in, so a site that installs astro-gram
+(tarball or registry) resolves its own tree. One case is known: astro-gram overrides `css-what`
+to 8.1.0 in its own root ([#155](https://github.com/juherr/astro-gram/pull/155)), because
+Astro's `svgo` 4.1.0 pulls `css-select` 6, which asks for `css-what` `^7.0.0`, and css-what 7.0.0
+carries GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (fixed in 8.1.0). A site
+may still resolve css-what 7.0.0 through its own Astro tree. Audit the lockfile the site actually
+has, with its package manager or with [OSV-Scanner](https://github.com/google/osv-scanner)
+(installed separately):
+
+```bash
+# One of these, with the site's package manager:
+npm audit                                              # npm (package-lock.json)
+bun audit                                              # Bun (bun.lock)
+pnpm audit                                             # pnpm (pnpm-lock.yaml)
+# Or, for any of the three lockfiles:
+osv-scanner scan source --lockfile package-lock.json   # or bun.lock, pnpm-lock.yaml
+```
+
+Only if the audit reports it, and until upstream is fixed, add a root override in the site and
+install again: `"overrides": { "css-what": "^8.1.0" }` in the site's `package.json` for npm and
+Bun (Bun also reads `"resolutions"`), or, for pnpm, `overrides:` with `css-what: ^8.1.0` in
+`pnpm-workspace.yaml`: pnpm 12 ignores a `pnpm.overrides` field in `package.json` and only warns.
+These were checked with npm 11.20.0, Bun 1.4.5 and pnpm 12.26.0. Deploy once the site's security check comes back clean, or with
+an exception documented explicitly for that advisory (what it affects in the site, why it is
+accepted, until when).
+
+**A site that declares its own `@gram-lang/*` packages.** The components and the `json-ld` and
+`meta` helpers run in the pages Astro builds. There, Vite leaves a `@gram-lang/*` import to Node
+whenever the site root resolves the package, so a built page uses the site's copy, not
+astro-gram's (`astro dev` uses astro-gram's). That holds for the imports of astro-gram's sources
+and for those of the Gram packages Vite bundles with them: a pnpm or Bun site that declares only
+`@gram-lang/parser` gets astro-gram's `kitchen` running on the site's `parser`. At another
+version, pages would format quantities differently from the HTML the loader stored and from what
+astro-gram was tested with. Outside `astro dev`, the loader therefore fails with an
+`ASTRO_GRAM_GRAM_VERSION_MISMATCH` error naming each package and both versions when the site root
+resolves any `@gram-lang/*` package of astro-gram's dependency tree at another version. It runs
+when content syncs, so `astro sync` and `astro check` fail too, not only `astro build`. Declare
+the versions astro-gram resolves, or have Vite bundle astro-gram's copies in both environments
+that render pages:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+  vite: {
+    environments: {
+      prerender: { resolve: { noExternal: [/^@gram-lang\//] } },
+      ssr: { resolve: { noExternal: [/^@gram-lang\//] } },
+    },
+  },
+});
+```
+
+The site's own imports of `@gram-lang/*` are then bundled too, from the site's version. The
+top-level `vite.ssr.noExternal` option does not reach the `prerender` environment Astro builds
+static pages in. An `external` entry naming a `@gram-lang/*` package or one of its subpaths, in
+`vite.resolve.external`, `vite.ssr.external` or either environment's `resolve.external`, wins over
+`noExternal` in Vite: the package stays external, so the loader does not count the option for it,
+and the error names that entry. The check reads only the `vite` options above: a custom
+`resolve.alias` or `resolve.dedupe`, and Vite plugins or Astro integrations that change how
+`@gram-lang/*` resolves, are outside what it guarantees. It does not look at what the pages
+import: a site that only shows `render(entry)`, the HTML stored at sync, is refused as well when
+it declares another `@gram-lang/renderer`, and the option above is its way out too.
 
 The two stylesheets are opt-in imports:
 
@@ -224,8 +302,10 @@ attribute." Repeating the title would make screen readers announce it twice. Wri
 when the photo shows more than the title says; for "a simple graphic or photograph", the tree
 asks for "a brief description of the image in a way that conveys that meaning".
 
-The loader copies the value to `data.image` (`meta.image` keeps it as written). To resolve it
-through Astro's image pipeline, declare `gramSchema` as the collection schema: it applies Astro's
+The loader copies the value to `data.image` (`meta.image` keeps it as written). Only that value
+is validated: `data.modules[].meta` holds the frontmatter of imported modules as written,
+unvalidated, so never pass a value from it to `<Image>`. To resolve `data.image` through
+Astro's image pipeline, declare `gramSchema` as the collection schema: it applies Astro's
 `image()` helper, which Astro only hands to a collection schema, never to a loader's.
 
 ```ts
@@ -240,8 +320,12 @@ export const collections = {
 ```
 
 `data.image` is then the `ImageMetadata` of a local file, for `<Image>`, `<Picture>` or
-`getImage()`, or the string of a remote URL, passed through as Astro does. `GramJsonLd` accepts
-either and publishes the absolute URL of the optimized image:
+`getImage()`, or the string of a remote URL, passed through as Astro does. A file of the public
+directory (`/pub.jpg` for `public/pub.jpg`) is the exception: astro-gram accepts the value once
+its checks pass, but Astro's `image()` does not resolve public-directory files, so with
+`gramSchema` the build fails with Astro's `ImageNotFound` error. A site that wants public images
+keeps a string schema (or none) and renders the URL itself. `GramJsonLd` accepts the
+`ImageMetadata` or the remote URL and publishes the absolute URL of the optimized image:
 
 ```astro
 ---
@@ -254,12 +338,48 @@ const alt = recipeMetadata(recipe.data).imageAlt ?? '';
 {typeof image === 'string' ? <img src={image} alt={alt} /> : image && <Image src={image} alt={alt} />}
 ```
 
-A path starting with `.` that points at no file fails `astro build` with an
-`ASTRO_GRAM_IMAGE_NOT_FOUND` error at the line of the key; `astro dev` logs it, skips the recipe
-and loads it once the file appears. A bare file name (`image: crepes.jpg`) that exists next to the
-recipe is read as `./crepes.jpg`, as Astro's `image()` does; any other bare value is left to
-Astro as a Vite alias (`~/assets/crepes.jpg`, `@/…`, `@scope/…`), and a path with one leading
-`/` as a public file. Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
+A path starting with `.` is relative to the recipe file, and so is a bare value
+(`image: images/crepes.jpg` is read as `./images/crepes.jpg`). Either must name an existing file:
+one that points at no file fails `astro build` with an `ASTRO_GRAM_IMAGE_NOT_FOUND` error at the
+line of the key; `astro dev` logs it, skips the recipe and loads it once the file appears. Vite
+aliases and package specifiers (`~/assets/crepes.jpg`, `@/…`, `@scope/…`) are not supported in
+recipes: they fail the same way, since Vite would resolve them against targets the loader cannot
+check. Name a file of the project from its root instead (`/src/assets/crepes.jpg`).
+
+A value other than an http(s) URL may only use letters, digits, spaces and
+`. _ ~ + - , ( ) & @ /`, and never a `..` segment. Anything else, such as a query (`?`), `#`,
+`%` or a backslash, and any value with a `..` segment (`../images/crepes.jpg`,
+`images/../crepes.jpg`, `/../photos/crepes.jpg`), even one that would lead back inside `base`,
+fails `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key,
+before any file is read: Vite would read such a value differently from the checks below. An
+image therefore lies at or below the recipe folder (`./…` or a bare path), or is named from the
+project root (`/src/assets/crepes.jpg`) or the public directory.
+
+A local image must lie inside `base`, symbolic links resolved: a symbolic link pointing outside
+fails `astro build` with
+an `ASTRO_GRAM_IMAGE_OUTSIDE_BASE` error at the line of the key, whether the file exists or not;
+`astro dev` logs it, skips the recipe and does not watch the file. A symbolic link inside `base`
+that resolves inside it is accepted; `astro dev` then watches the link, not its target, so
+editing the target file in place does not reload the recipe. A path with one leading `/` is
+resolved as Vite does: a file of the public directory is a public asset and must lie inside it
+(accepted by astro-gram, though `gramSchema` cannot resolve it, see above),
+a file under the project root (`/src/assets/crepes.jpg`) must lie inside the root, both with
+symbolic links resolved, and an existing absolute filesystem path outside the project fails with
+`ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, as does a link leading out; a `/` path that names no
+such file fails with `ASTRO_GRAM_IMAGE_NOT_FOUND`, and one whose first segment starts with `@`
+(Vite's `/@fs/…`, `/@id/…`) with `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`. Only a missing public file
+falls back to the project root. An image must be a regular file: a directory, a FIFO or a device
+fails with `ASTRO_GRAM_IMAGE_NOT_FILE`, checked without opening it, so a FIFO cannot block the
+build. A path that cannot be checked (a symbolic link loop, a permission refused) fails with
+`ASTRO_GRAM_IMAGE_UNREADABLE`, naming the error code only; it is neither taken for a missing
+file nor looked up in the project root, and `astro dev` drops the entry it kept. See
+[ADR-0012](docs/adr/0012-confine-local-files-to-the-loader-base.md), superseded by
+[ADR-0013](docs/adr/0013-internal-confinement-adapter-and-path-guard.md), which adds the `..`
+refusal, then by
+[ADR-0014](docs/adr/0014-astro-integration-on-path-guard-proposed-upstream.md) and
+[ADR-0017](docs/adr/0017-own-confinement-module-and-astro-extension.md).
+
+Any other URL scheme (`data:`, `javascript:`, `file:`…), a network path
 (`//cdn.example.com/…`, or one starting with a backslash), an http(s) URL that the URL parser
 refuses (`https://` alone, a space in the host) and control characters fail
 `astro build` with an `ASTRO_GRAM_IMAGE_UNSUPPORTED_URL` error at the line of the key; `astro dev`
@@ -272,10 +392,11 @@ path or another scheme.
 | Component | Props |
 |---|---|
 | `GramRecipe` | `recipe` (entry `data`), `lang?`, `options?` (renderer options) |
-| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
+| `GramJsonLd` | `recipe`, `url?`, `image?` (absolute URLs or `ImageMetadata`), `description?` and `author?` (a name or a list of names; default: the `description` and `author` frontmatter keys), `stepIdPrefix?` (the `idPrefix` of the page's `GramSteps`), `datePublished?`, `dateModified?` (ISO 8601 date or date-time string in the profile of [Publication dates](#publication-dates), or `Date`; default: the `published` and `updated` frontmatter keys), `durations?` (`'authored'` or `'computed'`) |
 | `GramMetrics` | `recipe`, `lang?`, `durations?` (`'authored'` or `'computed'`), `labels?` (a label per metric), `idPrefix?` |
-| `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `idPrefix?` |
-| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `idPrefix?` |
+| `GramIngredients` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `group?` (`'section'` or `'recipe'`), `section?` (index of one section), `idPrefix?` |
+| `GramSteps` | `recipe`, `lang?`, `headingLevel?` (1–5, default 2), `quantities?` (`'inline'`, default, or `'none'`), `timerKind?` (default `true`), `section?` (index of one section), `linkedSections?` (with `section`, the other sections on the page), `anchor?` (with `section`, `'heading'`, default, or `'page'`), `idPrefix?` |
+| `GramRecipeView` | `recipe`, `layout?` (`'classic'`, default, `'compact'`, `'inline'` or `'preparations'`), `lang?`, `headingLevel?` (1–4, default 2), `idPrefix?`, `metrics?` (`durations` and `labels` of `GramMetrics`, or `false`), `steps?` (`quantities` and `timerKind` of `GramSteps`); slots `header`, `aside`, `footer` |
 
 The renderer prints every frontmatter key Gram does not know in the recipe's byline. `GramRecipe`
 and `render(entry)` therefore hand it the recipe without astro-gram's own conventions (`image`,
@@ -285,6 +406,17 @@ unknown key is still shown. The stored `data.meta` keeps them all.
 Pass `GramJsonLd` the same image source as the page's `<Image>` or `<img>` (the entry's
 `data.image` for both, as the example does), so the photo the structured data publishes is the
 one the page shows.
+
+Give `GramJsonLd` the page's `url` and, as `stepIdPrefix`, the `idPrefix` of the `GramSteps` on
+that page, and every `HowToStep` gets the `url` of its step (`<url>#<idPrefix>-step-<n>`), the
+anchor link Google recommends. One numbering serves both sides: steps are counted across the
+recipe from 1 by `stepOrdinals()` (`src/view.ts`), which `GramSteps` reads for its ids and the
+structured data for its urls, so a step's url always lands on that step. The url is built with the
+URL API (the page's own fragment replaced, path and query kept and encoded); `stepIdPrefix` must
+be a letter followed by letters, digits, `-` or `_`, which need no escaping in an id or a fragment,
+and `url` an absolute http(s) URL: otherwise the build fails with `ASTRO_GRAM_INVALID_STEP_URL`.
+Without both props the steps carry no `url`. Step `name`, `image` and `video`, which Gram does
+not hold, stay out.
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
@@ -297,9 +429,15 @@ left out, and why).
 adds up, then the name (`600 g farine`). An ingredient marked `@?` in every one of its mentions,
 modules included, ends with the label `GramIngredients` shows, from Gram's UI strings in the
 component language (`1 gousse vanille (optionnel)`, `50-75 g nuts (optional)`); one that is
-also required somewhere stays unmarked. A compound amount is published worked out into one unit
-(`1 cup + 2 tbsp` as `18 tbsp`): the shopping list keeps no authored terms, and Gram's buying
-format would turn `4 cuillères à soupe` into `1/4 cup` (#70). An alternative
+also required somewhere stays unmarked. Amounts are formatted in that language too, the one
+`GramIngredients` resolves without a `lang` prop (the recipe's `language`, then the loader's
+`locale`, then `en`): a recipe without `language` on a `locale: 'fr'` site publishes
+`1,5 dl cream`, while `inLanguage` stays absent. Amounts use Gram's buying format, so they
+match the recipe-wide `GramIngredients` (`group="recipe"`), not necessarily the default
+per-section list: amounts of one ingredient are added up (`1/2 kg` and `100 g` of flour give
+`600 g farine`), a total stays within the units of the recipe's language (`4 c. à s. huile`,
+not cups), and a compound amount follows Gram's buying rules for that language: an English
+recipe publishes `1 cup + 2 tbsp butter`, a French one `18 tbsp beurre` (#70). An alternative
 (`@butter{20 g}|@margarine{20 g}`) stays one entry, as `GramIngredients` shows it: each option
 with its own amount and optional label, joined with Gram's localized `or`
 (`20 g butter or 20 g margarine`, `30 g noix (optionnel) ou 20 g graines`). In
@@ -432,6 +570,62 @@ official Gram helpers, and every UI string comes from Gram's own dictionary
   <GramIngredients recipe={recipe.data} />
   <GramSteps recipe={recipe.data} quantities="none" timerKind={false} />
   ```
+- `section={n}` shows only the section at index `n` of the recipe's sections (from 0), for a
+  page that sets each preparation's ingredients next to its steps. The page titles the
+  section: the components print no section title, and their block heading takes the id
+  `<idPrefix>-ingredients-<n>` or `<idPrefix>-steps-<n>`, the one a reference to that section
+  links to. The steps keep their recipe-wide numbers in their ids, and a section's notes are
+  numbered within it (`<idPrefix>-steps-<n>-note-1`). Instances of different sections of one
+  recipe share the default prefix, so `GramJsonLd`'s `stepIdPrefix` still finds every step;
+  a second copy of a section, the whole recipe on the same page, or a section of another
+  recipe whose id gives the same prefix gets the next prefix. A reference to another section
+  links only to a section listed in `GramSteps`' `linkedSections` (the other sections the page
+  shows, by index), and is plain text otherwise, since its target may not be on the page.
+  `anchor="page"` takes that id off the block heading, for a page that gives it to its own
+  title of the section, so a reference leads to the start of the preparation. An
+  index outside the recipe, in `section` or `linkedSections`, fails the build, and so does
+  `section` with `group="recipe"`.
+
+  ```astro
+  {recipe.data.sections.map((part, n) => (
+    <section>
+      <h2>{part.title}</h2>
+      <GramIngredients recipe={recipe.data} section={n} headingLevel={3} />
+      <GramSteps
+        recipe={recipe.data}
+        section={n}
+        linkedSections={recipe.data.sections.map((_, i) => i)}
+        headingLevel={3}
+        quantities="none"
+      />
+    </section>
+  ))}
+  ```
+
+- `GramRecipeView` composes them into a whole recipe view, with no markup of its own beyond a
+  `<div class="astro-gram-view astro-gram-view-<layout>">` wrapper. `layout` picks one of four
+  static compositions: `classic` (default: `GramMetrics`, the recipe-wide shopping list, then
+  the steps without amounts), `compact` (the same, list and steps side by side on a wide
+  screen, stacked on a narrow one), `inline` (the steps with their amounts, no list) and
+  `preparations` (for each recipe section, a `<section class="astro-gram-view-preparation">`
+  titled at `headingLevel`, with that section's ingredients and steps one level below; the
+  title carries the id `<idPrefix>-steps-<n>`, so a reference to the section leads to it). The
+  `header`, `aside` and `footer` slots take the site's own content (a photo, notes, a source);
+  `metrics={false}` leaves the metrics out, `metrics` otherwise passes `durations` and
+  `labels`, and `steps` overrides `quantities` and `timerKind`. Every component of one view
+  shares one id prefix, which the view allocates and passes to each of them: `idPrefix` when
+  given, else `astro-gram-<entry id>` or the first `-2`, `-3`… free for every component type
+  it shows (a component of the recipe or another view already on the page takes the earlier
+  one). Ingredients, steps, references and notes of a view always agree, and passing that
+  prefix to `GramJsonLd`'s `stepIdPrefix` links every step; set `idPrefix` to know it in
+  advance. The view emits no structured data: the page keeps one `GramJsonLd` per recipe.
+
+  ```astro
+  <GramRecipeView recipe={recipe.data} layout="preparations" idPrefix="recipe">
+    <p slot="footer">Adapted from my grandmother's notebook.</p>
+  </GramRecipeView>
+  <GramJsonLd recipe={recipe.data} url={Astro.url.href} stepIdPrefix="recipe" />
+  ```
 
 Every class starts with `astro-gram-`. Section headings sit one level below `headingLevel`.
 
@@ -498,6 +692,8 @@ on any ancestor of a recipe.
 | `--astro-gram-gap-small` | `0.5rem` | Space after each heading, between steps, after a step list, a standalone comment or an intermediate result line, between wrapped lines of metrics and inside their rules, and between the rule above the notes and their title. | — |
 | `--astro-gram-gap-tiny` | `0.25rem` | Space between ingredient lines. | — |
 | `--astro-gram-list-indent` | `1.25em` | Indent of the ingredient, step and note lists. | — |
+| `--astro-gram-view-side-width` | `16rem` | Width the shopping list of `GramRecipeView`'s `compact` layout takes beside the steps. | — |
+| `--astro-gram-view-main-min-width` | `50%` | Smallest share of the row the steps of the `compact` layout keep before the list moves above them. | — |
 | `--astro-gram-print-color` | `#000000` | Text and rule colour on paper. | — |
 
 `test/unit/styles-css.test.ts` checks the last column against `astro-gram/styles.css`.
@@ -748,10 +944,11 @@ bun run example:build
 
 `examples/basic` holds four original recipes in French: a simple one (`crepes`), a modular one
 built from two `_preparations/` modules (`brookie`), one with temperatures, timers and rests
-(`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has three
-pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`) and
+(`quiche-petits-pois`), and one with almost no metadata (`salade-minute`). Each recipe has
+these pages: `/recettes/<id>/` (`GramRecipe` and `GramJsonLd`), `/rendu/<id>/` (`render(entry)`),
 `/natif/<id>/` (`GramMetrics`, `GramIngredients` and `GramSteps`, with the entry id as
-`idPrefix`, styled by `astro-gram/components.css`). `/deux-fois/` shows `brookie` twice with
+`idPrefix`, styled by `astro-gram/components.css`) and `/vue/<layout>/<id>/` (`GramRecipeView`
+in each of its four layouts, with the same styles). `/deux-fois/` shows `brookie` twice with
 the default ids.
 
 Images: `crepes.jpg` is an original image generated for the example. `salade-minute` points at
@@ -813,24 +1010,44 @@ would leave the collection, but it does not sanitize what an author writes.
 - **Confined:** every file, `.gram/config.yaml` included, is read through its real path
   (`realpath`) and refused unless it lies inside `base`, so a symbolic link pointing outside fails
   `astro build` with an `ASTRO_GRAM_PATH_OUTSIDE_ROOT` error (`astro dev` logs it and skips the
-  recipe, or reads no aliases for the config file). `@use`
+  recipe, or reads no aliases for the config file). The content is read from a handle opened
+  without following a final link and without blocking, kept only when it is a regular file and
+  the one the path leads to when checked again: a `@use`d module that is a FIFO or a directory
+  fails with `ASTRO_GRAM_PATH_NOT_FILE` (a `.gram/config.yaml` with `ASTRO_GRAM_CONFIG_INVALID`)
+  instead of hanging the build, and one that cannot be checked (a link loop, a permission
+  refused) with `ASTRO_GRAM_PATH_UNREADABLE`. A `base` that does not exist, is not a directory,
+  cannot be resolved or cannot be listed (mode `0111`) fails `astro build` with `ASTRO_GRAM_BASE_UNAVAILABLE` before any recipe is
+  listed; `astro dev` logs it, drops the stored entries and loads everything again once a file
+  appears under `base`. Diagnostics give a system error by its code (`ELOOP`, `EACCES`), never
+  by its message, which names absolute paths. These checks hold at the time they run: they are
+  not atomic, a hard link is the file it links to, and a process changing the tree during the
+  build is outside what they guard against (ADR-0013). Refusing a final symbolic link at the open
+  relies on `O_NOFOLLOW`, which Node does not define on Windows: there the check before the open
+  still applies, but a link swapped in after it is not refused at the open. Only Linux is tested;
+  macOS and Windows are a follow-up of ADR-0013. `@use`
   specifiers and `paths:` aliases are resolved by `@gram-lang/modules`, which keeps them under
-  `base`. Diagnostics name files relative to `base`, never by their absolute path.
-- **Refused:** `image` values other than relative paths, aliases, public paths and http(s) URLs
+  `base`. A local `image` must lie inside `base` too, and a `/…` image inside the Astro project
+  (`ASTRO_GRAM_IMAGE_OUTSIDE_BASE`, `ASTRO_GRAM_IMAGE_OUTSIDE_PROJECT`, see [Images](#images)).
+  Recipe discovery does not follow symbolic links: a recipe file or folder reached through one is
+  not loaded, even when it points inside `base`, so a link to `/` cannot make a build walk the
+  disk. A recipe whose path Astro would read as another file, because a folder or file name
+  holds a `%` escape (`%2e%2e` is read as `..`), a `?` or a `#`, fails `astro build` with an
+  `ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED` error (`astro dev` logs it and skips the recipe): Astro
+  resolves the recipe's image from that other path. Rename the folder or file. Diagnostics name
+  files relative to `base`, never by their absolute path.
+- **Refused:** `image` values other than relative paths, public paths (accepted, but Astro's
+  `image()` behind `gramSchema` fails on them with `ImageNotFound`) and http(s) URLs (Vite
+  aliases and package specifiers included, `ASTRO_GRAM_IMAGE_NOT_FOUND`),
+  and any of them but an http(s) URL that leaves the image grammar (a query, `#`, `%`, a
+  backslash, `..` outside a `.`-relative path), which Vite would read differently from the checks
   (`ASTRO_GRAM_IMAGE_UNSUPPORTED_URL`, see [Images](#images)), and slugs that are not one safe
   entry id (`ASTRO_GRAM_INVALID_SLUG`, see [Loader options](#loader-options)). `GramJsonLd`
   publishes only http(s) URLs as images.
 - **Not done:** `GramRecipe` inserts the HTML of `@gram-lang/renderer` with `set:html`; it is
-  escaped by Gram, not sanitized again by astro-gram. A relative `image` may point outside `base`
-  (`../photos/crepes.jpg`), on purpose: images are the site's assets. Symbolic links that stay
-  inside `base` are followed.
+  escaped by Gram, not sanitized again by astro-gram.
 
 ## Limitations
 
-- A compound amount (`@butter{1 cup + 2 tbsp}`) reaches `recipeIngredient` worked out into one
-  unit (`18 tbsp butter`), while the page shows Gram's buying format: Gram's shopping list keeps
-  no authored terms, and its buying format would rewrite other amounts (see
-  [Ingredients](#ingredients), #70). The quantity is the same; the fix belongs upstream.
 - Only `<base>/.gram/config.yaml` is read, and only its `paths:` key: `gram` run inside `base`
   reads the same file, but a `.gram/` folder above `base` (which `gram` would find by walking up)
   and `~/.config/gram/config.yaml` are ignored, so a build does not depend on the machine. An
@@ -848,8 +1065,9 @@ would leave the collection, but it does not sanitize what an author writes.
   imported from another file, an astro-gram upgrade); only the HTML rendering is skipped for
   unchanged recipes. In `astro dev`, editing a schema imported from another file triggers no
   content sync in Astro: restart the dev server.
-- A missing image behind a Vite alias or an absolute path is not checked by the loader: Astro
-  reports it at build time with its own `ImageNotFound` error, which does not name the recipe.
+- The `image` key takes no Vite alias or package specifier (`~/assets/…`, `@scope/…`): a recipe
+  is not trusted with resolution the site configures. Name such a file from the project root
+  (`/src/assets/…`) instead.
 - In dev, the image's own changes are Astro's (the entry stores its path, imported through Vite);
   the loader only watches whether the file exists.
 - The renderer's "copy the shopping list" button needs a script astro-gram does not ship, so
@@ -917,25 +1135,45 @@ ASTRO_GRAM_CORPUS=/path/to/recipes bunx vitest run test/integration/corpus.test.
 
 ### Releasing
 
+The private releases (0.1.0, 0.2.0) did not involve npm publication, `v*` tags, or a change in
+repository visibility; their delivery procedure is documented in
+[Private delivery](docs/private-delivery.md). Since 0.3.0, the first public release
+([#149](https://github.com/juherr/astro-gram/issues/149)), every release is published on npm as
+this section describes, and needs successful release gate evidence on `main`.
+
 `.github/workflows/release.yml` publishes the package to npm with provenance when a `vX.Y.Z` tag
-is pushed. A `build` job, with read access only, runs `bun install` and `bun run verify`, checks
+is pushed. A `build` job, with read access only, first checks the gate evidence (below), then
+runs `bun install` and `bun run verify`, checks
 the licensing metadata (REUSE) and the ADRs as CI does, checks that the tag matches the `version` of `package.json` and uploads the `npm pack` tarball as an
 artifact. A `publish` job, the only one allowed to request an OIDC token, checks nothing out,
 installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
 from `mise.toml`): it publishes that very tarball with
-`npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later). The
-maintainer decides each publication:
+`npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later).
+
+Before anything else, `build` runs `scripts/release-gate-evidence.ts`, which fails unless the
+tag (lightweight or annotated) points at the commit checked out, `main` contains that commit,
+and the latest `push` run of `main` for it, in its latest attempt, passed `quality-gate`
+(`ci.yml`) and `security-gate` (`security.yml`). Pull request runs never count, and an
+unreadable answer of the API fails the check. Tag a commit those runs ran on, a tip `main` had
+after a push: with a rebase merge of several commits, the intermediate ones have no run of their
+own. `publish` starts only when `build` reported `gate-evidence=pass`, which only a real run
+that passed writes.
+
+That check guards against tagging the wrong commit; it is not the release boundary. A tag push
+runs the `release.yml` of the tagged commit itself, so the check holds only when that file is
+the reviewed one from `main`. A `v*` tag pushed on a commit outside `main`, whose `release.yml`
+drops or edits the check, publishes without it. What stops such a publication is the settings
+listed below: the tag ruleset decides who can push a `v*` tag, and the required reviewer of the
+`npm` environment approves each `publish` job, after checking that its run is for a tag on
+`main`. The maintainer decides each publication:
 
 1. Bump `version` in `package.json` and replace the "Not released yet" line under its
    `CHANGELOG.md` heading with the release date. `test/unit/package-metadata.test.ts` keeps
    the version equal to the latest `CHANGELOG.md` heading, so the tag the workflow checks
-   matches both (0.1.0 is already set).
-2. Only once the licensing boxes of issue #11 are ticked, remove `"private": true` from
-   `package.json` and update `test/unit/package-metadata.test.ts`, which asserts it. Until then
-   the workflow refuses any real publication.
-3. Commit, tag `vX.Y.Z` on that commit and push the tag.
+   matches both.
+2. Commit, tag `vX.Y.Z` on that commit and push the tag.
 
-Before the first publication, and in this order, the repository settings must have:
+Before the first public publication, and in this order, the repository settings must have:
 
 1. the repository public (npm does not generate provenance from a private repository);
 2. a tag ruleset that restricts the creation of `v*` tags to the maintainer;
@@ -944,15 +1182,16 @@ Before the first publication, and in this order, the repository settings must ha
 
 The workflow does not check them: without them, anyone who can push a `v*` tag publishes.
 
-0.1.0 is published with a short-lived granular npm token stored as the `NPM_TOKEN` secret of the
-repository. After that release, configure the package's trusted publisher on npmjs.com (this
-repository, workflow `release.yml`, environment `npm`), delete the secret and revoke the token:
-the workflow then authenticates through OIDC only.
+If a bootstrap npm token is needed for the first public publication, use a short-lived granular
+token stored as the `NPM_TOKEN` secret of the repository. Configure trusted publishing
+afterwards (on npmjs.com: this repository, workflow `release.yml`, environment `npm`), delete the
+secret and revoke the token. Later publications authenticate through OIDC.
 
 To rehearse, run the workflow by hand (*Actions → Release → Run workflow*): its `dry-run` input,
 ticked by default, skips `publish` and runs `npm publish --dry-run` on the same tarball in a
 `rehearse` job that holds no credential (no `npm` environment, no OIDC token, no secret). It
-publishes nothing and works while the package is still private. `rehearse` stays outside the
+publishes nothing and works while the package is still private. A rehearsal still checks the
+gate evidence and reports what is missing as warnings, without failing. `rehearse` stays outside the
 `npm` environment on purpose: that environment only deploys from `v*` tags, and a rehearsal runs
 from any branch.
 
@@ -995,49 +1234,70 @@ Like Gram, astro-gram adds a GPLv3 Section 7 exception, in
 recipes (the HTML of its components and loader, the JSON-LD, the stored entry data) is not
 covered by the GPL merely because astro-gram's templates, markup or labels are copied into it.
 Its two stylesheets, `astro-gram/styles.css` and `astro-gram/components.css`, are MIT (see
-[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice, which the build keeps in the
-bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
+[LICENSE-MIT](LICENSE-MIT)); each starts with a `/*! … */` notice holding the whole MIT text
+(copyright line, permission notice and disclaimer), which the build keeps in the bundled CSS. The npm package still declares `GPL-3.0-or-later` and ships both files.
 
 ### Third-party licenses and what a site redistributes
 
 The seven `@gram-lang/*` packages of astro-gram's production dependency tree are
-GPL-3.0-or-later. Their npm tarballs up to 1.6.3 carry no license file; the text is in Gram's
-repository. astro-gram runs them at build time, to compile recipes, render them and format the
-native components' text.
+GPL-3.0-or-later. astro-gram runs them at build time, to compile recipes, render them and format
+the native components' text.
 
 Gram answered the licensing question astro-gram raised in
 [gram#413](https://git.gram-lang.org/gram-lang/gram/issues/413) with
 [Gram PR #416](https://git.gram-lang.org/gram-lang/gram/pulls/416) (merge commit `f057d1f`),
-which ships from the release after 1.6.3 (1.6.4 and later, once published):
+first published in 1.6.4; astro-gram accepts 1.7.1 and later, so every version it accepts has it. Each `@gram-lang/*` tarball
+from 1.6.4 ships `LICENSE` and `LICENSE-EXCEPTIONS.md`, and `@gram-lang/renderer` also
+`LICENSE-MIT`:
 
-- a GPLv3 Section 7 exception for the output of running Gram on your `.gram` recipes, HTML from
-  `toHTML` included;
-- the MIT License for the renderer's default stylesheets, `gram.css` included, each with a
-  `/*! … */` MIT notice;
+- a GPLv3 Section 7 exception for the output of running Gram (every `@gram-lang/*` package astro-gram
+  installs is named, `@gram-lang/i18n` included) on your `.gram` recipes, HTML from `toHTML` and localized strings from
+  `@gram-lang/i18n` included;
+- the MIT License for the renderer's default stylesheets, `gram.css` included, which starts with
+  a `/*! … */` MIT notice;
 - a notice that the renderer's embedded SVG icons derive from
   [Phosphor Icons](https://phosphoricons.com/) (MIT).
 
-Up to 1.6.3, none of this is in the published packages: their output and `gram.css` fall under
-the GPL alone.
+Up to 1.6.3, none of this was in the published packages, whose output and `gram.css` fell under
+the GPL alone; astro-gram no longer installs them.
 
 What a site built with astro-gram distributes:
 
 - `GramRecipe` (and `render(entry)`) output contains the renderer's markup templates and icons,
-  and `astro-gram/styles.css` imports `gram.css`. From the release after 1.6.3, Gram's output
-  exception covers that HTML and `gram.css` is MIT; up to 1.6.3, both are GPL-covered material
-  copied into the built site.
+  and `astro-gram/styles.css` imports `gram.css`. Gram's output exception covers that HTML, and
+  `gram.css` is MIT.
+- The icons of that output are inline `<svg>` elements the renderer writes into the HTML (eight
+  on the crêpes page of `examples/basic`, through `GramRecipe` as through `render(entry)`; none
+  on its native-component page). Gram's `LICENSE-EXCEPTIONS.md` states that their paths derive
+  from Phosphor Icons under the MIT License; it attributes them and grants no other license, and
+  the renderer package ships no Phosphor license text. astro-gram itself ships no icon or SVG
+  asset, but it ships Phosphor's complete MIT notice in
+  [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt): the paths of the eighteen icons of
+  `@gram-lang/renderer` 1.6.4 to 1.7.1 are identical to the regular weight of Phosphor 2.x
+  (`@phosphor-icons/core` 2.1.1), whose license reads Copyright (c) 2023 Phosphor Icons, while
+  Gram's file attributes them with a 2020 copyright; which Phosphor release Gram took them from
+  is not established, so the file keeps Phosphor 2.x's notice and records Gram's attribution
+  too. No Phosphor notice reaches the built HTML or CSS: a site
+  that serves `GramRecipe` or `render(entry)` output distributes
+  `node_modules/astro-gram/THIRD-PARTY-NOTICES.txt` with it, for instance by copying it into
+  `public/` (served as `/THIRD-PARTY-NOTICES.txt`) or into its own licenses page; nothing does it
+  automatically yet (#160). A site that uses only the native components serves no Phosphor icon
+  and needs none.
 - The native components (`GramMetrics`, `GramIngredients`, `GramSteps`) write their own markup,
   covered by astro-gram's output exception; their text (amounts, durations, labels) comes from
-  Gram's helpers and dictionaries at build time. `@gram-lang/i18n`, which holds those
-  dictionaries, is not among the packages Gram's exception names.
+  Gram's helpers and the dictionaries of `@gram-lang/i18n` at build time, which Gram's exception
+  covers.
 - `gram.css` reaches only the pages that import `astro-gram/styles.css`. In `examples/basic`, the
   native-component pages, which import only `components.css` and the native components, load
   none of it, while the `GramRecipe` and `render(entry)` pages of the same site do.
-- The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. Up to 1.6.3, `gram.css`
-  has no header, and the build drops plain comments.
+- The built CSS keeps the `/*!` MIT notices of astro-gram's stylesheets. `gram.css` starts with
+  its own `/*! … */` MIT notice, which the build drops once it inlines the `@import` of
+  `astro-gram/styles.css` (seen in `examples/basic`), so `astro-gram/styles.css` carries a second
+  `/*! … */` notice for it: the whole text of the `LICENSE-MIT` of `@gram-lang/renderer`
+  (Copyright (c) 2025-present Gram contributors, the permission notice and the disclaimer). The
+  bundled CSS of a `GramRecipe` or `render(entry)` page keeps both, so the served CSS carries the
+  complete MIT notices without `node_modules`.
 
 Your recipes and your site's own code are yours: astro-gram claims no rights over them.
 
-This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4. The package
-stays private and unpublished until its first public release
-([#11](https://github.com/juherr/astro-gram/issues/11)).
+This is not legal advice; the analysis is in [docs/research.md](docs/research.md) §4.

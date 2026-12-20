@@ -10,7 +10,7 @@ tags:
   - governance
 status: accepted
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-12
 author: Julien Herr
 project: astro-gram
 technologies:
@@ -241,5 +241,29 @@ by billing on the repository, so the gate behaviour is shown by local runs and u
 **Summary:** Accepted by the maintainer on 2026-12-07, with its implementation on the #93 branch;
 checked the scripts, workflows and ruleset against the decision. CI evidence is still pending
 (see *Decision Outcome*).
+
+**Action Required:** None
+
+### 2026-12-12
+
+**Status:** Compliant
+
+**Findings:**
+
+Neutral consequence 1 no longer holds in its first half: the release workflow now checks that
+the tagged commit passed both gates on `main` (#126). The decision is unchanged: the gates and
+their check names stay the contract, and the release reads them instead of re-running them.
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| The release `build` job requires, before installing anything, the tagged commit to be on `main` and the latest `push` run of `main` for it, in its latest attempt, to hold exactly one successful `quality-gate` (ci.yml) and `security-gate` (security.yml) job; it fails closed | `scripts/release-gate-evidence-rules.ts`, `scripts/release-gate-evidence.ts`, `.github/workflows/release.yml` | step `gate-evidence` of job `build` | compliant: unit tests in `test/unit/release-gate-evidence.test.ts`; the gate names come from `GATES` |
+| `publish` starts only on `gate-evidence=pass`, which a dry run never writes | `.github/workflows/release.yml`, `test/unit/release-workflow.test.ts` | first step of job `publish` | compliant |
+
+**Summary:** The release gains the evidence check that Neutral consequence 1 recorded as
+missing; the floors, browser tests and security scans are still not re-run at release. No
+passing evidence exists yet: a read-only run of the script on `main` at `da5c871` (2026-12-12)
+found its CI and Security push runs and their `quality-gate` and `security-gate` jobs, all
+concluded `failure` while Actions is stopped by billing, and refused (exit 1; exit 0 as a dry
+run, which reported them).
 
 **Action Required:** None

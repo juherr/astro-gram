@@ -239,21 +239,22 @@ export function jsonLdIngredients(
 }
 
 /**
- * The shopping entries the compiled model makes optional, with their
- * amounts: every mention an entry adds up (its `_usageIds`, resolved against
- * the usages of every section and module) is marked `@?`. Not the entry's own
- * `modifiers`, the union of its mentions; not every mention of the
- * ingredient either, since an ingredient bought in incompatible units has one
- * entry per unit, each adding up its own mentions. An entry without
- * `_usageIds` (a composite) or with an unknown one is required.
+ * The shopping entries whose mentions are all optional, with their amounts:
+ * every mention an entry adds up (its `usageIds`, resolved against the usages
+ * of every section and module) is marked `@?`. Worked out from the mentions on
+ * purpose, not read from the entry's `modifiers`, so that the pages, which show
+ * Gram's own flag (#151), are checked against the source; not every mention of
+ * the ingredient either, since an ingredient bought in incompatible units has
+ * one entry per unit, each adding up its own mentions. An entry without
+ * `usageIds` (a composite) or with an unknown one is required.
  */
 export function sourceOptionalEntries(recipe: GramRecipeData): OptionalEntry[] {
   const usages = new Map(
-    recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage._usageId, usage]),
+    recipe.sections.flatMap((section) => section.ingredients ?? []).map((usage) => [usage.usageId, usage]),
   );
-  return (recipe.shopping_list as (ShoppingItem & { _usageIds?: string[] })[])
+  return (recipe.shopping_list as (ShoppingItem & { usageIds?: string[] })[])
     .filter((item) => {
-      const mentions = (item._usageIds ?? []).map((id) => usages.get(id));
+      const mentions = (item.usageIds ?? []).map((id) => usages.get(id));
       return mentions.length > 0 && mentions.every(isOptional);
     })
     .map((item) => ({ name: nameOf(item), amounts: amountsOfItem(item).sort(byKey) }))
@@ -349,6 +350,30 @@ export function visibleAlternatives(html: string, kind: ListKind, scope = ''): A
   });
 }
 
+/**
+ * The rows of the renderer shopping list that stand for one shopping entry.
+ * An ingredient bought in incompatible units (Gram's `multiUnit` entries) is a
+ * `list-item-group` row nesting one row per unit: only those count. An
+ * alternative is a row holding an `.alt-group` (`visibleAlternatives`).
+ */
+const rendererEntries = (document: Document, scope: string) =>
+  [...document.querySelectorAll(`${scope} .shopping-list li.kit-ingredient:not(.list-item-group)`)].filter(
+    (row) => row.querySelector('.alt-group') === null,
+  );
+
+/**
+ * The renderer's `.opt` marker, written inside `.kit-name` after the name of
+ * an entry whose mentions are all optional (Gram ≥ 1.6.4).
+ */
+const rendererOptional = (row: Element) => row.querySelector('.kit-name .opt') !== null;
+
+/** The name of a renderer shopping row, without its optional marker. */
+function rendererName(row: Element): string {
+  const name = row.querySelector('.kit-name')?.cloneNode(true) as Element | undefined;
+  name?.querySelectorAll('.opt').forEach((marker) => marker.remove());
+  return name?.textContent ?? '';
+}
+
 /** The quantities a reader sees next to each ingredient name, read from the DOM. */
 export function visibleQuantities(html: string, kind: ListKind, scope = ''): Record<string, string[]> {
   const document = new JSDOM(html).window.document;
@@ -358,12 +383,8 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
     if (quantity) list.push(quantity);
   };
   if (kind === 'renderer') {
-    // An ingredient bought in incompatible units (Gram's `multiUnit` entries)
-    // is a `list-item-group` row nesting one row per unit: only those count.
-    // An alternative is a row holding an `.alt-group` (`visibleAlternatives`).
-    for (const row of document.querySelectorAll(`${scope} .shopping-list li.kit-ingredient:not(.list-item-group)`)) {
-      if (row.querySelector('.alt-group') !== null) continue;
-      add(row.querySelector('.kit-name')?.textContent ?? '', row.querySelector('.kit-qty')?.textContent);
+    for (const row of rendererEntries(document, scope)) {
+      add(rendererName(row), row.querySelector('.kit-qty')?.textContent);
     }
   } else {
     // References to another recipe (`&sauce{}`) are not shopping entries, and
@@ -377,12 +398,19 @@ export function visibleQuantities(html: string, kind: ListKind, scope = ''): Rec
 }
 
 /**
- * The rows of the recipe-wide native list (`GramIngredients group="recipe"`,
- * one row per shopping entry) that carry the optional marker, with the
- * amounts Gram reads in their quantity. Compare with `sourceOptionalEntries`.
+ * The rows of a list with one row per shopping entry that carry the optional
+ * marker, with the amounts Gram reads in their quantity: the renderer
+ * shopping list (`renderer`), or the recipe-wide native list
+ * (`GramIngredients group="recipe"`). Compare with `sourceOptionalEntries`.
  */
-export function visibleOptionalEntries(html: string, scope: string): OptionalEntry[] {
+export function visibleOptionalEntries(html: string, scope: string, kind: ListKind = 'native'): OptionalEntry[] {
   const document = new JSDOM(html).window.document;
+  if (kind === 'renderer') {
+    return rendererEntries(document, scope)
+      .filter(rendererOptional)
+      .map((row) => optionalEntry(normalizeQuantity(rendererName(row)), row.querySelector('.kit-qty')?.textContent))
+      .sort(byEntry);
+  }
   return [...document.querySelectorAll(`${scope} ${nativeEntries}`)]
     .filter((row) => row.querySelector('.astro-gram-ingredient-optional') !== null)
     .map((row) => {

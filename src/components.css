@@ -2,11 +2,33 @@
  * SPDX-FileCopyrightText: 2026 Julien Herr
  * SPDX-License-Identifier: MIT
  * astro-gram/components.css
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 Julien Herr
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
  */
 
 /*
  * Optional styles for the native components (GramMetrics, GramIngredients,
- * GramSteps), which ship none: import `astro-gram/components.css` on the
+ * GramSteps, GramRecipeView), which ship none: import `astro-gram/components.css` on the
  * pages that show them. GramRecipe and render(entry) use `astro-gram/styles.css`
  * instead.
  *
@@ -49,6 +71,7 @@
     .astro-gram-ingredient-optional,
     .astro-gram-ingredient-or,
     .astro-gram-steps-origin,
+    .astro-gram-view-preparation-origin,
     .astro-gram-steps-output,
     .astro-gram-step-comment,
     .astro-gram-step-result,
@@ -148,6 +171,39 @@
     padding-inline-start: var(--astro-gram-list-indent, 1.25em);
   }
 
+  /* A word longer than the line (an ingredient name, a long compound) breaks
+     instead of pushing the component past its container, and does not widen
+     a column of GramRecipeView's compact view either. */
+  :where(.astro-gram-metrics, .astro-gram-ingredients, .astro-gram-steps) {
+    overflow-wrap: anywhere;
+  }
+
+  /* ─── GramRecipeView ──────────────────────────────────────────────────── */
+
+  /* compact: the shopping list beside the steps, stacked once the steps would
+     get less than --astro-gram-view-main-min-width of the row; no media query,
+     so it follows the view's own width. */
+  :where(.astro-gram-view-columns) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--astro-gram-gap, 1.5rem);
+  }
+
+  :where(.astro-gram-view-side) {
+    flex: 1 1 var(--astro-gram-view-side-width, 16rem);
+  }
+
+  :where(.astro-gram-view-main) {
+    flex: 999 1 0;
+    min-inline-size: var(--astro-gram-view-main-min-width, 50%);
+  }
+
+  :where(.astro-gram-view-preparation-title) {
+    color: var(--astro-gram-text-color);
+    font-family: var(--astro-gram-font-family);
+    margin-block: var(--astro-gram-gap, 1.5rem) var(--astro-gram-gap-small, 0.5rem);
+  }
+
   /* ─── Print ───────────────────────────────────────────────────────────── */
 
   @media print {
@@ -171,6 +227,15 @@
       display: none;
     }
 
+    /* One column on paper, the list before the steps. */
+    :where(.astro-gram-view-columns) {
+      display: block;
+    }
+
+    :where(.astro-gram-view-preparation-title) {
+      color: var(--astro-gram-print-color, #000000);
+    }
+
     /* A step, an ingredient line, a metric or a note is never cut in two. */
     :where(
       .astro-gram-metrics,
@@ -189,7 +254,8 @@
       .astro-gram-steps-title,
       .astro-gram-steps-section-title,
       .astro-gram-steps-notes-title,
-      .astro-gram-steps-output
+      .astro-gram-steps-output,
+      .astro-gram-view-preparation-title
     ) {
       break-after: avoid-page;
     }

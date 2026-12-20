@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +35,22 @@ describe('compileGramFile', () => {
     const result = await compileGramFile(join(root, 'tarte.gram'), { root });
 
     expect(result.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', file: 'tarte.gram' }));
+  });
+
+  it('reports an alias named like an Object.prototype property as undeclared (#112)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'astro-gram-proto-alias-'));
+    try {
+      await writeFile(join(root, 'tarte.gram'), '@use "@toString/pate.gram" as &pate\n\nBake &pate{}.\n');
+
+      const result = await compileGramFile(join(root, 'tarte.gram'), { root, paths: { bases: './bases' } });
+
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({ severity: 'error', file: 'tarte.gram', line: 1, code: 'MODULE_SPECIFIER_INVALID' }),
+      );
+      expect(result.diagnostics[0]?.message).toContain('"@toString/" is not declared');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('composes modular recipes and reports their dependencies', async () => {
@@ -296,6 +313,27 @@ describe('compileGramFile path confinement', () => {
     expect(JSON.stringify(result.diagnostics)).not.toContain(dir);
   });
 
+  it('refuses a module reached through a `paths:` alias whose folder is a symlink pointing outside', async () => {
+    await symlink(join(dir, 'outside'), join(base, '_linked'));
+    await writeFile(
+      join(base, 'uses-alias.gram'),
+      recipe('@use "@sec/secret.gram" as &s\n\nMix @flour{100 g} with &s{}.'),
+    );
+
+    const result = await compileGramFile(join(base, 'uses-alias.gram'), { root: base, paths: { sec: './_linked' } });
+
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        severity: 'error',
+        code: 'ASTRO_GRAM_PATH_OUTSIDE_ROOT',
+        file: 'uses-alias.gram',
+        line: 4,
+      }),
+    );
+    expect(result.dependencies.map((d) => d.path)).toEqual(['uses-alias.gram']);
+    expect(JSON.stringify(result)).not.toContain('Add @salt');
+  });
+
   it('refuses a recipe file that is a symlink pointing outside the base directory', async () => {
     await symlink(join(dir, 'outside/secret.gram'), join(base, 'leak.gram'));
 
@@ -331,6 +369,65 @@ describe('compileGramFile path confinement', () => {
 
     expect(result.diagnostics).toEqual([]);
     expect(result.dependencies.map((d) => d.path)).toEqual(['_alias.gram', 'uses-alias.gram']);
+  });
+
+  it('refuses a module that is a FIFO instead of hanging on it', async () => {
+    execFileSync('mkfifo', [join(base, '_fifo.gram')]);
+    await writeFile(join(base, 'uses-fifo.gram'), recipe('@use "./_fifo.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+
+    const result = await compileGramFile(join(base, 'uses-fifo.gram'), { root: base });
+
+    expect(result.diagnostics).toContainEqual({
+      severity: 'error',
+      code: 'ASTRO_GRAM_PATH_NOT_FILE',
+      message: expect.stringContaining('"_fifo.gram" is not a regular file'),
+      file: 'uses-fifo.gram',
+      line: 4,
+      column: 1,
+    });
+    expect(result.diagnostics.map((d) => d.code)).not.toContain('MODULE_NOT_FOUND');
+    expect(result.dependencies.map((d) => d.path)).toEqual(['uses-fifo.gram']);
+    expect(result.missing).toEqual(['_fifo.gram']);
+  });
+
+  it('refuses a module that is a directory', async () => {
+    await mkdir(join(base, '_dir.gram'));
+    await writeFile(join(base, 'uses-dir.gram'), recipe('@use "./_dir.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+
+    const result = await compileGramFile(join(base, 'uses-dir.gram'), { root: base });
+
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ severity: 'error', code: 'ASTRO_GRAM_PATH_NOT_FILE', file: 'uses-dir.gram', line: 4 }),
+    );
+  });
+
+  it('refuses a module it cannot check (a link loop) without naming an absolute path', async () => {
+    await symlink('_loop2.gram', join(base, '_loop1.gram'));
+    await symlink('_loop1.gram', join(base, '_loop2.gram'));
+    await writeFile(join(base, 'uses-loop.gram'), recipe('@use "./_loop1.gram" as &s\n\nMix @flour{100 g} with &s{}.'));
+
+    const result = await compileGramFile(join(base, 'uses-loop.gram'), { root: base });
+
+    expect(result.diagnostics).toEqual([
+      {
+        severity: 'error',
+        code: 'ASTRO_GRAM_PATH_UNREADABLE',
+        message: expect.stringContaining('"_loop1.gram" could not be checked (ELOOP)'),
+        file: 'uses-loop.gram',
+        line: 4,
+        column: 1,
+      },
+    ]);
+    expect(JSON.stringify(result.diagnostics)).not.toContain(dir);
+  });
+
+  it('fails on a base directory that cannot be resolved instead of comparing it as written', async () => {
+    const missing = join(dir, 'no-such-base');
+
+    await expect(compileGramFile(join(missing, 'a.gram'), { root: missing })).rejects.toMatchObject({
+      kind: 'root-unavailable',
+      reason: 'missing',
+    });
   });
 
   it('accepts a base directory that is itself a symlink', async () => {
