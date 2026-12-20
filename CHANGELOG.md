@@ -13,7 +13,7 @@ All notable changes to astro-gram are documented in this file, in the
   `datePublished` or `dateModified` prop without a zone fails with `ASTRO_GRAM_INVALID_DATE`.
   The same holds for an offset outside `-12:00` to `+14:00` (`2026-12-06T08:30:00-13:00`,
   reason `offsetOutOfRange`), which was published before (#220)
-- Build the JSON-LD with `@gram-convert/export-schema-org` (`^0.1.0-next.0`), the Schema.org
+- Build the JSON-LD with `@gram-convert/export-schema-org` (`^0.1.0`), the Schema.org
   exporter ported from astro-gram, instead of astro-gram's own copy; the API, options and error
   codes of `astro-gram/json-ld` are unchanged (#220, ADR-0019)
 - Name a cookware item that shares its id with an ingredient from the cookware registry in the

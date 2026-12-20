@@ -5,7 +5,7 @@
     "": {
       "name": "astro-gram",
       "dependencies": {
-        "@gram-convert/export-schema-org": "^0.1.0-next.0",
+        "@gram-convert/export-schema-org": "^0.1.0",
         "@gram-lang/i18n": "^1.7.1",
         "@gram-lang/kitchen": "^1.7.1",
         "@gram-lang/modules": "^1.7.1",
@@ -186,9 +186,9 @@
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
 
-    "@gram-convert/core": ["@gram-convert/core@0.1.0-next.0", "", { "dependencies": { "@gram-lang/format": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/parser": "^1.7.1" } }, "sha512-WHZf1qtPHr41W0eckoenxGREYDxII9koyeEp7YW+qhgF44cLbTUqePzVjh1R+TU5h1n4KQgK7epvPOpubP+ykg=="],
+    "@gram-convert/core": ["@gram-convert/core@0.1.0", "", { "dependencies": { "@gram-lang/format": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/parser": "^1.7.1" } }, "sha512-A9lB1gZ5xBVdoXtWY2PeRVovCwvTeWQm3+7mizwoHUVf9e0ZzYagIDkyVJqJWKSsJfiDWemjuE/cFHSkS5YOBQ=="],
 
-    "@gram-convert/export-schema-org": ["@gram-convert/export-schema-org@0.1.0-next.0", "", { "dependencies": { "@gram-convert/core": "0.1.0-next.0", "@gram-lang/i18n": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/renderer": "^1.7.1" } }, "sha512-iJgTck3K6MaIZ0TgmH4K4RNhnqzmiAtrcOwUtxRQa240XbOE3w9OlipPi9sCuEby1NRQSHrVM3+nfnxfWQsFZw=="],
+    "@gram-convert/export-schema-org": ["@gram-convert/export-schema-org@0.1.0", "", { "dependencies": { "@gram-convert/core": "0.1.0", "@gram-lang/i18n": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/renderer": "^1.7.1" } }, "sha512-5NxFW7XFvoyPDT2czt7vABL8NOIXNfdBkXbSuLd27bxxIQg5kACun4BRsgtJ5bBvonY66wRAWLAEEu/n3a+L0A=="],
 
     "@gram-lang/analyzer": ["@gram-lang/analyzer@1.7.1", "", { "dependencies": { "@gram-lang/i18n": "1.7.1", "@gram-lang/kitchen": "1.7.1", "@gram-lang/parser": "1.7.1", "zod": "^4.4.3" } }, "sha512-RlNMg6X0KfZh2OWwN9RwX5lC0BkWk5bP3ZS3V5nuXfCCJQpOppTGh+uQTYnCLJXgBpYbTADZjiJKYExGzv12iw=="],
 
