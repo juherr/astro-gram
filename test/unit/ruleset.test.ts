@@ -4,8 +4,8 @@
 
 // Keeps the prepared ruleset for main (.github/rulesets/main.json, not
 // applied while the repository cannot use rulesets) in step with the gate
-// jobs, keeps the Codecov statuses out until they are seen on fork and
-// Dependabot pull requests, and pins its protections.
+// jobs and the Codecov statuses (required since they were seen on Dependabot
+// pull requests; docs/branch-protection.md), and pins its protections.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +33,9 @@ interface Ruleset {
 // GitHub Actions' app id: a same-named status from another app cannot
 // satisfy a gate check.
 const GITHUB_ACTIONS_APP_ID = 15368;
+// The Codecov app's id (`gh api apps/codecov --jq .id`).
+const CODECOV_APP_ID = 254;
+const CODECOV_STATUSES = ['codecov/patch', 'codecov/project'];
 
 const ruleset = JSON.parse(readFileSync(join(repoRoot, '.github/rulesets/main.json'), 'utf8')) as Ruleset;
 const rule = (type: string): Rule | undefined => ruleset.rules.find((r) => r.type === type);
@@ -46,26 +49,24 @@ describe('.github/rulesets/main.json', () => {
     expect(ruleset.conditions.ref_name.include).toEqual(['~DEFAULT_BRANCH']);
   });
 
-  it('requires exactly the aggregate gates, as GitHub Actions checks', () => {
+  it('requires exactly the aggregate gates, as GitHub Actions checks, and the Codecov statuses', () => {
     const checks = requiredChecks();
-    expect(checks.map((c) => c.context).sort()).toEqual(
+    const gates = checks.filter((c) => !c.context.startsWith('codecov/'));
+    expect(gates.map((c) => c.context).sort()).toEqual(
       Object.values(GATES)
         .map((g) => g.check)
         .sort(),
     );
-    for (const check of checks) expect(check.integration_id).toBe(GITHUB_ACTIONS_APP_ID);
+    for (const check of gates) expect(check.integration_id).toBe(GITHUB_ACTIONS_APP_ID);
+    expect(checks.filter((c) => c.context.startsWith('codecov/'))).toEqual(
+      CODECOV_STATUSES.map((context) => ({ context, integration_id: CODECOV_APP_ID })),
+    );
   });
 
   // A gate that passed on a stale base says nothing about the merge result;
   // the ruleset targets only main, so stacked pull requests are unaffected.
   it('requires the branch to be up to date with main before merging', () => {
     expect(rule('required_status_checks')?.parameters?.strict_required_status_checks_policy).toBe(true);
-  });
-
-  // docs/branch-protection.md: the Codecov statuses are added only after a
-  // fork and a Dependabot pull request have been seen reporting them.
-  it('does not require the Codecov statuses before they are seen on fork and Dependabot pull requests', () => {
-    expect(requiredChecks().filter((c) => c.context.startsWith('codecov/'))).toEqual([]);
   });
 
   it('forbids force pushes and deleting the branch', () => {

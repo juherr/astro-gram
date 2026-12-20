@@ -7,17 +7,18 @@ section; why they are aggregated this way is in
 
 ## Current state
 
-Checked on 2026-12-07 (issue #93):
+Checked on 2026-12-20 (#149):
 
-- The repository is private, on a user account without GitHub Pro. The rulesets API and the
-  branch protection API both answer **403**, "Upgrade to GitHub Pro or make this repository
-  public". Private vulnerability reporting answers 404.
-- No repository setting was changed: no ruleset, no branch protection, no visibility change.
-- Nothing blocks a merge into `main` today: `quality-gate` and `security-gate` report on every
-  pull request, but no rule requires them. Until the ruleset is active, the maintainer checks
-  them by hand before merging.
+- The repository is public since 2026-12-19. `main.json` is imported as the `main` ruleset
+  (id 30007383) and the `release-tags` ruleset (id 30008464) reserves `v*` tags; a forced-failure
+  pull request (#208) showed both gates red and the merge blocked.
+- `codecov/patch` and `codecov/project` are required since #149's ruleset update, once applied
+  to ruleset 30007383; seen on Dependabot pull requests #203 and #205, not yet on a fork pull
+  request (step 3 below).
 - [`.github/CODEOWNERS`](../.github/CODEOWNERS) requests the maintainer's review on sensitive
   paths. It enforces nothing on its own: no rule requires code-owner review (see *Review* below).
+- Before 2026-12-19 (issue #93): the repository was private on GitHub Free, the rulesets and
+  branch protection APIs answered 403, and nothing blocked a merge.
 
 ## The prepared ruleset
 
@@ -30,7 +31,7 @@ button. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
 | Target | the default branch (`~DEFAULT_BRANCH`) | `main` |
 | `deletion`, `non_fast_forward` | on | `main` cannot be deleted or force-pushed |
 | `pull_request` | on, 0 approvals, code-owner review not required, conversations resolved | every change goes through a pull request; a sole maintainer cannot approve their own |
-| Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368) | the two aggregate gates; `codecov/patch` and `codecov/project` are added at activation, once seen on fork and Dependabot pull requests (step 3 below) |
+| Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368); `codecov/patch`, `codecov/project` (Codecov app, id 254) | the two aggregate gates, and the `codecov.yml` thresholds they cannot see; the Codecov statuses were added once seen on Dependabot pull requests (#203, #205); the fork path is checked on the first external contribution (step 3 below) |
 | Up-to-date branch (`strict`) | on | the gates must have passed on the tree that lands on `main`, not on a stale base. Only `main` is targeted, so pull requests stacked on another branch are unaffected; the cost is a branch update and a new CI run before each merge into `main`. A merge queue would remove that wait, but GitHub offers it only "in any public repository owned by an organization, or in private repositories owned by organizations using GitHub Enterprise Cloud" (github/docs, `data/reusables/gated-features/merge-queue.md`, 2026-12-07), and this repository is user-owned |
 | Bypass | the repository admin role (actor id 5, unverified: see *Open items*), `pull_request` mode only | an admin may merge a pull request past a stuck check (a Codecov outage, an Actions billing stop), never push to `main` directly |
 | Merge methods | merge, squash, rebase | the three enabled in the repository settings |
@@ -111,6 +112,10 @@ after a fork and a Dependabot pull request have been seen reporting them (step 3
    `gh api apps/codecov --jq .id`), in a pull request that links both runs and updates
    `test/unit/ruleset.test.ts`. If one does not report them, leave them out and say why in
    *Current state*; do not lower a threshold or relax `fail_ci_if_error` instead.
+   Done on 2026-12-20 (#149) with the Dependabot evidence only (#203, #205): the maintainer
+   chose not to wait for a fork pull request. The first external contribution is that check:
+   if it does not get both statuses, the admin bypass merges it, and the contexts come out of
+   `main.json` until the fork path is fixed.
 4. Import the ruleset: *Settings > Rules > Rulesets > New ruleset > Import a ruleset*, with
    `.github/rulesets/main.json`, or
    `gh api -X POST repos/juherr/astro-gram/rulesets --input .github/rulesets/main.json`.

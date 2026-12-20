@@ -119,7 +119,7 @@ the two checks required are in [`docs/branch-protection.md`](docs/branch-protect
 | `sast` | Security | Mandatory, through `security-gate` | Semgrep CE |
 | `self-test` | Security | Mandatory, through `security-gate` | each gate rejects an input written to fail it |
 | **`security-gate`** | Security | **Required check** | every Security job above succeeded |
-| `codecov/patch`, `codecov/project` | Codecov app | Advisory; required once a fork and a Dependabot pull request have been seen reporting them (see `docs/branch-protection.md`) | the `codecov.yml` thresholds, which no job can read |
+| `codecov/patch`, `codecov/project` | Codecov app | Required on `main` since Dependabot pull requests were seen reporting them; the first fork pull request confirms the fork path (see `docs/branch-protection.md`) | the `codecov.yml` thresholds, which no job can read |
 | Security jobs, weekly and on demand | Security | Scheduled | new advisories and registry rules on `main`; no merge waits on them |
 | `build` | Pages | Advisory | the example site built under its `/astro-gram/` base path; pull requests to `main` only |
 | `deploy` | Pages | Conditional | runs on a manual dispatch from `main`, so it reports `skipped` on every pull request |
