@@ -427,7 +427,12 @@ The Schema.org mapping itself is
 [`@gram-convert/export-schema-org`](https://www.npmjs.com/package/@gram-convert/export-schema-org)'s,
 a runtime dependency (ADR-0019, proposed): astro-gram gives it the step URLs of `GramSteps`, the
 loader's default language and the images it resolves, and keeps the serialization and its own
-error codes.
+error codes. Of an error, only the code (`error.code`) and the message's start
+(`ASTRO_GRAM_INVALID_DATE: datePublished "…"`, `ASTRO_GRAM_INVALID_STEP_URL: stepIdPrefix` or
+`: url`, `ASTRO_GRAM_RENDER_ERROR: exportSchemaOrgRecipe failed on recipe "…"`) are stable: the
+rest of the text can change with the exporter. `recipeToJsonLd()` returns the JSON-LD only; the
+exporter's losses and diagnostics are not exposed (`durationIssues()` and `dateIssues()` give the
+ones a site acts on).
 
 #### Ingredients
 

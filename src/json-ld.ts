@@ -86,7 +86,11 @@ export type RecipeJsonLd = Record<string, unknown>;
  * The mapping is `@gram-convert/export-schema-org`'s (#220); astro-gram adds
  * the step URLs of `GramSteps`, the loader's default language and its own
  * error codes. A Gram helper that throws on the model fails with a
- * `GramRenderError`.
+ * `GramRenderError`. Of an error, the code and the start of the message
+ * (code, then the option or the recipe) are the contract; the rest of the
+ * text is the exporter's and can change. The exporter's losses and
+ * diagnostics are deliberately not returned: `durationIssues()` and
+ * `dateIssues()` list the ones a site acts on.
  */
 export function recipeToJsonLd(recipe: GramRecipeData, options: RecipeJsonLdOptions = {}): RecipeJsonLd {
   const stepUrl = stepUrlOf(options);
