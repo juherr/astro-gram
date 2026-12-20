@@ -7,13 +7,16 @@
 # `dry-run` input is unticked (and then only from a tag). Nothing publishes
 # while package.json says `"private": true`: see README "Releasing".
 #
-# Three jobs: `build` checks the gate evidence, installs the dependencies,
-# verifies and packs with read access only; `rehearse` (dry runs only) runs
-# `npm publish --dry-run` on that tarball without any credential; `publish`
-# (real runs only) holds `id-token: write` (and the bootstrap token) but
-# runs no dependency or repository code: it checks nothing out, takes Node
-# from actions/setup-node and publishes the tarball `build` uploaded, with
-# `--ignore-scripts`.
+# Four jobs: `build` checks the gate evidence, installs the dependencies,
+# verifies and packs with read access only, and writes the GitHub release
+# notes; `rehearse` (dry runs only) runs `npm publish --dry-run` on that
+# tarball without any credential; `publish` (real runs only) holds
+# `id-token: write` (and the bootstrap token) but runs no dependency or
+# repository code: it checks nothing out, takes Node from actions/setup-node
+# and publishes the tarball `build` uploaded, with `--ignore-scripts`;
+# `github-release` (real runs only, after `publish`) holds `contents: write`
+# and, with the runner's gh CLI only, creates the tag's GitHub release with
+# that same tarball attached.
 #
 # Gate evidence (scripts/release-gate-evidence.ts): `build` first checks that
 # the tag (lightweight or annotated) points at the commit checked out, that
@@ -150,6 +153,21 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      # What `github-release` needs besides the tarball: the notes, from the
+      # CHANGELOG.md section of this version, and the tarball's .sha256. A
+      # dry run writes them too, so a rehearsal fails on a missing or undated
+      # section before the tag does.
+      - name: Write the GitHub release notes
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: node scripts/release-notes.ts "dist/$TARBALL" dist/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: github-release
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 90
+
   # A dry run rehearses here, without any credential: no environment, no
   # id-token, no secret. Without credentials `npm publish --dry-run` only
   # warns that it is not logged in, and builds no provenance statement.
@@ -253,3 +271,57 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish "./dist/$TARBALL" --ignore-scripts --provenance --access public
+
+  # Real publications only, once npm has the tarball: the GitHub release of
+  # the tag (#85), with the notes `build` wrote and, attached, the exact
+  # tarball npm received and its .sha256. The only job with contents: write.
+  # Like `publish`, it checks nothing out and runs no repository code: the gh
+  # CLI of the runner only. Idempotent: a rerun completes an existing release
+  # with the assets it lacks, never creates a second one, and fails when an
+  # attached asset differs from the one built.
+  github-release:
+    needs: [build, publish]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its assets
+    env:
+      TARBALL: ${{ needs.build.outputs.tarball }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-release
+          path: release
+
+      - name: Create or complete the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp "dist/$TARBALL" release/assets/
+          # A 404 means no release yet; any other failure stops here.
+          if gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.name) \(.digest)"' > existing.txt 2> error.txt; then
+            for asset in release/assets/*; do
+              name="$(basename "$asset")"
+              expected="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
+              attached="$(awk -v name="$name" '$1 == name { print $2 }' existing.txt)"
+              if [ -z "$attached" ]; then
+                gh release upload "$TAG" "$asset"
+              elif [ "$attached" = "$expected" ]; then
+                echo "$name is already attached, with the same digest"
+              else
+                echo "::error::$name is attached to $TAG with digest $attached, not $expected"
+                exit 1
+              fi
+            done
+          elif grep -q 'HTTP 404' error.txt; then
+            gh release create "$TAG" release/assets/* --verify-tag --title "astro-gram ${TAG#v}" --notes-file release/notes.md
+          else
+            cat error.txt >&2
+            exit 1
+          fi

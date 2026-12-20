@@ -1149,6 +1149,12 @@ artifact. A `publish` job, the only one allowed to request an OIDC token, checks
 installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
 from `mise.toml`): it publishes that very tarball with
 `npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later).
+Once it has, a `github-release` job, the only one with `contents: write`, creates the tag's
+GitHub release with the runner's `gh` CLI, again without checkout or repository code: its notes
+are the `CHANGELOG.md` section of the version followed by the tarball's SHA-256, the commit and
+the run (`scripts/release-notes.ts`, run by `build`), and it attaches that very tarball and its
+`.sha256` (`sha256sum -c` checks it). A rerun completes an existing release with the assets it
+lacks, never creates a second one, and fails when an attached asset has another digest.
 
 Before anything else, `build` runs `scripts/release-gate-evidence.ts`, which fails unless the
 tag (lightweight or annotated) points at the commit checked out, `main` contains that commit,
