@@ -54,6 +54,10 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   functions, no lifecycle hooks, no Gram import, structured refusals mapped to `ASTRO_GRAM_*`
   by astro-gram), never optional, with a test on the dependency boundaries; both stay in
   astro-gram until a new ADR meets ADR-0015's extraction evidence.
+- 0018: GitHub's secret scanning, push protection and private vulnerability reporting on;
+  CodeQL default setup as an advisory scan, never a required check nor part of `security-gate`
+  (a CodeQL alert on shipped code is fixed like a Semgrep finding, one on a test is dismissed
+  with its reason); Gitleaks stays a CI gate; ADR-0008's gates unchanged.
 
 ## Commands
 

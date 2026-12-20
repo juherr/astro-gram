@@ -8,7 +8,7 @@ tags:
   - ci
   - secrets
   - sast
-status: proposed
+status: accepted
 created: 2026-12-20
 updated: 2026-12-20
 author: Julien Herr
@@ -30,7 +30,8 @@ related:
 
 ## Status
 
-Proposed for #110. It extends ADR-0008, whose gates and rules stay as they are, and supersedes
+Accepted by the maintainer on 2026-12-20 (#110, merged as proposed in #215, then CodeQL default
+setup enabled and the evaluation findings reviewed one by one: Audit below). It extends ADR-0008, whose gates and rules stay as they are, and supersedes
 nothing: ADR-0008 deferred CodeQL, secret scanning and push protection to the public release
 (its Decision and Links), and this record settles them.
 
@@ -187,7 +188,8 @@ Measured: `gh api repos/juherr/astro-gram --jq .security_and_analysis` shows
 `secret_scanning` and `secret_scanning_push_protection` `enabled`, and
 `repos/juherr/astro-gram/private-vulnerability-reporting` answers `{"enabled":true}`
 (2026-12-20); `code-scanning/default-setup` answered `not-configured` the same day, before this
-decision.
+decision, then `configured` (default query suite, updated 2026-12-20T00:50:41Z), and its
+dynamic "Push on main" runs pass on `main` (1ce1807, 6ea455d), outside `security-gate`.
 
 ## Related Decisions
 
@@ -226,3 +228,28 @@ decision.
 
 **Action Required:** The maintainer approves, then enables CodeQL default setup (Settings >
 Code security > CodeQL analysis > Default) and dismisses the test findings; then accept.
+
+### 2026-12-20
+
+**Status:** Compliant
+
+**Findings:**
+
+| Finding | Files | Lines | Assessment |
+|---------|-------|-------|------------|
+| Accepted by the maintainer; index and `AGENTS.md` updated | docs/adr/README.md, AGENTS.md | - | compliant |
+| CodeQL default setup configured (JavaScript/TypeScript, Actions, default suite), not a required check | repository settings; .github/rulesets/main.json | - | compliant |
+| `js/bad-tag-filter`: the no-client-script assertion missed upper-case tags; now case-insensitive (#216) | test/integration/example-build.test.ts | 429-435 | compliant |
+| `js/incomplete-sanitization`: the expected-error label did not escape every metacharacter; now `escapeRegExp()` (#216) | test/unit/loader.test.ts | 1547 | compliant |
+| `js/incomplete-hostname-regexp`: the site URL went unescaped into a regex; now `escapeRegExp()` (#216) | test/integration/pages-build.test.ts | 100 | compliant |
+| `js/incomplete-multi-character-sanitization` (2): tag stripping to compare text; never rendered nor reinjected; dismissed as false positive | test/components/gram-ingredients.test.ts | 22, 77 | compliant |
+| `js/incomplete-multi-character-sanitization` (2): same, `<dt>`/`<dd>` text | test/components/gram-metrics.test.ts | 25, 26 | compliant |
+| `js/incomplete-multi-character-sanitization` (1): same, step text | test/components/gram-steps.test.ts | 22 | compliant |
+| No CodeQL result in shipped code (`src/`, `scripts/`, workflows) | src/, scripts/, .github/workflows/ | - | compliant |
+
+**Summary:** Accepted. Of the eight evaluation findings, all in tests, three pointed at
+assertions looser than intended and were tightened (#216, CodeQL CLI 2.27.7 then reports five);
+the five left extract text from rendered HTML for comparisons and are dismissed in the Security
+tab as false positives. Gitleaks stays a gate; nothing in ADR-0008 or ADR-0011 changed.
+
+**Action Required:** None. A new CodeQL alert on shipped code is triaged like a Semgrep finding.
