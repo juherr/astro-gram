@@ -80,6 +80,10 @@ describe('.github/rulesets/main.json', () => {
       required_approving_review_count: 0,
       require_code_owner_review: false,
       required_review_thread_resolution: true,
+      // GitHub's live value (read back from ruleset 30007383, 2026-12-20): a PUT
+      // replaces every rule, so main.json must carry it or the PUT resets it.
+      require_extra_approval_for_unattributed_changes: true,
+      required_reviewers: [],
     });
   });
 
