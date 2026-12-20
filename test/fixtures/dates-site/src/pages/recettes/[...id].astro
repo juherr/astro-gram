@@ -1,0 +1,19 @@
+---
+import { getCollection } from 'astro:content';
+import { GramJsonLd } from 'astro-gram/components';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { id: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+---
+
+<html lang="en">
+  <head>
+    <title>{recipe.data.title ?? recipe.id}</title>
+    <GramJsonLd recipe={recipe.data} />
+  </head>
+  <body></body>
+</html>
