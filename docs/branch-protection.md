@@ -115,7 +115,8 @@ after a fork and a Dependabot pull request have been seen reporting them (step 3
    Done on 2026-12-20 (#149) with the Dependabot evidence only (#203, #205): the maintainer
    chose not to wait for a fork pull request. The first external contribution is that check.
    If it does not get both statuses, the bypass is not the fix (it lifts the whole ruleset,
-   gates included): remove the two contexts from `main.json` in a pull request, update the live
+   gates included): remove the two contexts from `main.json` and `test/unit/ruleset.test.ts` in a
+   pull request, update the live
    ruleset from it
    (`gh api -X PUT repos/juherr/astro-gram/rulesets/30007383 --input .github/rulesets/main.json`),
    read it back (`gh api repos/juherr/astro-gram/rulesets/30007383 --jq
