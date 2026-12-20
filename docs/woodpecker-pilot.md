@@ -6,6 +6,14 @@ uses Node 26.14.0 (a digest-pinned official image), Bun 1.4.5 and pnpm 12.26.0. 
 with `mise.toml`; update the Node image within the Node major declared there.
 The Debian image supports both amd64 and arm64 agents.
 
+`package.json` overrides `@astrojs/compiler-rs` to exactly 0.6.0: the
+linux-x64-gnu binary of `@astrojs/compiler-binding` 0.5.3 uses BMI2/AVX2
+instructions and dies with SIGILL on older agent CPUs, and
+`astro-eslint-parser` and `prettier-plugin-astro` still require `^0.5`.
+Remove the override once both accept the version astro requires; until then,
+an astro release that moves to a newer `compiler-rs` minor needs the override
+bumped with it.
+
 `verify` runs the existing type checks, lint, formatting check, npm tarball
 validation, unit and component tests with their coverage floor, and integration
 tests. The integration suite builds the example and real tarball consumer sites
