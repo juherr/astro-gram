@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 export const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 export const exampleRoot = fileURLToPath(new URL('../examples/basic/', import.meta.url));
 export const recipesDir = fileURLToPath(new URL('../examples/basic/src/content/recipes/', import.meta.url));
+/** `text` with every regular expression metacharacter escaped (`RegExp.escape` needs Node 24). */
+export function escapeRegExp(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+}
+
 export const fixturesDir = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
 /**

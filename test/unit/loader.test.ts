@@ -16,7 +16,7 @@ import { toHTML } from '@gram-lang/renderer';
 import { gramLoader, GramLoadError, gramSchema, type GramLoaderOptions } from '../../src/loader.ts';
 import type { GramRecipeData } from '../../src/compile.ts';
 import { activeContent } from '../active-content.ts';
-import { exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
+import { escapeRegExp, exampleRoot, fixturesDir, recipesDir, repoRoot } from '../helpers.ts';
 
 /** Counts the renderings of the official HTML view, the expensive step a cache hit skips. */
 vi.mock('@gram-lang/renderer', async (importOriginal) => {
@@ -1544,7 +1544,7 @@ describe('gramLoader recipe paths Astro cannot represent', () => {
 
     const loading = gramLoader({ base: './recipes' }).load(context);
 
-    const label = `recipes/${file}`.replace(/[.?#%]/g, '\\$&');
+    const label = escapeRegExp(`recipes/${file}`);
     await expect(loading).rejects.toThrow(new RegExp(`${label} error ASTRO_GRAM_RECIPE_PATH_UNSUPPORTED: `));
     expect([...entries.keys()]).toEqual(['crepes']);
   });
