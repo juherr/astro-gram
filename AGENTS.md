@@ -56,8 +56,9 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   astro-gram until a new ADR meets ADR-0015's extraction evidence.
 - 0018: GitHub's secret scanning, push protection and private vulnerability reporting on;
   CodeQL default setup as an advisory scan, never a required check nor part of `security-gate`
-  (a CodeQL alert on shipped code is fixed like a Semgrep finding, one on a test is dismissed
-  with its reason); Gitleaks stays a CI gate; ADR-0008's gates unchanged.
+  (every alert is triaged, tests included: an actionable one is fixed, and one is dismissed only
+  as an established false positive, with its rationale recorded); Gitleaks stays a CI gate;
+  ADR-0008's gates unchanged.
 
 ## Commands
 

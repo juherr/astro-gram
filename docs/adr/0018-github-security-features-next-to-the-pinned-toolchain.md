@@ -102,7 +102,7 @@ Security tab, not a required check nor part of `security-gate`; Gitleaks unchang
 **Disadvantages**:
 - CodeQL alerts live in the Security tab and must be triaged there, outside the pull request
   checks.
-- Test files produce false positives (8 today) until they are dismissed or excluded.
+- Every alert needs triage, tests included (8 today, all in tests).
 
 **Risk Assessment**:
 - **Technical Risk**: Low. Nothing required changes.
@@ -156,9 +156,11 @@ Adopt Option 1:
 1. Secret scanning, push protection and private vulnerability reporting stay enabled (they were
    switched on with the visibility change, 2026-12-19).
 2. CodeQL default setup is enabled for JavaScript/TypeScript and GitHub Actions, as an advisory
-   scan: never a required check, never aggregated by `security-gate`. A CodeQL alert on shipped
-   code (`src/`, `scripts/`, workflows) is triaged like a Semgrep finding, and fixed in the code;
-   one on a test is dismissed in the Security tab with its reason.
+   scan: never a required check, never aggregated by `security-gate`. Every CodeQL alert is
+   triaged, in shipped code (`src/`, `scripts/`, workflows) and in tests alike: an actionable
+   finding is fixed in the code (in a test, a loose assertion is a defect too); an alert is
+   dismissed in the Security tab only once it is shown to be a false positive, with that
+   rationale recorded.
 3. Gitleaks stays a CI gate of `security-gate` and the local check, unchanged (ADR-0008).
 4. Semgrep CE stays the SAST gate, with its `.astro` rules (ADR-0008).
 
@@ -174,7 +176,9 @@ Adopt Option 1:
 
 1. **A second place to watch**: CodeQL alerts are read in the Security tab; mitigation: GitHub's
    notifications to the maintainer.
-2. **False positives on tests**: 8 at the evaluation; mitigation: dismissed with a reason.
+2. **Triage of every alert, tests included**: 8 at the evaluation, all in tests, three of them
+   actionable (#216); mitigation: fix what is actionable, dismiss only an established false
+   positive, with its rationale recorded.
 
 ### Neutral
 
@@ -252,4 +256,9 @@ assertions looser than intended and were tightened (#216, CodeQL CLI 2.27.7 then
 the five left extract text from rendered HTML for comparisons and are dismissed in the Security
 tab as false positives. Gitleaks stays a gate; nothing in ADR-0008 or ADR-0011 changed.
 
-**Action Required:** None. A new CodeQL alert on shipped code is triaged like a Semgrep finding.
+**Evidence limitation:** the five dismissals are reported by the maintainer; their state could not
+be retrieved independently, as the code-scanning alerts API answers 403 to this audit's token.
+The five results themselves were reproduced with the CodeQL CLI 2.27.7 on `main` after #216.
+
+**Action Required:** None. Every new CodeQL alert, in shipped code or in a test, is triaged: fixed
+when actionable, dismissed only as an established false positive with its rationale recorded.
