@@ -128,7 +128,8 @@ the two checks required are in [`docs/branch-protection.md`](docs/branch-protect
 | `CodeRabbit` | CodeRabbit app | Advisory | an automated review; it may skip, so it is never required |
 
 - **Job ids are the check names.** No job has a `name:`, so a check is named after its job id,
-  and `quality-gate` and `security-gate` are what the ruleset requires. Renaming either is a
+  and `quality-gate` and `security-gate` are the CI checks the ruleset requires (next to the two
+  Codecov statuses). Renaming either is a
   change of the required-check contract; the other jobs can be renamed, as long as the gate's
   `needs:` and `scripts/quality-gate-rules.ts` follow, which
   `test/unit/quality-gate-workflows.test.ts` checks.

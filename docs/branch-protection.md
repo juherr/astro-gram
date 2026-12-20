@@ -22,9 +22,10 @@ Checked on 2026-12-20 (#149):
 
 ## The prepared ruleset
 
-[`.github/rulesets/main.json`](../.github/rulesets/main.json) is the ruleset to import, in the
-format of the REST API (`POST /repos/{owner}/{repo}/rulesets`) and of the *Import a ruleset*
-button. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
+[`.github/rulesets/main.json`](../.github/rulesets/main.json) is the `main` ruleset, in the
+format of the REST API and of the *Import a ruleset* button: imported once
+(`POST /repos/{owner}/{repo}/rulesets`, ruleset 30007383), then applied after each change with
+`PUT /repos/{owner}/{repo}/rulesets/30007383` and read back. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
 
 | Rule | Value | Why |
 |---|---|---|
@@ -88,15 +89,16 @@ request getting them. Sources: `codecov/codecov-action` at the pinned commit
   from the repository) and then uploads without a token. Its README: "Tokenless uploading is
   unsupported. However, PRs made from forks to the upstream public repos will support tokenless
   (e.g. contributors to OSS projects do not need the upstream repo's Codecov token)". On a
-  public repository, fork pull requests should therefore get both statuses. This is unverified
-  until the repository is public; while it is private, fork pull requests are not a real case.
+  public repository, fork pull requests should therefore get both statuses. This is still
+  unverified (2026-12-20): no fork pull request has been opened yet.
 - No `pull_request_target` workflow is used, and none is needed.
-- **Residual risk**: a status that never arrives after a successful upload blocks the merge;
-  the admin bypass resolves it.
+- **Residual risk**: a status that never arrives after a successful upload blocks the merge.
+  The admin bypass is kept for verified infrastructure failures (a Codecov outage, with both
+  gates green on the head); a fork path that does not report goes through the rollback of
+  step 3, not the bypass.
 
-The ruleset can only be activated once the repository is public, which is when the tokenless
-fork path applies. Hence the Codecov contexts are not in `main.json`: they are required only
-after a fork and a Dependabot pull request have been seen reporting them (step 3 below).
+The Codecov contexts are in `main.json` since #149 (2026-12-20), on the Dependabot evidence
+(#203, #205); a fork pull request is still to be seen reporting them (step 3 below).
 
 ## Activation at the public switch
 
