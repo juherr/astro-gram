@@ -306,12 +306,15 @@ jobs:
           cp "dist/$TARBALL" release/assets/
           # A 404 means no release yet; any other failure stops here.
           if gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.name) \(.digest)"' > existing.txt 2> error.txt; then
+            # Every attached asset is checked before anything is uploaded, so
+            # a conflict leaves the release as it was.
+            missing=()
             for asset in release/assets/*; do
               name="$(basename "$asset")"
               expected="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
               attached="$(awk -v name="$name" '$1 == name { print $2 }' existing.txt)"
               if [ -z "$attached" ]; then
-                gh release upload "$TAG" "$asset"
+                missing+=("$asset")
               elif [ "$attached" = "$expected" ]; then
                 echo "$name is already attached, with the same digest"
               else
@@ -319,6 +322,9 @@ jobs:
                 exit 1
               fi
             done
+            if [ "${#missing[@]}" -gt 0 ]; then
+              gh release upload "$TAG" "${missing[@]}"
+            fi
           elif grep -q 'HTTP 404' error.txt; then
             gh release create "$TAG" release/assets/* --verify-tag --title "astro-gram ${TAG#v}" --notes-file release/notes.md
           else

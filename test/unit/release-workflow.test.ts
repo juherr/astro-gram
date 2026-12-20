@@ -137,7 +137,9 @@ describe('github-release', () => {
     expect(run).toContain('gh release create "$TAG" release/assets/* --verify-tag');
     // Idempotent: an existing release is completed, and a differing asset fails.
     expect(run).toMatch(/grep -q 'HTTP 404' error\.txt/);
-    expect(run).toMatch(/gh release upload "\$TAG" "\$asset"/);
+    // Conflicts are checked on every asset before the one upload.
+    expect(run.indexOf('exit 1')).toBeLessThan(run.indexOf('gh release upload'));
+    expect(run).toContain('gh release upload "$TAG" "${missing[@]}"');
     expect(run).not.toContain('--clobber');
   });
 

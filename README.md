@@ -1154,7 +1154,11 @@ GitHub release with the runner's `gh` CLI, again without checkout or repository 
 are the `CHANGELOG.md` section of the version followed by the tarball's SHA-256, the commit and
 the run (`scripts/release-notes.ts`, run by `build`), and it attaches that very tarball and its
 `.sha256` (`sha256sum -c` checks it). A rerun completes an existing release with the assets it
-lacks, never creates a second one, and fails when an attached asset has another digest.
+lacks, never creates a second one, and fails, before uploading anything, when an attached asset
+has another digest. If npm accepted the version but `publish` did not report success, the job
+does not run and a rerun cannot publish again: create the release by hand from the run's
+`npm-package` and `github-release` artifacts (`gh release create vX.Y.Z <assets> --verify-tag
+--notes-file notes.md`).
 
 Before anything else, `build` runs `scripts/release-gate-evidence.ts`, which fails unless the
 tag (lightweight or annotated) points at the commit checked out, `main` contains that commit,
