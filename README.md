@@ -1159,7 +1159,12 @@ component carries the tarball's SHA-256 and SHA-512 (the latter is npm's `integr
 components are what the tarball's `dependencies` bring, as npm resolves them at release time,
 without Astro (a peer dependency the site provides, recorded as a property) or any dev
 dependency. A consumer's install may resolve newer versions within the same ranges: the SBOM
-records the release, not every install. A rerun completes an existing release with the assets it
+records the release, not every install. It is a snapshot taken once, at release time: the
+release asset keeps it, and until then only the run's `github-release` artifact
+(kept for the repository's artifact retention, 90 days by default).
+The tarball cannot rebuild it, since `scripts/release-sbom.ts` resolves the ranges again: an SBOM
+regenerated later is a later snapshot, not the release's, and a rerun refuses it when an SBOM is
+already attached with another digest. A rerun completes an existing release with the assets it
 lacks, never creates a second one, and fails, before uploading anything, when the existing
 release's notes differ from the ones built (line endings and trailing blank lines aside) or an
 attached asset has another digest: a release created or edited by hand is never taken for

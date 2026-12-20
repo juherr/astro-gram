@@ -116,7 +116,9 @@ site, Astro included, with the tarball's SHA-512 as astro-gram's hash. The site'
 astro-gram's own dependencies that Astro shares (`yaml`, `tinyglobby` and theirs), and Bun has
 no SBOM command. Every public release attaches an SBOM tied to its tarball, covering
 only what it distributes ([#99]; README *Releasing*); `node scripts/release-sbom.ts <tarball>
-<out-dir>` writes the same one for any tarball.
+<out-dir>` writes the same one for any tarball, without a distribution URL (only the release
+workflow's `--npm` names the npm registry, where that tarball is published), resolving the ranges
+as npm does on the day it runs.
 
 [#99]: https://github.com/juherr/astro-gram/issues/99
 [#149]: https://github.com/juherr/astro-gram/issues/149

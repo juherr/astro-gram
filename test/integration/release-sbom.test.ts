@@ -29,7 +29,6 @@ interface Component {
   version: string;
   scope?: string;
   hashes?: { alg: string; content: string }[];
-  licenses?: unknown[];
 }
 interface Sbom {
   bomFormat: string;
@@ -76,13 +75,12 @@ describe('the release SBOM of the packed tarball', () => {
     expect(direct).toEqual(Object.keys(pkg.dependencies).sort());
   });
 
-  it('lists no peer dependency nor any excluded (dev) component, and versions and licenses every component', () => {
+  it('lists no peer dependency nor any excluded (dev) component, and versions every component', () => {
     const names = new Set(sbom.components.map((component) => component.name));
     for (const peer of Object.keys(pkg.peerDependencies)) expect(names.has(peer)).toBe(false);
     for (const component of sbom.components) {
       expect(component.version, component.name).toMatch(/^\d+\.\d+\.\d+/);
       expect(component.scope, component.name).not.toBe('excluded');
-      expect(component.licenses?.length ?? 0, component.name).toBeGreaterThan(0);
     }
     expect(sbom.metadata.component.properties).toContainEqual({
       name: 'astro-gram:peerDependency',

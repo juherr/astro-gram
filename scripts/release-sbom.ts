@@ -5,7 +5,11 @@
 // Writes the CycloneDX SBOM of a packed tarball (rules and scope in
 // scripts/release-sbom-rules.ts):
 //
-//   node scripts/release-sbom.ts <tarball> <out-dir>
+//   node scripts/release-sbom.ts [--npm] <tarball> <out-dir>
+//
+// `--npm` states that the tarball is the one published on npm (the release
+// workflow passes it): the root then names the registry's tarball URL as its
+// distribution. Without it, no distribution reference is written.
 //
 // Unpacks the tarball into a temporary folder, drops its dev and peer
 // dependencies, locks the rest with `npm install --package-lock-only
@@ -21,9 +25,11 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { completeSbom, consumerManifest, type Manifest, sbomFileName } from './release-sbom-rules.ts';
 
-const [tarballArg, outDir] = process.argv.slice(2);
-if (tarballArg === undefined || outDir === undefined) {
-  console.error('Usage: node scripts/release-sbom.ts <tarball> <out-dir>');
+const args = process.argv.slice(2);
+const npmDistribution = args[0] === '--npm';
+const [tarballArg, outDir, extra] = npmDistribution ? args.slice(1) : args;
+if (tarballArg === undefined || outDir === undefined || extra !== undefined || tarballArg.startsWith('-')) {
+  console.error('Usage: node scripts/release-sbom.ts [--npm] <tarball> <out-dir>');
   process.exit(2);
 }
 
@@ -52,6 +58,7 @@ try {
     tarball: basename(tarballPath),
     sha256: createHash('sha256').update(bytes).digest('hex'),
     sha512: createHash('sha512').update(bytes).digest('hex'),
+    npmDistribution,
   });
   mkdirSync(outDir, { recursive: true });
   const file = join(outDir, sbomFileName(manifest));

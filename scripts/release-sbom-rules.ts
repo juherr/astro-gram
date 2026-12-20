@@ -51,13 +51,19 @@ export interface TarballFacts {
   /** Lowercase hex digests of the tarball. */
   sha256: string;
   sha512: string;
+  /**
+   * Whether this tarball is the one published on the npm registry: only then
+   * does the root name the registry's tarball URL as its distribution. A
+   * private or local tarball gets no distribution reference.
+   */
+  npmDistribution?: boolean;
 }
 
 /**
  * Ties an `npm sbom --sbom-format cyclonedx` document to the tarball: checks
  * that its root component is that package and version, that every component
  * is versioned and none is a dev or peer dependency, then records the
- * tarball's digests, its registry URL and the peer ranges on the root.
+ * tarball's digests, its registry URL (published tarballs only) and the peer ranges on the root.
  * Returns a new document.
  */
 export function completeSbom(sbom: unknown, facts: TarballFacts): Json {
@@ -88,6 +94,11 @@ export function completeSbom(sbom: unknown, facts: TarballFacts): Json {
     }
   }
   const unscoped = name.startsWith('@') ? name.slice(name.indexOf('/') + 1) : name;
+  const references = Array.isArray(root.externalReferences) ? root.externalReferences : [];
+  const distribution = facts.npmDistribution
+    ? [{ type: 'distribution', url: `https://registry.npmjs.org/${name}/-/${unscoped}-${version}.tgz` }]
+    : [];
+  const externalReferences = [...references, ...distribution];
   const properties = Array.isArray(root.properties) ? root.properties : [];
   return {
     ...sbom,
@@ -100,10 +111,7 @@ export function completeSbom(sbom: unknown, facts: TarballFacts): Json {
           { alg: 'SHA-256', content: facts.sha256 },
           { alg: 'SHA-512', content: facts.sha512 },
         ],
-        externalReferences: [
-          ...(Array.isArray(root.externalReferences) ? root.externalReferences : []),
-          { type: 'distribution', url: `https://registry.npmjs.org/${name}/-/${unscoped}-${version}.tgz` },
-        ],
+        ...(externalReferences.length > 0 ? { externalReferences } : {}),
         properties: [
           ...properties.filter((property) => !(isRecord(property) && property.name === 'cdx:npm:package:path')),
           { name: 'astro-gram:tarball', value: facts.tarball },

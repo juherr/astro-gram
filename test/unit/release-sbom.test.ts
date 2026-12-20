@@ -58,14 +58,23 @@ describe('completeSbom', () => {
       { alg: 'SHA-256', content: 'a'.repeat(64) },
       { alg: 'SHA-512', content: 'b'.repeat(128) },
     ]);
-    expect(root.externalReferences).toContainEqual({
-      type: 'distribution',
-      url: 'https://registry.npmjs.org/astro-gram/-/astro-gram-1.0.0.tgz',
-    });
+    expect(root.externalReferences).toEqual([{ type: 'vcs', url: 'git+https://github.com/juherr/astro-gram.git' }]);
     expect(root.properties).toEqual([
       { name: 'astro-gram:tarball', value: 'astro-gram-1.0.0.tgz' },
       { name: 'astro-gram:peerDependency', value: 'astro@^7.4.0' },
     ]);
+  });
+
+  it('names the npm registry as distribution only when the tarball is published there', () => {
+    const published = completeSbom(npmSbom(), { ...facts, npmDistribution: true }) as {
+      metadata: { component: Record<string, unknown> };
+    };
+    expect(published.metadata.component.externalReferences).toEqual([
+      { type: 'vcs', url: 'git+https://github.com/juherr/astro-gram.git' },
+      { type: 'distribution', url: 'https://registry.npmjs.org/astro-gram/-/astro-gram-1.0.0.tgz' },
+    ]);
+    const local = completeSbom(npmSbom(), facts) as { metadata: { component: Record<string, unknown> } };
+    expect(JSON.stringify(local)).not.toContain('registry.npmjs.org');
   });
 
   it('keeps the components and dependency graph as npm wrote them', () => {

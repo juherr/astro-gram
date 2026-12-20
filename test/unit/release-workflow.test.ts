@@ -159,6 +159,6 @@ describe('github-release', () => {
     expect(sbom).toBeGreaterThan(notes);
     expect(sbom).toBeLessThan(upload);
     expect(build.steps[sbom]?.if).toBeUndefined();
-    expect(build.steps[sbom]?.run).toBe('node scripts/release-sbom.ts "dist/$TARBALL" dist/release/assets');
+    expect(build.steps[sbom]?.run).toBe('node scripts/release-sbom.ts --npm "dist/$TARBALL" dist/release/assets');
   });
 });
