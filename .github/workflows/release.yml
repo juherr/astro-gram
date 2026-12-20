@@ -16,7 +16,7 @@
 # and publishes the tarball `build` uploaded, with `--ignore-scripts`;
 # `github-release` (real runs only, after `publish`) holds `contents: write`
 # and, with the runner's gh CLI only, creates the tag's GitHub release with
-# that same tarball attached.
+# that same tarball and its SBOM attached.
 #
 # Gate evidence (scripts/release-gate-evidence.ts): `build` first checks that
 # the tag (lightweight or annotated) points at the commit checked out, that
@@ -161,6 +161,15 @@ jobs:
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: node scripts/release-notes.ts "dist/$TARBALL" dist/release
+      # The CycloneDX SBOM of that tarball (#99): its digests and the
+      # dependencies it distributes, as npm resolves them now (no dev or peer
+      # dependency; scripts/release-sbom-rules.ts). npm reads registry
+      # metadata only: nothing is installed and no script runs. `--npm`: this
+      # tarball is the one `publish` puts on npm, so the SBOM names its URL.
+      - name: Write the release SBOM
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: node scripts/release-sbom.ts --npm "dist/$TARBALL" dist/release/assets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-release
@@ -274,7 +283,7 @@ jobs:
 
   # Real publications only, once npm has the tarball: the GitHub release of
   # the tag (#85), with the notes `build` wrote and, attached, the exact
-  # tarball npm received and its .sha256. The only job with contents: write.
+  # tarball npm received, its .sha256 and its SBOM (#99). The only job with contents: write.
   # Like `publish`, it checks nothing out and runs no repository code: the gh
   # CLI and jq of the runner only. Idempotent: a rerun completes an existing
   # release with the assets it lacks, never creates a second one, and fails,
