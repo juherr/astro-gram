@@ -113,12 +113,22 @@ after a fork and a Dependabot pull request have been seen reporting them (step 3
    `test/unit/ruleset.test.ts`. If one does not report them, leave them out and say why in
    *Current state*; do not lower a threshold or relax `fail_ci_if_error` instead.
    Done on 2026-12-20 (#149) with the Dependabot evidence only (#203, #205): the maintainer
-   chose not to wait for a fork pull request. The first external contribution is that check:
-   if it does not get both statuses, the admin bypass merges it, and the contexts come out of
-   `main.json` until the fork path is fixed.
+   chose not to wait for a fork pull request. The first external contribution is that check.
+   If it does not get both statuses, the bypass is not the fix (it lifts the whole ruleset,
+   gates included): remove the two contexts from `main.json` in a pull request, update the live
+   ruleset from it
+   (`gh api -X PUT repos/juherr/astro-gram/rulesets/30007383 --input .github/rulesets/main.json`),
+   read it back (`gh api repos/juherr/astro-gram/rulesets/30007383 --jq
+   '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks'`
+   lists `quality-gate` and `security-gate` only), then merge the contribution with its gates
+   green. They come back once the fork path is fixed.
 4. Import the ruleset: *Settings > Rules > Rulesets > New ruleset > Import a ruleset*, with
    `.github/rulesets/main.json`, or
    `gh api -X POST repos/juherr/astro-gram/rulesets --input .github/rulesets/main.json`.
+   Once imported (ruleset 30007383), every later change to `main.json` is applied to it after
+   its pull request merges, with
+   `gh api -X PUT repos/juherr/astro-gram/rulesets/30007383 --input .github/rulesets/main.json`,
+   and read back: merging the file changes nothing on GitHub.
 5. In the imported ruleset, confirm what no documentation states (see below): the bypass actor
    shows as *Repository admin*, and the Codecov checks, if added, show the Codecov app. Fix
    `main.json` if they do not.
