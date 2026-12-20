@@ -11,6 +11,9 @@ import { dirname, join } from 'node:path';
 /** The scope of the official Gram packages. */
 const GRAM_SCOPE = '@gram-lang/';
 
+/** The scope of gram-convert, whose JSON-LD exporter depends on `@gram-lang/*` too (ADR-0019). */
+const GRAM_CONVERT_SCOPE = '@gram-convert/';
+
 /** The Vite environments that render pages in a build: static pages, then on-demand ones. */
 const PAGE_ENVIRONMENTS = ['prerender', 'ssr'] as const;
 
@@ -62,8 +65,10 @@ export function findPackage(from: string, name: string): FoundPackage | undefine
  * Every `@gram-lang/*` package in astro-gram's dependency tree, with each copy
  * it uses: the walk starts from the manifest of the package holding `ownDir`
  * and resolves each dependency from its dependent's directory, as Node does.
- * It follows `@gram-lang/*` dependencies only, since no other package depends
- * on them, and throws on a dependency it cannot resolve or read.
+ * It follows `@gram-lang/*` dependencies and the `@gram-convert/*` packages
+ * (the JSON-LD exporter and its core, which carry their own `@gram-lang/*`
+ * dependencies), since no other package depends on Gram; only `@gram-lang/*`
+ * copies are listed. It throws on a dependency it cannot resolve or read.
  */
 export function astroGramGramPackages(ownDir: string): Map<string, FoundPackage[]> {
   let root = ownDir;
@@ -78,12 +83,15 @@ export function astroGramGramPackages(ownDir: string): Map<string, FoundPackage[
   const visited = new Set<string>();
   for (let next = pending.pop(); next; next = pending.pop()) {
     const [dependent, { dependencies = {} }] = next;
-    for (const name of Object.keys(dependencies).filter((dependency) => dependency.startsWith(GRAM_SCOPE))) {
+    const followed = Object.keys(dependencies).filter(
+      (dependency) => dependency.startsWith(GRAM_SCOPE) || dependency.startsWith(GRAM_CONVERT_SCOPE),
+    );
+    for (const name of followed) {
       const pkg = findPackage(dependent, name);
       if (!pkg) throw new Error(`astro-gram cannot resolve ${name} from ${dependent}`);
       if (visited.has(pkg.dir)) continue;
       visited.add(pkg.dir);
-      found.set(name, [...(found.get(name) ?? []), pkg]);
+      if (name.startsWith(GRAM_SCOPE)) found.set(name, [...(found.get(name) ?? []), pkg]);
       pending.push([pkg.dir, readManifest(pkg.dir)!]);
     }
   }

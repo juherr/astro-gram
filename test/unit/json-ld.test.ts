@@ -7,6 +7,7 @@ import { formatUsageQuantity } from '@gram-lang/renderer';
 import { describe, expect, it } from 'vitest';
 import { compileGramFile, type GramRecipeData } from '../../src/compile.ts';
 import {
+  dateIssues,
   durationIssues,
   recipeToJsonLd,
   richResultGaps,
@@ -379,11 +380,63 @@ describe('recipeToJsonLd names that Object.prototype also holds (#112)', () => {
     const recipe = {
       meta: {},
       registry: { ingredients: {}, cookware: {} },
-      sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content: ['Use ', { id: 'constructor' }] }] }],
+      sections: [
+        {
+          title: null,
+          ingredients: [],
+          cookware: [],
+          steps: [{ type: 'step', content: ['Use ', { id: 'constructor' }] }],
+        },
+      ],
       shopping_list: [],
     } as unknown as GramRecipeData;
 
     expect(steps(recipeToJsonLd(recipe))).toEqual(['Use constructor']);
+  });
+});
+
+describe('recipeToJsonLd failures', () => {
+  it('names a recipe without a title by its slug, else "untitled"', () => {
+    const broken = (extra: Record<string, unknown>) =>
+      ({
+        ...extra,
+        meta: {},
+        registry: { ingredients: {}, cookware: {} },
+        sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content: [{ id: 'pan' }] }] }],
+        shopping_list: [],
+      }) as unknown as GramRecipeData;
+
+    expect(() => recipeToJsonLd(broken({ slug: 'broken-slug' }))).toThrow(/on recipe "broken-slug"/);
+    expect(() => recipeToJsonLd(broken({}))).toThrow(/on recipe "untitled"/);
+  });
+
+  it('lets an error that is not about an option through unchanged', () => {
+    const boom = new Error('boom');
+    const recipe = {
+      get meta() {
+        throw boom;
+      },
+    } as unknown as GramRecipeData;
+
+    expect(() => recipeToJsonLd(recipe)).toThrow(boom);
+  });
+
+  it('fails with a GramRenderError when a Gram helper cannot read the model', () => {
+    // A section without its `cookware` list: Gram's `tokenKind` throws on it.
+    const recipe = {
+      title: 'Broken',
+      meta: {},
+      registry: { ingredients: {}, cookware: {} },
+      sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content: ['Use ', { id: 'pan' }] }] }],
+      shopping_list: [],
+    } as unknown as GramRecipeData;
+
+    expect(() => recipeToJsonLd(recipe)).toThrow(
+      expect.objectContaining({
+        code: 'ASTRO_GRAM_RENDER_ERROR',
+        message: expect.stringMatching(/^ASTRO_GRAM_RENDER_ERROR: exportSchemaOrgRecipe failed on recipe "Broken"/),
+      }),
+    );
   });
 });
 
@@ -421,7 +474,12 @@ describe('recipeToJsonLd mention aliases (#114)', () => {
       meta: {},
       registry: { ingredients: { eggs: { name: 'eggs' } }, cookware: {} },
       sections: [
-        { title: null, ingredients: [], steps: [{ type: 'step', content: ['Beat the ', { id: 'eggs', alias: '' }] }] },
+        {
+          title: null,
+          ingredients: [],
+          cookware: [],
+          steps: [{ type: 'step', content: ['Beat the ', { id: 'eggs', alias: '' }] }],
+        },
       ],
       shopping_list: [],
     } as unknown as GramRecipeData;
@@ -658,8 +716,7 @@ describe('recipeToJsonLd dates', () => {
 
   it.each([
     ['a calendar date', '2026-12-06'],
-    ['a date-time', '2026-12-06T08:30'],
-    ['a date-time with seconds and a fraction', '2026-12-06T08:30:15.250'],
+    ['a date-time with seconds and a fraction', '2026-12-06T08:30:15.250Z'],
     ['a UTC date-time', '2026-12-06T08:30:00Z'],
     ['a date-time with an offset', '2026-12-06T08:30:00+01:00'],
     ['a leap day', '2024-02-29'],
@@ -718,6 +775,32 @@ describe('recipeToJsonLd dates', () => {
     expect(jsonLd).not.toHaveProperty('dateModified');
   });
 
+  it('leaves out, without throwing, frontmatter date-times without a zone, and lists them in dateIssues (#220)', async () => {
+    const recipe = await dated({ published: '2026-12-06T08:30:00', updated: '2026-12-07T10:00' });
+
+    expect(recipeToJsonLd(recipe)).not.toHaveProperty('datePublished');
+    expect(recipeToJsonLd(recipe)).not.toHaveProperty('dateModified');
+    expect(dateIssues(recipe)).toEqual([
+      { key: 'published', value: '2026-12-06T08:30:00', reason: 'noTimeZone' },
+      { key: 'updated', value: '2026-12-07T10:00', reason: 'noTimeZone' },
+    ]);
+  });
+
+  it('lists an offset outside -12:00 to +14:00 apart from a missing zone', async () => {
+    const recipe = await dated({ published: '2026-12-06T08:30:00-13:00', updated: '2026-12-07T10:00:00+14:30' });
+
+    expect(recipeToJsonLd(recipe)).not.toHaveProperty('datePublished');
+    expect(dateIssues(recipe)).toEqual([
+      { key: 'published', value: '2026-12-06T08:30:00-13:00', reason: 'offsetOutOfRange' },
+      { key: 'updated', value: '2026-12-07T10:00:00+14:30', reason: 'offsetOutOfRange' },
+    ]);
+  });
+
+  it('lists no dateIssues for dates, zoned date-times or dates that are not ISO 8601', async () => {
+    expect(dateIssues(await dated({ published: '2026-12-06', updated: '2026-12-07T10:00:00+01:00' }))).toEqual([]);
+    expect(dateIssues(await dated({ published: '2026-12-06T08:30:00Z', updated: '6 décembre 2026' }))).toEqual([]);
+  });
+
   it('leaves out, without throwing, frontmatter dates that are not ISO 8601', async () => {
     const jsonLd = recipeToJsonLd(await dated({ published: '6 décembre 2026', updated: '2026-02-30' }));
 
@@ -739,6 +822,9 @@ describe('recipeToJsonLd dates', () => {
     ['an offset beyond 23 hours', '2026-12-06T08:30+24:00'],
     ['a time without a date', 'T08:30'],
     ['surrounding spaces', ' 2026-12-06'],
+    // A date-time names an instant only with its zone (#220).
+    ['a date-time without a zone', '2026-12-06T08:30'],
+    ['a date-time with seconds and no zone', '2026-12-06T08:30:15.250'],
   ])('refuses %s', async (_, date) => {
     const recipe = await salade();
     const quoted = date.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -10,7 +10,7 @@ This covers the HTML produced by its components and its loader, the JSON-LD stru
 
 If you modify astro-gram itself, you may extend this exception to your version of astro-gram, or you may remove it when conveying modified versions as permitted by Section 7 of the GPLv3.
 
-This exception covers astro-gram's own code only. The parts of that output that come from Gram (the compiled recipe and the HTML of `@gram-lang/renderer`) are covered by Gram's own license and exceptions.
+This exception covers astro-gram's own code only. The parts of that output that come from Gram (the compiled recipe and the HTML of `@gram-lang/renderer`) are covered by Gram's own license and exceptions. The JSON-LD is written by `@gram-convert/export-schema-org` (GPL-3.0-or-later, without an output exception), which copies no text of its own into it: besides your recipe's content, it holds Schema.org vocabulary, separators and Gram's labels and quantities, and gram-convert claims no rights over that output (its ADR-0002, *Generated output*).
 
 ## Browser-facing stylesheets (MIT)
 

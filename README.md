@@ -420,8 +420,19 @@ not hold, stay out.
 
 `astro-gram/json-ld` also exports `recipeToJsonLd()`, `serializeJsonLd()`,
 `richResultGaps()` (the properties Google requires for a recipe rich result that are missing —
-in practice `image`, which Gram does not hold) and `durationIssues()` (the authored durations
-left out, and why).
+in practice `image`, which Gram does not hold), `durationIssues()` (the authored durations
+left out, and why) and `dateIssues()` (the frontmatter date-times left out for want of a zone).
+
+The Schema.org mapping itself is
+[`@gram-convert/export-schema-org`](https://www.npmjs.com/package/@gram-convert/export-schema-org)'s,
+a runtime dependency (ADR-0019): astro-gram gives it the step URLs of `GramSteps`, the
+loader's default language and the images it resolves, and keeps the serialization and its own
+error codes. Of an error, only the code (`error.code`) and the message's start
+(`ASTRO_GRAM_INVALID_DATE: datePublished "…"`, `ASTRO_GRAM_INVALID_STEP_URL: stepIdPrefix` or
+`: url`, `ASTRO_GRAM_RENDER_ERROR: exportSchemaOrgRecipe failed on recipe "…"`) are stable: the
+rest of the text can change with the exporter. `recipeToJsonLd()` returns the JSON-LD only; the
+exporter's losses and diagnostics are not exposed (`durationIssues()` and `dateIssues()` give the
+ones a site acts on).
 
 #### Ingredients
 
@@ -493,7 +504,8 @@ The accepted strings are a subset of ISO 8601, the same for the frontmatter keys
 - a calendar date, `YYYY-MM-DD`;
 - optionally followed by a time, `Thh:mm`, with optional seconds (`:ss`) and a fraction of a
   second after them (`.250`);
-- after a time only, an optional `Z` or `±hh:mm` offset.
+- after a time only, an optional `Z` or `±hh:mm` offset; the structured data needs it (see
+  below).
 
 The date must exist in the calendar (`2024-02-29` is accepted, `2025-02-29` and `2026-02-30` are
 not), hours go from `00` to `23`, minutes and seconds from `00` to `59`. Anything else is
@@ -506,6 +518,15 @@ given; a prop wins, and an empty string leaves the property out, frontmatter inc
 that is not ISO 8601 (`6 décembre 2026`, `2026-12-06 08:30:00`, a list) is left out and listed in
 `recipeMetadata(recipe).issues` with the reason `notIsoDate` or `list`; unlike a prop, it does
 not fail the build.
+
+A date-time names an instant in the structured data only with its zone: a frontmatter
+`published` or `updated` date-time without `Z` or an offset (`2026-12-06T08:30:00`) is left out
+of the JSON-LD, listed by `dateIssues(recipe)` (`astro-gram/json-ld`) with the reason
+`noTimeZone`, and `GramJsonLd` warns about it at build, naming the entry; `recipeMetadata()`
+still reads it. So is an offset outside `-12:00` to `+14:00`, which no time zone uses
+(`offsetOutOfRange`). A `datePublished` or `dateModified` prop without a zone, or with such an
+offset, fails the build with
+`ASTRO_GRAM_INVALID_DATE`, like any invalid date prop. A date alone (`2026-12-06`) needs no zone.
 
 #### Native components
 
@@ -1287,6 +1308,12 @@ Up to 1.6.3, none of this was in the published packages, whose output and `gram.
 the GPL alone; astro-gram no longer installs them.
 
 What a site built with astro-gram distributes:
+
+- The JSON-LD of `GramJsonLd` is written by `@gram-convert/export-schema-org`
+  (GPL-3.0-or-later, no output exception): besides the recipe's own content, it holds Schema.org
+  vocabulary, separators and Gram's labels and quantities, and no text of the exporter's own, so
+  gram-convert claims no rights over it (its ADR-0002, *Generated output*); Gram's output
+  exception covers Gram's labels.
 
 - `GramRecipe` (and `render(entry)`) output contains the renderer's markup templates and icons,
   and `astro-gram/styles.css` imports `gram.css`. Gram's output exception covers that HTML, and

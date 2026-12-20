@@ -154,6 +154,36 @@ describe('astroGramGramPackages', () => {
     );
   });
 
+  it("follows the gram-convert exporter to its own @gram-lang copies, listing only Gram's (ADR-0019)", async () => {
+    const root = join(dir, 'site');
+    const ownDir = await astroGramAt(root, {
+      '@gram-lang/kitchen': '1.7.1',
+      '@gram-convert/export-schema-org': '0.1.0-next.0',
+    });
+    const astroGram = join(root, 'node_modules/astro-gram');
+    const kitchen = await installAt(astroGram, '@gram-lang/kitchen', '1.7.1');
+    const exporter = await installAt(root, '@gram-convert/export-schema-org', '0.1.0-next.0', {
+      '@gram-lang/kitchen': '^1.7.1',
+      '@gram-convert/core': '0.1.0-next.0',
+    });
+    const exporterKitchen = await installAt(exporter, '@gram-lang/kitchen', '1.7.2');
+    const core = await installAt(root, '@gram-convert/core', '0.1.0-next.0', { '@gram-lang/modules': '^1.7.1' });
+    const modules = await installAt(core, '@gram-lang/modules', '1.7.1');
+
+    expect(astroGramGramPackages(ownDir)).toEqual(
+      new Map([
+        [
+          '@gram-lang/kitchen',
+          [
+            { dir: kitchen, version: '1.7.1' },
+            { dir: exporterKitchen, version: '1.7.2' },
+          ],
+        ],
+        ['@gram-lang/modules', [{ dir: modules, version: '1.7.1' }]],
+      ]),
+    );
+  });
+
   it('fails closed on a dependency it cannot resolve', async () => {
     const ownDir = await astroGramAt(join(dir, 'site'), { '@gram-lang/parser': '1.6.4' });
 

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GramJsonLd } from '../../src/components/index.ts';
 import { compileGramFile } from '../../src/compile.ts';
 import { fixturesDir } from '../helpers.ts';
@@ -69,6 +69,62 @@ describe('GramJsonLd dates', () => {
     expect(await jsonLdFor({ dateModified: '2026-12-08' })).toMatchObject({
       datePublished: '2026-12-06T08:30:00Z',
       dateModified: '2026-12-08',
+    });
+  });
+
+  describe('a frontmatter date-time without a zone (#220)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const zoneless = async () => {
+      const { recipe } = await compileGramFile(join(root, 'kitchen-sink.gram'), { root });
+      return { ...recipe, meta: { ...recipe.meta, published: '2026-12-06T08:30:00', updated: '2026-12-07T09:00:00Z' } };
+    };
+
+    it('is left out of the JSON-LD, with a warning naming the recipe and the value', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const recipe = await zoneless();
+      const html = await render(GramJsonLd, { recipe });
+      const jsonLd = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
+
+      expect(jsonLd).not.toHaveProperty('datePublished');
+      expect(jsonLd).toMatchObject({ dateModified: '2026-12-07T09:00:00Z' });
+      expect(warn.mock.calls).toEqual([
+        [
+          `[astro-gram] ${recipe.title}: the frontmatter published "2026-12-06T08:30:00" has no time zone (Z or ±hh:mm), so the JSON-LD leaves it out.`,
+        ],
+      ]);
+    });
+
+    it.each([
+      ['the entry id', { lang: 'en', id: 'desserts/zoneless' }, undefined, 'desserts/zoneless'],
+      ['"untitled" without an id or a title', undefined, '', 'untitled'],
+    ])('names the recipe by %s', async (_, astroGram, title, label) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const recipe = { ...(await zoneless()), astroGram, ...(title === undefined ? {} : { title }) };
+      await render(GramJsonLd, { recipe });
+
+      expect(warn.mock.calls[0]?.[0]).toMatch(new RegExp(`^\\[astro-gram\\] ${label}: the frontmatter published`));
+    });
+
+    it('says when the offset, not the zone, is the reason', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const recipe = await zoneless();
+      await render(GramJsonLd, {
+        recipe: { ...recipe, meta: { ...recipe.meta, published: '2026-12-06T08:30:00-13:00' } },
+      });
+
+      expect(warn.mock.calls[0]?.[0]).toMatch(
+        /published "2026-12-06T08:30:00-13:00" has an offset outside -12:00 to \+14:00,/,
+      );
+    });
+
+    it('gives no warning when a prop replaces it', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await render(GramJsonLd, { recipe: await zoneless(), datePublished: '2026-12-06' });
+
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

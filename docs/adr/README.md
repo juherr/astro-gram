@@ -31,6 +31,7 @@ summarize the same decisions for daily work.
 | [0016](0016-cooking-session-contract.md) | Define the cooking session contract as pure, serializable state outside Astro and the DOM | proposed |
 | [0017](0017-own-confinement-module-and-astro-extension.md) | Build our own confinement module and its Astro extension on astro-gram's primitives | accepted |
 | [0018](0018-github-security-features-next-to-the-pinned-toolchain.md) | Add GitHub's security features next to the pinned toolchain, CodeQL as an advisory scan | accepted |
+| [0019](0019-json-ld-from-the-gram-convert-exporter.md) | Build the JSON-LD with gram-convert's Schema.org exporter | accepted |
 
 ## Status
 

@@ -82,6 +82,7 @@
     "astro": "^7.4.0"
   },
   "dependencies": {
+    "@gram-convert/export-schema-org": "^0.1.0-next.0",
     "@gram-lang/i18n": "^1.7.1",
     "@gram-lang/kitchen": "^1.7.1",
     "@gram-lang/modules": "^1.7.1",
