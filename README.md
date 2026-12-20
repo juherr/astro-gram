@@ -1160,8 +1160,12 @@ components are what the tarball's `dependencies` bring, as npm resolves them at 
 without Astro (a peer dependency the site provides, recorded as a property) or any dev
 dependency. A consumer's install may resolve newer versions within the same ranges: the SBOM
 records the release, not every install. A rerun completes an existing release with the assets it
-lacks, never creates a second one, and fails, before uploading anything, when an attached asset
-has another digest. If npm accepted the version but `publish` did not report success, the job
+lacks, never creates a second one, and fails, before uploading anything, when the existing
+release's notes differ from the ones built (line endings and trailing blank lines aside) or an
+attached asset has another digest: a release created or edited by hand is never taken for
+complete, and is fixed by hand. `test/unit/release-github-release.test.ts` runs the job's script
+on each case with a fake `gh`. A rehearsal (dry run) never runs `github-release`, so its
+creation and recovery paths first run for real at the next release. If npm accepted the version but `publish` did not report success, the job
 does not run and a rerun cannot publish again: create the release by hand from the run's
 `npm-package` and `github-release` artifacts (`gh release create vX.Y.Z <assets> --verify-tag
 --notes-file notes.md`).
