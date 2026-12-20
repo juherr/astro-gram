@@ -114,8 +114,9 @@ No dependency is needed to produce one: in a site that installed the tarball wit
 site, Astro included, with the tarball's SHA-512 as astro-gram's hash. The site's
 `package.json` needs a `version`: without one, npm fails with `EINVALIDPURLTYPE`. It is not an SBOM of astro-gram alone: `npm sbom --omit peer` also drops
 astro-gram's own dependencies that Astro shares (`yaml`, `tinyglobby` and theirs), and Bun has
-no SBOM command. An SBOM tied to the released tarball, covering only what it distributes, is
-left to [#99].
+no SBOM command. Every public release attaches an SBOM tied to its tarball, covering
+only what it distributes ([#99]; README *Releasing*); `node scripts/release-sbom.ts <tarball>
+<out-dir>` writes the same one for any tarball.
 
 [#99]: https://github.com/juherr/astro-gram/issues/99
 [#149]: https://github.com/juherr/astro-gram/issues/149

@@ -151,4 +151,14 @@ describe('github-release', () => {
     const upload = build.steps.find((step) => step.with?.name === 'github-release');
     expect(upload?.with?.path).toBe('dist/release/');
   });
+
+  it('attaches the SBOM build writes next to the other assets, in every run', () => {
+    const notes = build.steps.findIndex((step) => step.run?.includes('scripts/release-notes.ts'));
+    const sbom = build.steps.findIndex((step) => step.run?.includes('scripts/release-sbom.ts'));
+    const upload = build.steps.findIndex((step) => step.with?.name === 'github-release');
+    expect(sbom).toBeGreaterThan(notes);
+    expect(sbom).toBeLessThan(upload);
+    expect(build.steps[sbom]?.if).toBeUndefined();
+    expect(build.steps[sbom]?.run).toBe('node scripts/release-sbom.ts "dist/$TARBALL" dist/release/assets');
+  });
 });

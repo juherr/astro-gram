@@ -1153,7 +1153,13 @@ Once it has, a `github-release` job, the only one with `contents: write`, create
 GitHub release with the runner's `gh` CLI, again without checkout or repository code: its notes
 are the `CHANGELOG.md` section of the version followed by the tarball's SHA-256, the commit and
 the run (`scripts/release-notes.ts`, run by `build`), and it attaches that very tarball and its
-`.sha256` (`sha256sum -c` checks it). A rerun completes an existing release with the assets it
+`.sha256` (`sha256sum -c` checks it), and the tarball's CycloneDX SBOM,
+`astro-gram-X.Y.Z.cdx.json` (`scripts/release-sbom.ts`, also run by `build`). The SBOM's root
+component carries the tarball's SHA-256 and SHA-512 (the latter is npm's `integrity`); its
+components are what the tarball's `dependencies` bring, as npm resolves them at release time,
+without Astro (a peer dependency the site provides, recorded as a property) or any dev
+dependency. A consumer's install may resolve newer versions within the same ranges: the SBOM
+records the release, not every install. A rerun completes an existing release with the assets it
 lacks, never creates a second one, and fails, before uploading anything, when an attached asset
 has another digest. If npm accepted the version but `publish` did not report success, the job
 does not run and a rerun cannot publish again: create the release by hand from the run's
