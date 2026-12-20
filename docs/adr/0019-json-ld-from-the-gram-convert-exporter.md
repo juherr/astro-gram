@@ -7,7 +7,7 @@ tags:
   - json-ld
   - dependencies
   - licensing
-status: proposed
+status: accepted
 created: 2026-12-20
 updated: 2026-12-20
 author: Julien Herr
@@ -28,7 +28,7 @@ related:
 
 ## Status
 
-Proposed (#220).
+Accepted by the maintainer on 2026-12-20, in the review of #221 (#220).
 
 ## Context
 
@@ -174,14 +174,16 @@ existing JSON-LD tests pass with the two reviewed differences; a fixture site
 
 ### 2026-12-20
 
-**Status:** Pending
+**Status:** Compliant
 
 **Findings:**
 
 | Finding | Files | Lines | Assessment |
 |---------|-------|-------|------------|
-| Awaiting the maintainer's review | - | - | pending |
+| The mapping is the exporter's, the Astro context and error codes stay local | `src/json-ld.ts` | `recipeToJsonLd` | compliant |
+| Zoneless frontmatter dates listed and warned about | `src/json-ld.ts`, `src/components/GramJsonLd.astro` | `dateIssues`, warning loop | compliant |
+| Dates on built pages | `test/integration/json-ld-dates.test.ts` | all | compliant |
 
-**Summary:** ADR proposed with its implementation (#220).
+**Summary:** Implemented in #221 and accepted in its review. The move to the stable exporter (`^0.1.0`) stays open in #220.
 
-**Action Required:** Maintainer review.
+**Action Required:** Switch to `^0.1.0` once gram-convert #114 is released.

@@ -425,7 +425,7 @@ left out, and why) and `dateIssues()` (the frontmatter date-times left out for w
 
 The Schema.org mapping itself is
 [`@gram-convert/export-schema-org`](https://www.npmjs.com/package/@gram-convert/export-schema-org)'s,
-a runtime dependency (ADR-0019, proposed): astro-gram gives it the step URLs of `GramSteps`, the
+a runtime dependency (ADR-0019): astro-gram gives it the step URLs of `GramSteps`, the
 loader's default language and the images it resolves, and keeps the serialization and its own
 error codes. Of an error, only the code (`error.code`) and the message's start
 (`ASTRO_GRAM_INVALID_DATE: datePublished "…"`, `ASTRO_GRAM_INVALID_STEP_URL: stepIdPrefix` or

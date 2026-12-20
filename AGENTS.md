@@ -59,6 +59,10 @@ CI `adr` job does (`docs/adr/README.md`). The accepted ones:
   (every alert is triaged, tests included: an actionable one is fixed, and one is dismissed only
   as an established false positive, with its rationale recorded); Gitleaks stays a CI gate;
   ADR-0008's gates unchanged.
+- 0019: build the JSON-LD with `@gram-convert/export-schema-org` (from npm); `recipeToJsonLd`
+  keeps its API and `ASTRO_GRAM_*` codes, and the HTML-safe serialization, `richResultGaps`,
+  `durationIssues`, the `stepIdPrefix` bridge, images and the loader language stay local; a
+  frontmatter date-time without a zone leaves the JSON-LD (`dateIssues()`, a build warning).
 
 ## Commands
 
