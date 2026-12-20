@@ -6,7 +6,7 @@ import { access, readdir, readFile, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build } from 'astro';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { exampleRoot, makeBuildOutDir } from '../helpers.ts';
+import { escapeRegExp, exampleRoot, makeBuildOutDir } from '../helpers.ts';
 
 // The GitHub Pages demo (.github/workflows/pages.yml) builds the example as a
 // project site: under a base path, with the site URL from the environment.
@@ -97,6 +97,6 @@ describe('example site built for GitHub Pages', () => {
     expect(jsonLd.url).toBe(`${site}${base}recettes/crepes/`);
     const images = jsonLd.image as string[];
     expect(images).toHaveLength(1);
-    expect(images[0]).toMatch(new RegExp(`^${site}${base}_astro/`));
+    expect(images[0]).toMatch(new RegExp(`^${escapeRegExp(`${site}${base}`)}_astro/`));
   });
 });

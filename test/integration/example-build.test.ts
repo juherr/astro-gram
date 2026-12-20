@@ -428,9 +428,10 @@ describe('example site build', () => {
     expect(files.filter((f) => /\.m?js$/.test(f))).toEqual([]);
 
     for (const file of files.filter((f) => f.endsWith('.html'))) {
-      const scripts = (await page(file)).match(/<script\b[^>]*>/g) ?? [];
+      // Case-insensitive, as HTML tag and attribute names are.
+      const scripts = (await page(file)).match(/<script\b[^>]*>/gi) ?? [];
       expect(
-        scripts.filter((tag) => !tag.includes('application/ld+json')),
+        scripts.filter((tag) => !tag.toLowerCase().includes('application/ld+json')),
         file,
       ).toEqual([]);
     }
