@@ -7,30 +7,32 @@ section; why they are aggregated this way is in
 
 ## Current state
 
-Checked on 2026-12-07 (issue #93):
+Checked on 2026-12-20 (#149):
 
-- The repository is private, on a user account without GitHub Pro. The rulesets API and the
-  branch protection API both answer **403**, "Upgrade to GitHub Pro or make this repository
-  public". Private vulnerability reporting answers 404.
-- No repository setting was changed: no ruleset, no branch protection, no visibility change.
-- Nothing blocks a merge into `main` today: `quality-gate` and `security-gate` report on every
-  pull request, but no rule requires them. Until the ruleset is active, the maintainer checks
-  them by hand before merging.
+- The repository is public since 2026-12-19. `main.json` is imported as the `main` ruleset
+  (id 30007383) and the `release-tags` ruleset (id 30008464) reserves `v*` tags; a forced-failure
+  pull request (#208) showed both gates red and the merge blocked.
+- `codecov/patch` and `codecov/project` are required since #149's ruleset update, once applied
+  to ruleset 30007383; seen on Dependabot pull requests #203 and #205, not yet on a fork pull
+  request (step 3 below).
 - [`.github/CODEOWNERS`](../.github/CODEOWNERS) requests the maintainer's review on sensitive
   paths. It enforces nothing on its own: no rule requires code-owner review (see *Review* below).
+- Before 2026-12-19 (issue #93): the repository was private on GitHub Free, the rulesets and
+  branch protection APIs answered 403, and nothing blocked a merge.
 
 ## The prepared ruleset
 
-[`.github/rulesets/main.json`](../.github/rulesets/main.json) is the ruleset to import, in the
-format of the REST API (`POST /repos/{owner}/{repo}/rulesets`) and of the *Import a ruleset*
-button. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
+[`.github/rulesets/main.json`](../.github/rulesets/main.json) is the `main` ruleset, in the
+format of the REST API and of the *Import a ruleset* button: imported once
+(`POST /repos/{owner}/{repo}/rulesets`, ruleset 30007383), then applied after each change with
+`PUT /repos/{owner}/{repo}/rulesets/30007383` and read back. `test/unit/ruleset.test.ts` keeps it in step with the workflows.
 
 | Rule | Value | Why |
 |---|---|---|
 | Target | the default branch (`~DEFAULT_BRANCH`) | `main` |
 | `deletion`, `non_fast_forward` | on | `main` cannot be deleted or force-pushed |
 | `pull_request` | on, 0 approvals, code-owner review not required, conversations resolved | every change goes through a pull request; a sole maintainer cannot approve their own |
-| Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368) | the two aggregate gates; `codecov/patch` and `codecov/project` are added at activation, once seen on fork and Dependabot pull requests (step 3 below) |
+| Required checks | `quality-gate`, `security-gate` (GitHub Actions, app id 15368); `codecov/patch`, `codecov/project` (Codecov app, id 254) | the two aggregate gates, and the `codecov.yml` thresholds they cannot see; the Codecov statuses were added once seen on Dependabot pull requests (#203, #205); the fork path is checked on the first external contribution (step 3 below) |
 | Up-to-date branch (`strict`) | on | the gates must have passed on the tree that lands on `main`, not on a stale base. Only `main` is targeted, so pull requests stacked on another branch are unaffected; the cost is a branch update and a new CI run before each merge into `main`. A merge queue would remove that wait, but GitHub offers it only "in any public repository owned by an organization, or in private repositories owned by organizations using GitHub Enterprise Cloud" (github/docs, `data/reusables/gated-features/merge-queue.md`, 2026-12-07), and this repository is user-owned |
 | Bypass | the repository admin role (actor id 5, unverified: see *Open items*), `pull_request` mode only | an admin may merge a pull request past a stuck check (a Codecov outage, an Actions billing stop), never push to `main` directly |
 | Merge methods | merge, squash, rebase | the three enabled in the repository settings |
@@ -87,15 +89,16 @@ request getting them. Sources: `codecov/codecov-action` at the pinned commit
   from the repository) and then uploads without a token. Its README: "Tokenless uploading is
   unsupported. However, PRs made from forks to the upstream public repos will support tokenless
   (e.g. contributors to OSS projects do not need the upstream repo's Codecov token)". On a
-  public repository, fork pull requests should therefore get both statuses. This is unverified
-  until the repository is public; while it is private, fork pull requests are not a real case.
+  public repository, fork pull requests should therefore get both statuses. This is still
+  unverified (2026-12-20): no fork pull request has been opened yet.
 - No `pull_request_target` workflow is used, and none is needed.
-- **Residual risk**: a status that never arrives after a successful upload blocks the merge;
-  the admin bypass resolves it.
+- **Residual risk**: a status that never arrives after a successful upload blocks the merge.
+  The admin bypass is kept for verified infrastructure failures (a Codecov outage, with both
+  gates green on the head); a fork path that does not report goes through the rollback of
+  step 3, not the bypass.
 
-The ruleset can only be activated once the repository is public, which is when the tokenless
-fork path applies. Hence the Codecov contexts are not in `main.json`: they are required only
-after a fork and a Dependabot pull request have been seen reporting them (step 3 below).
+The Codecov contexts are in `main.json` since #149 (2026-12-20), on the Dependabot evidence
+(#203, #205); a fork pull request is still to be seen reporting them (step 3 below).
 
 ## Activation at the public switch
 
@@ -111,9 +114,24 @@ after a fork and a Dependabot pull request have been seen reporting them (step 3
    `gh api apps/codecov --jq .id`), in a pull request that links both runs and updates
    `test/unit/ruleset.test.ts`. If one does not report them, leave them out and say why in
    *Current state*; do not lower a threshold or relax `fail_ci_if_error` instead.
+   Done on 2026-12-20 (#149) with the Dependabot evidence only (#203, #205): the maintainer
+   chose not to wait for a fork pull request. The first external contribution is that check.
+   If it does not get both statuses, the bypass is not the fix (it lifts the whole ruleset,
+   gates included): remove the two contexts from `main.json` and `test/unit/ruleset.test.ts` in a
+   pull request, update the live
+   ruleset from it
+   (`gh api -X PUT repos/juherr/astro-gram/rulesets/30007383 --input .github/rulesets/main.json`),
+   read it back (`gh api repos/juherr/astro-gram/rulesets/30007383 --jq
+   '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks'`
+   lists `quality-gate` and `security-gate` only), then merge the contribution with its gates
+   green. They come back once the fork path is fixed.
 4. Import the ruleset: *Settings > Rules > Rulesets > New ruleset > Import a ruleset*, with
    `.github/rulesets/main.json`, or
    `gh api -X POST repos/juherr/astro-gram/rulesets --input .github/rulesets/main.json`.
+   Once imported (ruleset 30007383), every later change to `main.json` is applied to it after
+   its pull request merges, with
+   `gh api -X PUT repos/juherr/astro-gram/rulesets/30007383 --input .github/rulesets/main.json`,
+   and read back: merging the file changes nothing on GitHub.
 5. In the imported ruleset, confirm what no documentation states (see below): the bypass actor
    shows as *Repository admin*, and the Codecov checks, if added, show the Codecov app. Fix
    `main.json` if they do not.

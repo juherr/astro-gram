@@ -1097,7 +1097,7 @@ bun run verify           # what CI's verify job runs, coverage floor and package
 mise exec -- bun run verify:full   # verify, then REUSE, ADRs, security self-test, browser tests
 ```
 
-CONTRIBUTING's *Quality gates* section lists every check, the two required ones and what only
+CONTRIBUTING's *Quality gates* section lists every check, the four required ones and what only
 CI runs.
 
 Browser tests (Playwright, Chromium only for now) live in `test/e2e/` and run against the built
