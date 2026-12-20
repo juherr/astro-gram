@@ -1149,6 +1149,20 @@ artifact. A `publish` job, the only one allowed to request an OIDC token, checks
 installs no dependency and runs no repository code (Node 26 comes from `actions/setup-node`, not
 from `mise.toml`): it publishes that very tarball with
 `npm publish <tarball> --ignore-scripts --provenance --access public` (npm 11.5.1 or later).
+Once it has, a `github-release` job, the only one with `contents: write`, creates the tag's
+GitHub release with the runner's `gh` CLI, again without checkout or repository code: its notes
+are the `CHANGELOG.md` section of the version followed by the tarball's SHA-256, the commit and
+the run (`scripts/release-notes.ts`, run by `build`), and it attaches that very tarball and its
+`.sha256` (`sha256sum -c` checks it). A rerun completes an existing release with the assets it
+lacks, never creates a second one, and fails, before uploading anything, when the existing
+release's notes differ from the ones built (line endings and trailing blank lines aside) or an
+attached asset has another digest: a release created or edited by hand is never taken for
+complete, and is fixed by hand. `test/unit/release-github-release.test.ts` runs the job's script
+on each case with a fake `gh`. A rehearsal (dry run) never runs `github-release`, so its
+creation and recovery paths first run for real at the next release. If npm accepted the version but `publish` did not report success, the job
+does not run and a rerun cannot publish again: create the release by hand from the run's
+`npm-package` and `github-release` artifacts (`gh release create vX.Y.Z <assets> --verify-tag
+--notes-file notes.md`).
 
 Before anything else, `build` runs `scripts/release-gate-evidence.ts`, which fails unless the
 tag (lightweight or annotated) points at the commit checked out, `main` contains that commit,

@@ -5,7 +5,9 @@
 // Pins how release.yml wires the gate-evidence check
 // (scripts/release-gate-evidence.ts): it runs in `build` before any
 // dependency code, with read-only permissions, and `publish` refuses to start
-// unless `build` reported a real pass.
+// unless `build` reported a real pass. Also pins `github-release` (#85): real
+// runs only, after `publish`, the only job with contents: write, and no
+// checkout.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +17,7 @@ import { repoRoot } from '../helpers.ts';
 
 interface Step {
   id?: string;
+  with?: Record<string, unknown>;
   name?: string;
   uses?: string;
   run?: string;
@@ -37,7 +40,12 @@ interface Workflow {
 }
 
 const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/release.yml'), 'utf8')) as Workflow;
-const { build, rehearse, publish } = workflow.jobs as Record<'build' | 'rehearse' | 'publish', Job>;
+const {
+  build,
+  rehearse,
+  publish,
+  'github-release': githubRelease,
+} = workflow.jobs as Record<'build' | 'rehearse' | 'publish' | 'github-release', Job>;
 const evidenceIndex = build.steps.findIndex((step) => step.id === 'gate-evidence');
 const evidence = build.steps[evidenceIndex];
 
@@ -96,5 +104,51 @@ describe('publish', () => {
   it('keeps its condition: real runs only, the exact negation of rehearse', () => {
     expect(publish.if).toBe("${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}");
     expect(rehearse.if).toBe("github.event_name == 'workflow_dispatch' && inputs.dry-run");
+  });
+});
+
+describe('github-release', () => {
+  it('runs on real runs only, after publish succeeded', () => {
+    expect(githubRelease.if).toBe(publish.if);
+    expect([githubRelease.needs].flat()).toEqual(['build', 'publish']);
+    expect(githubRelease).not.toHaveProperty('continue-on-error');
+  });
+
+  it('is the only job with contents: write, and holds nothing else', () => {
+    expect(githubRelease.permissions).toEqual({ contents: 'write' });
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      if (name !== 'github-release') expect(job.permissions?.contents).toBe('read');
+    }
+  });
+
+  it('checks nothing out and runs no action but the artifact downloads', () => {
+    const actions = githubRelease.steps.flatMap((step) => (step.uses === undefined ? [] : [step.uses.split('@')[0]]));
+    expect(actions).toEqual(['actions/download-artifact', 'actions/download-artifact']);
+    expect(githubRelease.steps.map((step) => step.with?.name).filter(Boolean)).toEqual([
+      'npm-package',
+      'github-release',
+    ]);
+  });
+
+  it('attaches the tarball build uploaded, which publish sent to npm', () => {
+    expect(githubRelease.env?.TARBALL).toBe('${{ needs.build.outputs.tarball }}');
+    const run = githubRelease.steps.at(-1)?.run ?? '';
+    expect(run).toContain('cp "dist/$TARBALL" release/assets/');
+    expect(run).toContain('gh release create "$TAG" release/assets/* --verify-tag');
+    // Idempotent: an existing release is completed, and a differing asset fails.
+    expect(run).toMatch(/grep -q 'HTTP 404' error\.txt/);
+    // Conflicts are checked on every asset before the one upload.
+    expect(run.indexOf('exit 1')).toBeLessThan(run.indexOf('gh release upload'));
+    expect(run).toContain('gh release upload "$TAG" "${missing[@]}"');
+    expect(run).not.toContain('--clobber');
+  });
+
+  it('gets its notes from build, which writes them in every run', () => {
+    const notes = build.steps.findIndex((step) => step.run?.includes('scripts/release-notes.ts'));
+    const pack = build.steps.findIndex((step) => step.id === 'pack');
+    expect(notes).toBeGreaterThan(pack);
+    expect(build.steps[notes]?.if).toBeUndefined();
+    const upload = build.steps.find((step) => step.with?.name === 'github-release');
+    expect(upload?.with?.path).toBe('dist/release/');
   });
 });
