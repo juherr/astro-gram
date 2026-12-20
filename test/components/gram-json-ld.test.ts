@@ -97,6 +97,17 @@ describe('GramJsonLd dates', () => {
       ]);
     });
 
+    it.each([
+      ['the entry id', { lang: 'en', id: 'desserts/zoneless' }, undefined, 'desserts/zoneless'],
+      ['"untitled" without an id or a title', undefined, '', 'untitled'],
+    ])('names the recipe by %s', async (_, astroGram, title, label) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const recipe = { ...(await zoneless()), astroGram, ...(title === undefined ? {} : { title }) };
+      await render(GramJsonLd, { recipe });
+
+      expect(warn.mock.calls[0]?.[0]).toMatch(new RegExp(`^\\[astro-gram\\] ${label}: the frontmatter published`));
+    });
+
     it('gives no warning when a prop replaces it', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       await render(GramJsonLd, { recipe: await zoneless(), datePublished: '2026-12-06' });

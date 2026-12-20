@@ -120,9 +120,15 @@ function defined<K extends string, V>(key: K, value: V | undefined): { [P in K]?
   return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 }
 
+const OPTION_ERROR_CODES = {
+  'invalid-date': 'ASTRO_GRAM_INVALID_DATE',
+  // `stepUrlOf` refuses a bad prefix or url first, so the exporter's own check is a backstop.
+  'invalid-step-url': 'ASTRO_GRAM_INVALID_STEP_URL',
+} as const;
+
 /** The exporter's option error, with the code and the message prefix astro-gram has always thrown. */
 function optionError(error: SchemaOrgOptionError): Error {
-  const code = error.code === 'invalid-date' ? 'ASTRO_GRAM_INVALID_DATE' : 'ASTRO_GRAM_INVALID_STEP_URL';
+  const code = OPTION_ERROR_CODES[error.code];
   return Object.assign(new Error(`${code}: ${error.message}`, { cause: error }), { code });
 }
 

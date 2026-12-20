@@ -396,6 +396,31 @@ describe('recipeToJsonLd names that Object.prototype also holds (#112)', () => {
 });
 
 describe('recipeToJsonLd failures', () => {
+  it('names a recipe without a title by its slug, else "untitled"', () => {
+    const broken = (extra: Record<string, unknown>) =>
+      ({
+        ...extra,
+        meta: {},
+        registry: { ingredients: {}, cookware: {} },
+        sections: [{ title: null, ingredients: [], steps: [{ type: 'step', content: [{ id: 'pan' }] }] }],
+        shopping_list: [],
+      }) as unknown as GramRecipeData;
+
+    expect(() => recipeToJsonLd(broken({ slug: 'broken-slug' }))).toThrow(/on recipe "broken-slug"/);
+    expect(() => recipeToJsonLd(broken({}))).toThrow(/on recipe "untitled"/);
+  });
+
+  it('lets an error that is not about an option through unchanged', () => {
+    const boom = new Error('boom');
+    const recipe = {
+      get meta() {
+        throw boom;
+      },
+    } as unknown as GramRecipeData;
+
+    expect(() => recipeToJsonLd(recipe)).toThrow(boom);
+  });
+
   it('fails with a GramRenderError when a Gram helper cannot read the model', () => {
     // A section without its `cookware` list: Gram's `tokenKind` throws on it.
     const recipe = {
