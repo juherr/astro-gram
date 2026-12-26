@@ -126,6 +126,8 @@ install again: `"overrides": { "css-what": "^8.1.0", "domutils": "^4.1.0" }` (on
 audit reports) in the site's `package.json` for npm and Bun (Bun also reads `"resolutions"`), or,
 for pnpm, `overrides:` with `css-what: ^8.1.0` and `domutils: ^4.1.0` in
 `pnpm-workspace.yaml`: pnpm 12 ignores a `pnpm.overrides` field in `package.json` and only warns.
+A site that also declares `css-what` or `domutils` among its own dependencies must give that
+declaration the override's range too, or npm refuses the install (`EOVERRIDE`).
 These were checked with npm 11.20.0, Bun 1.4.5 and pnpm 12.26.0. Deploy once the site's security check comes back clean, or with
 an exception documented explicitly for that advisory (what it affects in the site, why it is
 accepted, until when).
