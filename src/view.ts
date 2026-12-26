@@ -757,7 +757,7 @@ function withNote<T extends { kind: 'temperature' | 'checkpoint' }>(view: T, not
 }
 
 function asItem(value: unknown): Item {
-  // Gram's item and token interfaces have no index signature, and `formatUsageQuantity` takes `Record<string, unknown>`.
+  // The stored model is read as untyped JSON: a value that is not an object reads as an empty item.
   return typeof value === 'object' && value !== null ? (value as Item) : {};
 }
 
