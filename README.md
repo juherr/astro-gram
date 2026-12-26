@@ -731,10 +731,8 @@ native components. `--color-bg` is also the text colour of the inverted badges (
 timers), so `--astro-gram-background` there must be an opaque colour, the page's own.
 
 **Contrast of the muted text.** The native components default to `#595959` (7.0:1 on white).
-The default view keeps Gram's `--color-text-muted` (`gray-500`, 4.28:1 on white, under WCAG
-AA; see [Contrast](#contrast)) unless the site sets `--astro-gram-muted-color`; setting it to
-`#595959` brings the default view to AA as well. Darkening Gram's own value is an
-[upstream proposal](docs/roadmap.md#upstream-proposals-gram).
+The default view keeps Gram's `--color-text-muted` (`oklch(51% 0 0)`, 5.75:1 on white, WCAG AA;
+see [Contrast](#contrast)) unless the site sets `--astro-gram-muted-color`.
 
 **Dark mode.** The colour defaults of `astro-gram/components.css` are designed for a light
 page: the muted and accent colours reach WCAG AA (4.5:1) on white, which
@@ -934,7 +932,7 @@ Not reported by the tools, but known:
 
 #### Contrast
 
-Reviewed by hand on `gram.css` (`@gram-lang/renderer`), light mode, WCAG 2.x ratios computed
+Reviewed by hand on `gram.css` (`@gram-lang/renderer` 1.7.2), light mode, WCAG 2.x ratios computed
 from the design tokens (OKLCH grays converted to sRGB). The threshold for normal text (AA) is
 4.5:1, 3:1 for large text.
 
@@ -943,21 +941,22 @@ from the design tokens (OKLCH grays converted to sRGB). The threshold for normal
 | `--color-text-strong` (`gray-900`) | `--color-bg` (white) | 19.67:1 | pass |
 | `--color-text` (`gray-700`) | `--color-bg` | 11.31:1 | pass |
 | `--color-text` | `--color-bg-muted` (`gray-100`) | 9.20:1 | pass |
-| `--color-text-muted` (`gray-500`) | `--color-bg` | 4.28:1 | **fail** |
-| `--color-text-muted` | `--color-surface` (`gray-25`) | 4.10:1 | **fail** |
-| `--color-text-muted` | `--color-bg-muted` | 3.49:1 | **fail** |
+| `--color-text-muted` (`oklch(51% 0 0)`) | `--color-bg` | 5.75:1 | pass |
+| `--color-text-muted` | `--color-surface` (`gray-25`) | 5.51:1 | pass |
+| `--color-text-muted` | `--color-bg-muted` | 4.68:1 | pass |
 | `--item-ingredient-text` (`#7c3aed`) | `--color-bg` | 5.70:1 | pass |
 | `--item-cookware-text` (`#2563eb`) | `--color-bg` | 5.17:1 | pass |
 | `--item-temp-text` (`#dc2626`) | `--color-bg` | 4.83:1 | pass |
-| `--item-ref-text`, `--item-decl-text` (`#059669`) | `--color-bg` | 3.77:1 | **fail** |
-| `--item-checkpoint-text` (`#0891b2`) | `--color-bg` | 3.68:1 | **fail** |
-| `--item-timer-text` (`#d97706`) | `--color-bg` | 3.19:1 | **fail** |
+| `--item-ref-text`, `--item-decl-text` (`#047857`) | `--color-bg` | 5.48:1 | pass |
+| `--item-checkpoint-text` (`#0e7490`) | `--color-bg` | 5.36:1 | pass |
+| `--item-timer-text` (`#b45309`) | `--color-bg` | 5.02:1 | pass |
 
-Body text passes. The muted text (the description and byline, the portions and times under the
-title, preparation notes, footnote marks, section badges) falls short of 4.5:1 on every
-background it uses. At rest a step's text is in `--color-text`; the
-`--item-*-text` colours appear on hover (and on the highlights of the renderer's script, which
-astro-gram does not ship), and the reference, checkpoint and timer colours fall short there.
+Every pair reaches 4.5:1 since Gram darkened the muted text and the reference, checkpoint and
+timer colours ([gram#408](https://git.gram-lang.org/gram-lang/gram/issues/408), already in
+astro-gram's floor, 1.7.1). The muted text is the description and byline, the portions and times
+under the title, preparation notes, footnote marks and section badges. At rest a step's text is
+in `--color-text`; the `--item-*-text` colours appear on hover (and on the highlights of the
+renderer's script, which astro-gram does not ship).
 Dark mode is not reviewed: `gram.css` turns it on only when the host asks (a `.dark` class or
 `data-theme="dark"`) and derives its surfaces from the host's own background.
 
