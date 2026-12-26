@@ -101,11 +101,14 @@ the loader resolves the `@gram-lang/*` packages from astro-gram's own dependenci
 **Audit the site's own lockfile before deploying.** astro-gram's security checks scan its own
 lockfile, not the site's, and its root `overrides` do not travel with the package: npm, Bun and
 pnpm apply overrides only from the project they install in, so a site that installs astro-gram
-(tarball or registry) resolves its own tree. One case is known: astro-gram overrides `css-what`
-to 8.1.0 in its own root ([#155](https://github.com/juherr/astro-gram/pull/155)), because
-Astro's `svgo` 4.1.0 pulls `css-select` 6, which asks for `css-what` `^7.0.0`, and css-what 7.0.0
-carries GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (fixed in 8.1.0). A site
-may still resolve css-what 7.0.0 through its own Astro tree. Audit the lockfile the site actually
+(tarball or registry) resolves its own tree. Two cases are known, both through Astro's `svgo`
+4.1.0, which pulls `css-select` 6. It asks for `css-what` `^7.0.0`, and css-what 7.0.0 carries
+GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (fixed in 8.1.0): astro-gram
+overrides `css-what` to 8.1.0 in its own root ([#155](https://github.com/juherr/astro-gram/pull/155)).
+It also asks for `domutils` `^3.2.2`, and domutils up to 4.0.2 carries GHSA-42h4-gpjh-8xhf,
+GHSA-67qx-9g9r-35qr, GHSA-5pwf-qwq7-cwxj, GHSA-f3vc-4w2g-4762, GHSA-pvqx-4ghw-x6gp and
+GHSA-qx47-vpjg-465w (fixed in 4.1.0): astro-gram overrides `domutils` to 4.1.0 or later. A site
+may still resolve css-what 7.0.0 or domutils 3.2.2 through its own Astro tree. Audit the lockfile the site actually
 has, with its package manager or with [OSV-Scanner](https://github.com/google/osv-scanner)
 (installed separately):
 
@@ -119,9 +122,12 @@ osv-scanner scan source --lockfile package-lock.json   # or bun.lock, pnpm-lock.
 ```
 
 Only if the audit reports it, and until upstream is fixed, add a root override in the site and
-install again: `"overrides": { "css-what": "^8.1.0" }` in the site's `package.json` for npm and
-Bun (Bun also reads `"resolutions"`), or, for pnpm, `overrides:` with `css-what: ^8.1.0` in
+install again: `"overrides": { "css-what": "^8.1.0", "domutils": "^4.1.0" }` (only the entries the
+audit reports) in the site's `package.json` for npm and Bun (Bun also reads `"resolutions"`), or,
+for pnpm, `overrides:` with `css-what: ^8.1.0` and `domutils: ^4.1.0` in
 `pnpm-workspace.yaml`: pnpm 12 ignores a `pnpm.overrides` field in `package.json` and only warns.
+A site that also declares `css-what` or `domutils` among its own dependencies must give that
+declaration the override's range too, or npm refuses the install (`EOVERRIDE`).
 These were checked with npm 11.20.0, Bun 1.4.5 and pnpm 12.26.0. Deploy once the site's security check comes back clean, or with
 an exception documented explicitly for that advisory (what it affects in the site, why it is
 accepted, until when).

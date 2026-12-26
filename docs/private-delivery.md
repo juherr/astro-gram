@@ -101,9 +101,9 @@ check guarantees.
 
 Before deploying, audit the lockfile the site actually has (`npm audit`, `bun audit`,
 `pnpm audit`, or `osv-scanner scan source --lockfile <lockfile>`). astro-gram's root `overrides`,
-such as its `css-what` override ([#155]), apply only when astro-gram is the root project, not in a
-site that installs the tarball, so the site may still resolve the vulnerable css-what 7.0.0
-through its own Astro tree. Add a root override in the site only if the audit reports it, until
+such as its `css-what` ([#155]) and `domutils` overrides, apply only when astro-gram is the root
+project, not in a site that installs the tarball, so the site may still resolve the vulnerable
+css-what 7.0.0 or domutils 3.2.2 through its own Astro tree. Add a root override in the site only if the audit reports it, until
 upstream is fixed, and deploy once the check is clean or with an explicitly documented exception.
 The README (*Installation*) gives the commands and where each package manager reads the override.
 
