@@ -187,9 +187,9 @@
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
 
-    "@gram-convert/core": ["@gram-convert/core@0.1.0", "", { "dependencies": { "@gram-lang/format": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/parser": "^1.7.1" } }, "sha512-A9lB1gZ5xBVdoXtWY2PeRVovCwvTeWQm3+7mizwoHUVf9e0ZzYagIDkyVJqJWKSsJfiDWemjuE/cFHSkS5YOBQ=="],
+    "@gram-convert/core": ["@gram-convert/core@0.1.1", "", { "dependencies": { "@gram-lang/format": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/parser": "^1.7.1" } }, "sha512-MUncFuXs2fC9biM/Geq6tHD2Jwy5OWWMyH3YnO/Nmt9q5Zp9cRYOneQGK9FN4IkHeDgRWNENR+WlMBrhgzQo6w=="],
 
-    "@gram-convert/export-schema-org": ["@gram-convert/export-schema-org@0.1.0", "", { "dependencies": { "@gram-convert/core": "0.1.0", "@gram-lang/i18n": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/renderer": "^1.7.1" } }, "sha512-5NxFW7XFvoyPDT2czt7vABL8NOIXNfdBkXbSuLd27bxxIQg5kACun4BRsgtJ5bBvonY66wRAWLAEEu/n3a+L0A=="],
+    "@gram-convert/export-schema-org": ["@gram-convert/export-schema-org@0.1.1", "", { "dependencies": { "@gram-convert/core": "0.1.1", "@gram-lang/i18n": "^1.7.1", "@gram-lang/kitchen": "^1.7.1", "@gram-lang/modules": "^1.7.1", "@gram-lang/renderer": "^1.7.1" } }, "sha512-dPkmHXNbyonxuaGhyw8Ak+3FFr87i82qT9FhIc2SJoY53KUTaI134mdjGdAIOdnBCWeZeJqx1XWOzBC5bwX3ig=="],
 
     "@gram-lang/analyzer": ["@gram-lang/analyzer@1.7.2", "", { "dependencies": { "@gram-lang/i18n": "1.7.2", "@gram-lang/kitchen": "1.7.2", "@gram-lang/parser": "1.7.2", "zod": "^4.4.3" } }, "sha512-6M19VypUzhRpCqXadeZYYFFYKPCyozTkx9xqYCY6QapaQBHeoR+nFkVpoOzYAvedW9QUvrEp2+bvfh7zem72yA=="],
 
